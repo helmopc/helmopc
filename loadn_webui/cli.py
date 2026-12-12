@@ -939,11 +939,15 @@ def main(argv: list[str] | None = None) -> int:
         grace_until = CONFIG.server.token_grace_until
         src = "config.yaml server.token" if had_config_token else "var/server_token"
         if args.action == "show":
+            from .security.userauth import token_grace_active
             print(f"token:   {token}")
             print(f"来源:    {src}（0600）")
-            if grace_until > 0:
+            if token_grace_active():
                 left = max(0.0, (grace_until - time_mod.time()) / 86400)
-                print(f"宽限期:  剩 {left:.1f} 天（到期后未认证请求 401）")
+                print(f"宽限期:  剩 {left:.1f} 天（尚未建账号：未认证请求暂放行；"
+                      f"到期或创建账号后 401）")
+            elif grace_until > 0:
+                print("宽限期:  已结束（时间窗已过或已建账号——未认证请求 401）")
             else:
                 print("宽限期:  无（立即强制认证）")
             print("通道:    Authorization: Bearer / X-Loadn-Token 头 / ?token="

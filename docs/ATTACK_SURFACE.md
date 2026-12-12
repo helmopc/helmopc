@@ -7,7 +7,7 @@
 
 | # | 面 | 暴露 | 默认防线 | 残余风险（诚实） |
 |---|---|---|---|---|
-| 1 | Web API（127.0.0.1:8792） | 本机进程/反代 | token 强制（14 天宽限）+常量时间比较；Host 白名单；管理面 X-Loadn-Admin；SSE ticket；CSRF 免疫（自定义头） | 宽限期内无凭证放行（14 天自 var/server_token mtime/首次生成起算，人配 server.token 则立即 enforce——`loadn_webui/config.py` resolve_runtime_token；W6.5 作者机到期日 2026-10-06 已过，各实例各自计时，2026-11-29 核对）；?token= 兼容通道在日志/历史留痕 |
+| 1 | Web API（127.0.0.1:8792） | 本机进程/反代 | token 强制（14 天宽限）+常量时间比较；Host 白名单；管理面 X-Loadn-Admin；SSE ticket；CSRF 免疫（自定义头） | 宽限期内无凭证放行（14 天自 var/server_token mtime/首次生成起算，人配 server.token 则立即 enforce——`loadn_webui/config.py` resolve_runtime_token；W6.5 作者机到期日 2026-10-06 已过，各实例各自计时，2026-11-29 核对）——**宽限只在尚未建账号时放行匿名，首个账号一建即结束**（2026-12-12 修，`security/userauth.py` token_grace_active，对赌 `test_grace_ends_once_accounts_exist`）；?token= 兼容通道在日志/历史留痕 |
 | 2 | /share/<token> 公开只读 | 公网（VPS 反代） | 80-bit URL token+CSP sandbox+nosniff；md 页零脚本时 CSP 为纯 `sandbox`（未发版，main：mermaid 服务端预渲染内嵌 SVG；渲染器不可用回退脚本路线才带 allow-scripts，2026-12-07 核对） | URL 即凭证（设计取舍，攻击面清单如实披露） |
 | 3 | 执行面文件系统 | 引擎进程 | bwrap 全引擎（usr/etc ro+workspace rw+档案单会话+敏感路径物理不挂；claude/opencode 各自运行时+档案矩阵） | /tmp 与系统临时区可写（误删兜底=快照回滚） |
 | 4 | 执行面网络 | 引擎进程 | **unshare-net 物理断网**+唯一出口 unix socket 代理（uds 桥）；CONNECT 按 SNI/明文按 Host 判定+全量审计 | 沙箱内 socat 桥为单点（进程级；die-with-parent 同灭）；DNS 由代理侧解析（沙箱内无 DNS 泄露面） |
@@ -17,7 +17,7 @@
 | 8 | skill 供应链 | 市场安装 | 八类静态扫描（红线拒装）+tar data filter+能力声明默认禁+MCP 哈希锁 | 黄牌（出网端点/安装器）人工确认制；试运行隔离（依赖 W2 档2）未上线 |
 | 9 | 产物预览/导出 | 浏览器 | HTML 白名单消毒+外链占位+CSP 三头 | 占位符点击经代理确认（前端交互层） |
 | 10 | 插话/定时唤醒/附件注入 | 提示流 | 来源标注+宪法 Rule of Two+审批门兜底 | 提示层注入无法根除（L1 兜底=不可逆动作全须确认码） |
-| 11 | 多用户属主隔离（cookie 会话通道，2026-12-12 核对） | 已登录用户之间 | pbkdf2 + httpOnly cookie；会话/项目/产物/文件/定时/Webhook/记忆域按 `owner_id` 收口，越权一律 404（不暴露存在性）；管理面与九个敏感读面仅 admin；**SSE 事件流走同一道属主门**（此前只判会话存在——双用户实测普通用户可订阅他人实时输出，已修，对赌 `test_sse_events_owner_scoped`） | **多用户 ≠ 多租户**：仅 admin/user 两角色、无细粒度权限与按用户配额；server token=超级用户（绕过属主，CLI/存量兼容）；端点/凭证库/资源/技能库/角色/数字员工全局共享；无主 legacy 行在项目/分类/Webhook/定时**列表**对全员可见（会话本身严格过滤）；机生 token 宽限期内匿名可访问；无 SSO/用户级 API token |
+| 11 | 多用户属主隔离（cookie 会话通道，2026-12-12 核对并收口） | 已登录用户之间 | pbkdf2 + httpOnly cookie；会话/项目/产物/文件/定时/Webhook/记忆域按 `owner_id` 收口，越权一律 404（不暴露存在性）；管理面与九个敏感读面仅 admin；**SSE 事件流走同一道属主门**（此前只判会话存在——双用户实测普通用户可订阅他人实时输出，已修，对赌 `test_sse_events_owner_scoped`）；**列表与详情同一把尺**（`userauth.filter_owned`：项目/分类/Webhook/定时/任务管理页五个列表对普通用户只下发自己的行，无主行只归 admin/token 通道——此前各写一套 `in (None, uid)`，把无主行的标题、定时 prompt 乃至 Webhook 触发 token 下发给普通用户，已修，对赌 `tests/test_owner_visibility.py`；分类落位同守卫，看不见的分类不能移入） | **多用户 ≠ 多租户**：仅 admin/user 两角色、无细粒度权限与按用户配额；server token=超级用户（绕过属主，CLI/存量兼容）；端点/凭证库/资源/技能库/角色/数字员工全局共享；无主 legacy 行对普通用户**不再下发**（admin/token 通道仍全见——生产存量 44 个无主会话、2 个无主项目归 admin）；机生 token 宽限只在未建账号时放行匿名；无 SSO/用户级 API token |
 
 ## 二、AI-BOM v1（模型依赖清单）
 
@@ -97,9 +97,13 @@ webui job `--cov=loadn_webui --cov-fail-under=81`（test job
    双平台 rootfs 资产）。原生 seatbelt/AppContainer 档位仅在枚举中占位
    ——请求即降档 off 并审计（`sandbox_tier` 行 + direct-fallback 遥测），
    不存在「以为隔离了其实没有」的静默缺口。
-5. 多用户隔离的两处设计缺口（2026-12-12 盘点，待拍板）：①无主 legacy 行
-   （`owner_id IS NULL`，多用户前的存量 + 管理员/token 通道新建的会话）在
-   项目/分类/Webhook/定时**列表**里对所有普通用户可见——会话列表本身严格过滤，
-   属主校验也拦（看得见名字、点不进去），但标题泄露是事实；②机生 token 的
-   14 天宽限期只看时间、不看是否已建账号——宽限期内匿名请求照常放行。
-   真多租户（租户层/按租户配资源与配额/细粒度权限/SSO）未做，见第一节 #11。
+5. 多用户隔离的两处设计缺口——**已关闭（2026-12-12）**：①无主 legacy 行
+   （`owner_id IS NULL`，多用户前的存量 + token 通道新建的会话）曾在项目/分类/
+   Webhook/定时列表里对所有普通用户可见（标题、定时 prompt、Webhook 触发 token
+   一并下发）→ 五个列表与分类落位改走与属主门同一把尺（`userauth.filter_owned`
+   / `_category_visible_or_404`），setup 归并补 `categories`；②机生 token 的 14 天
+   宽限期曾只看时间、不看是否已建账号 → `token_grace_active`（时间窗未到**且**
+   未建账号才放行，无状态判定）。残余如实：普通用户若在收口前已把任务移进无主
+   分类，该行会落在看不见的桶（admin 删该分类即回「最近」）；生产只有 admin 一个
+   账号，无人受影响。真多租户（租户层/按租户配资源与配额/细粒度权限/SSO）未做，
+   见第一节 #11。

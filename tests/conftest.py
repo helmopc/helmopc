@@ -123,6 +123,20 @@ async def client(server_url):
 
 
 @pytest.fixture()
+def no_accounts(monkeypatch):
+    """钉住「账号体系未建立」这一前提。
+
+    机生 token 宽限（时间窗内匿名请求放行）只在 users 空时有效——首个账号
+    一建即结束（2026-12-12 多用户设计缺口②）。全量套件里 e2e_ui/test_auth
+    先跑会在共享库留下账号，断言「宽限放行」的用例须显式钉这个前提（否则
+    单跑绿、全量红）。要测「已建账号即 401」的否定路径不要用它——直接
+    建真账号。
+    """
+    from loadn_webui.security import userauth as _ua
+    monkeypatch.setattr(_ua, "has_users", lambda: False)
+
+
+@pytest.fixture()
 def fake_calls():
     def read() -> list[dict]:
         if not _FAKE_LOG.exists():

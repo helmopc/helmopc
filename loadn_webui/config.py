@@ -110,6 +110,8 @@ class ServerConfig:
     # 运行时填充（非 yaml 键）：token 宽限期截止 epoch 秒。0 = 无宽限立即 enforce。
     # 机生 token（var/server_token）自动生成/启用起 14 天宽限——宽限内无凭证
     # 请求放行+显著告警，给用户时间把 token 配进前端；人配 server.token 无宽限。
+    # 这里只是**时间窗**；是否仍放行以 security/userauth.token_grace_active()
+    # 为准（时间窗未到 **且** 尚未建账号——首个账号一建宽限即结束）。
     token_grace_until: float = 0.0
     # 白标缝（发行版换前端）：显式指定前端构建产物目录（绝对路径，~ 可）。
     # 空 = 未覆盖（代码根 ui/dist → 包内 loadn_webui/frontend/dist 回落）。
@@ -851,6 +853,9 @@ def resolve_runtime_token() -> str:
     优先级：人配 server.token（无宽限，立即 enforce）> var/server_token 文件
     （机生 0600，14 天宽限）> 首次生成（打印一次 + 宽限开始）。写回
     CONFIG.server.token / token_grace_until 并返回生效 token。
+
+    宽限只是时间窗；实际是否放行匿名请求由 security/userauth.token_grace_active()
+    裁决（时间窗未到且尚未建账号）。
     """
     import secrets
     import time
@@ -875,7 +880,8 @@ def resolve_runtime_token() -> str:
     CONFIG.server.token_grace_until = time.time() + TOKEN_GRACE_DAYS * 86400
     print("=" * 62
           + "\n[W0] 已自动生成 API token（var/server_token，0600）：\n  " + token
-          + f"\n浏览器端首次访问会要求输入；{TOKEN_GRACE_DAYS:.0f} 天宽限期后强制认证。"
+          + f"\n浏览器端首次访问会要求输入；{TOKEN_GRACE_DAYS:.0f} 天宽限期后强制认证"
+          + "（创建管理员账号后立即强制）。"
           + "\n查看/轮换：loadn-web token show | loadn-web token rotate（wd alias 同效）\n" + "=" * 62)
     return token
 

@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api")
 from ._common import (
     MSG_PAGE,
     _apply_partition_mutex,
+    _category_visible_or_404,
     _fold_blocks,
     _get_session_or_404,
     _job_fields,
@@ -53,8 +54,7 @@ async def create_session(body: dict):
         _pm = CONFIG.plan.default_mode
     if category_id is not None:
         with db_mod.conn() as c:
-            if not isinstance(category_id, int) or db_mod.get_category(c, category_id) is None:
-                raise HTTPException(404, f"category 不存在: {category_id}")
+            _category_visible_or_404(c, category_id)
     if project_id:
         with db_mod.conn() as c:
             proj = db_mod.get_project(c, project_id)
@@ -348,8 +348,7 @@ async def patch_session(sid: str, body: dict):
         cid = body.get("category_id")
         if cid is not None:
             with db_mod.conn() as c:
-                if not isinstance(cid, int) or db_mod.get_category(c, cid) is None:
-                    raise HTTPException(404, f"category 不存在: {cid}")
+                _category_visible_or_404(c, cid)
         updates["category_id"] = cid
     _apply_partition_mutex(body, updates)
     if "profile" in body:

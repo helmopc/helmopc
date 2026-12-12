@@ -58,6 +58,7 @@ def get_settings() -> dict:
         res["vlm_api_key_hint"] = "继承自动标题 key"
     nf = CONFIG.notify
     from .engines import ENGINES
+    from .security.userauth import token_grace_active
     eng = CONFIG.engines
     # 覆盖真源=config.yaml 原始节（写路径同源）：CONFIG 值是「覆盖+默认」合并
     # 结果，分不出「用户配过」与「自动探测」，前端禁用态据此判断
@@ -123,7 +124,10 @@ def get_settings() -> dict:
         "server": {"host": CONFIG.server.host, "port": CONFIG.server.port,
                    "token_set": bool(CONFIG.server.token),
                    "admin_token_set": bool(CONFIG.server.admin_token),
-                   "token_grace_until": CONFIG.server.token_grace_until},
+                   "token_grace_until": CONFIG.server.token_grace_until,
+                   # 宽限是否**仍在放行**（时间窗未到且未建账号）——设置页只看
+                   # token_grace_until>0 会把「已建账号/已到期」误显示成宽限中
+                   "token_grace_active": token_grace_active()},
     }
 
 

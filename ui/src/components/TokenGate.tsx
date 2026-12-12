@@ -5,11 +5,13 @@ import { api, setToken } from '../api/client';
  *
  * 形态探测 /api/auth/status：
  * - needs_setup → 安装向导（建首个管理员账号；存量数据自动归并到该号）
- * - 有账号体系且 API 401 → 登录表单（用户名+密码 → httpOnly cookie）
+ * - auth_required（已建账号且未登录）→ 全屏登录表单（用户名+密码 → httpOnly
+ *   cookie），点遮罩不关闭——服务端对匿名请求已 401（宽限只在未建账号时
+ *   放行，2026-12-12），页面背后没有可浏览的数据
  * - 已登录 → 右下角用户徽标（登出）
  * token 输入保留为「高级」折叠（API/CLI 场景与旧部署兼容）。
  *
- * 宽限期（无 token 配置）与 token 通道行为不变——cookie 是叠加通道。 */
+ * 未建账号的宽限期（无 token 配置）与 token 通道行为不变——cookie 是叠加通道。 */
 interface AuthStatus {
   needs_setup: boolean; auth_required?: boolean; logged_in: boolean;
   user: { id: number; username: string; role: string } | null;
@@ -38,7 +40,8 @@ const btn: React.CSSProperties = {
 export default function TokenGate() {
   const [st, setSt] = useState<AuthStatus | null>(null);
   const [open, setOpen] = useState(false);
-  const [hint, setHint] = useState(false);   // 非阻断：右下角「登录」胶囊
+  // 必须过门（安装向导 / 已建账号且未登录）：遮罩点击不关闭
+  const [required, setRequired] = useState(false);
   const [mode, setMode] = useState<'login' | 'setup'>('login');
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
@@ -51,19 +54,22 @@ export default function TokenGate() {
     try {
       const d = await api<AuthStatus>('/api/auth/status');
       setSt(d);
-      if (d.needs_setup) { setMode('setup'); setOpen(true); }
-      // 未登录不再全屏弹门（宽限期 GET 本就放行只读浏览）——2026-10-23
-      // 生产实证：半透明+blur 遮罩盖住聊天区，用户看得见工具卡却点不动
-      // （报障「历史详情无法展开」）。改右下角胶囊提示，点开才弹且可关。
-      else if (d.auth_required) { setMode('login'); setHint(true); }
-      else { setOpen(false); setHint(false); }
+      if (d.needs_setup) { setMode('setup'); setRequired(true); setOpen(true); }
+      // 已建账号且未登录 → 全屏登录卡、不可点遮罩关掉。2026-10-23 曾改非阻断
+      // 胶囊（右下角「登录」，聊天区可自由浏览——彼时宽限期匿名 GET 放行，
+      // 遮罩挡住看得见点不动的工具卡是真问题）；2026-12-12 起宽限只在未建
+      // 账号时有效，匿名数据请求 401，页面背后没有可浏览的数据，胶囊只剩
+      // 一个点不开数据的空壳。
+      else if (d.auth_required) { setMode('login'); setRequired(true); setOpen(true); }
+      else { setRequired(false); setOpen(false); }
     } catch { /* 探测失败保持沉默（旧版兼容） */ }
   };
   useEffect(() => {
     void probe();
-    const on401 = () => {
-      if (!st?.needs_setup) { setMode('login'); setOpen(true); void probe(); }
-    };
+    // 数据请求 401 → 弹登录卡：未建账号的 token 强制期（宽限已过）靠它进门
+    // （可点遮罩关闭；折叠区可改用 API token）；已建账号时门由 probe 的
+    // auth_required 常开，这里兜底会话过期/被停用后的重新弹出。
+    const on401 = () => { setMode('login'); setOpen(true); void probe(); };
     window.addEventListener('wd-unauthorized', on401);
     return () => window.removeEventListener('wd-unauthorized', on401);
   }, []);
@@ -89,28 +95,10 @@ export default function TokenGate() {
   };
 
   // 已登录的用户身份展示在侧栏底部（sidebar-foot）——这里只管登录门。
-  // 非阻断胶囊：未登录但可只读浏览时，右下角提示（点击弹登录卡）。
-  if (!open) {
-    if (!hint || st?.needs_setup) return null;
-    return (
-      <button type="button" className="gate-pill" title="登录后可发消息与管理"
-              onClick={() => setOpen(true)}
-              style={{
-                position: 'fixed', right: 18, bottom: 76, zIndex: 999,
-                display: 'flex', alignItems: 'center', gap: 6,
-                padding: '8px 14px', borderRadius: 999,
-                border: '1px solid rgba(127,127,127,.4)',
-                background: 'var(--panel,#fff)', color: 'inherit',
-                fontSize: 'var(--fs-md)', cursor: 'pointer',
-                boxShadow: '0 6px 24px rgba(0,0,0,.18)',
-              }}>
-        🔐 登录
-      </button>
-    );
-  }
+  if (!open) return null;
   return (
     <div style={box}
-         onClick={e => { if (e.target === e.currentTarget && mode !== 'setup') setOpen(false); }}>
+         onClick={e => { if (e.target === e.currentTarget && !required) setOpen(false); }}>
       <div style={card}>
         <div style={{ fontSize: 16, fontWeight: 600 }}>
           {mode === 'setup' ? '创建管理员账号' : '登录'}

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 
-import httpx
 import pytest
 
 pytest.importorskip("playwright", reason="playwright 未装（pip install playwright）")
@@ -20,13 +19,14 @@ pytest.importorskip("playwright", reason="playwright 未装（pip install playwr
 pytestmark = [pytest.mark.coverage("e2e.ui")]
 
 
-async def _latest_sid(base: str) -> str:
-    async with httpx.AsyncClient(base_url=base, timeout=10) as c:
-        d = (await c.get("/api/sessions")).json()
-        return d["sessions"][0]["id"]
+async def _latest_sid(client) -> str:
+    """最新会话（client fixture=token 双头通道：全量序里 e2e_ui/test_auth 先跑
+    建了账号体系，匿名请求不再吃宽限放行——裸 client 会 401）。"""
+    d = (await client.get("/api/sessions")).json()
+    return d["sessions"][0]["id"]
 
 
-async def test_browser_sse_stream_and_resync_keeps_state(server_url, ws_root,
+async def test_browser_sse_stream_and_resync_keeps_state(server_url, client, ws_root,
                                                          logged_context):
     from playwright.async_api import async_playwright
 
@@ -36,7 +36,7 @@ async def test_browser_sse_stream_and_resync_keeps_state(server_url, ws_root,
             page = await (await logged_context(browser)).new_page()
             page.set_default_timeout(20000)
             await page.goto(server_url)
-            # ① 侧栏渲染（token 宽限期内无凭证放行）
+            # ① 侧栏渲染（浏览器上下文带 admin 登录 cookie，见 logged_context）
             await page.wait_for_selector("text=新任务")
             # ② 新建任务 + 发消息
             await page.click("text=新任务")
@@ -45,12 +45,10 @@ async def test_browser_sse_stream_and_resync_keeps_state(server_url, ws_root,
             await page.keyboard.press("Enter")
             # ③ SSE 流面：user 消息渲染 + fake 引擎回显到达（事件流驱动）
             await page.wait_for_selector("text=浏览器e2e锚点句")
-            sid = await _latest_sid(server_url)
+            sid = await _latest_sid(client)
             t0 = asyncio.get_event_loop().time()
             while asyncio.get_event_loop().time() - t0 < 20:
-                async with httpx.AsyncClient(base_url=server_url,
-                                             timeout=10) as c:
-                    d = (await c.get(f"/api/sessions/{sid}")).json()
+                d = (await client.get(f"/api/sessions/{sid}")).json()
                 turns = d["turns"]
                 if turns and turns[-1]["status"] in ("done", "error"):
                     break
@@ -60,11 +58,10 @@ async def test_browser_sse_stream_and_resync_keeps_state(server_url, ws_root,
             # ④ SSE 消费端就位证据：聊天区渲染了 assistant 回复
             await asyncio.sleep(1.0)          # 等 turn_done 后的渲染收尾
             # ⑤ API 侧删最后一条（assistant 回显）——浏览器 SSE 收 resync
-            async with httpx.AsyncClient(base_url=server_url, timeout=10) as c:
-                d = (await c.get(f"/api/sessions/{sid}")).json()
-                mid = d["messages"][-1]["id"]
-                r = await c.delete(f"/api/messages/{mid}")
-                assert r.status_code == 200
+            d = (await client.get(f"/api/sessions/{sid}")).json()
+            mid = d["messages"][-1]["id"]
+            r = await client.delete(f"/api/messages/{mid}")
+            assert r.status_code == 200
             # ⑥ resync 快照消费面：user 锚点句**仍在页面**（六轮前的旧形态：
             # 空 resync 会把 messages 清成空，整屏消失）
             await asyncio.sleep(1.5)
@@ -75,7 +72,7 @@ async def test_browser_sse_stream_and_resync_keeps_state(server_url, ws_root,
             await browser.close()
 
 
-async def test_browser_approval_card_live(server_url, ws_root,
+async def test_browser_approval_card_live(server_url, client, ws_root,
                                           logged_context):
     """审批卡实时出现（六轮修 A2 的浏览器对赌）：agent 侧发起审批 →
     SSE approval 事件 → 前端 loadApprovals → 卡片渲染——**不刷新页面**。
@@ -91,7 +88,7 @@ async def test_browser_approval_card_live(server_url, ws_root,
             await page.wait_for_selector("text=新任务")
             await page.click("text=新任务")
             await page.wait_for_selector("textarea.cinput")
-            sid = await _latest_sid(server_url)
+            sid = await _latest_sid(client)
             # agent 侧发起审批（approve.create 经钩子推 SSE——直接驱动）
             from loadn_webui.engine import ENGINE
             from loadn_webui.security import approve as approve_mod
@@ -104,7 +101,7 @@ async def test_browser_approval_card_live(server_url, ws_root,
             await browser.close()
 
 
-async def test_browser_always_allow_creates_policy(server_url, ws_root,
+async def test_browser_always_allow_creates_policy(server_url, client, ws_root,
                                                          logged_context):
     """七轮 P10 补 UI 对赌：审批卡「始终允许·确切」→ from-approval →
     策略落库（list 可见）——此前 per-target 三档全链零 UI。
@@ -121,7 +118,7 @@ async def test_browser_always_allow_creates_policy(server_url, ws_root,
             await page.wait_for_selector("text=新任务")
             await page.click("text=新任务")
             await page.wait_for_selector("textarea.cinput")
-            sid = await _latest_sid(server_url)
+            sid = await _latest_sid(client)
             from loadn_webui.engine import ENGINE
             from loadn_webui.security import approve as approve_mod
             out = approve_mod.create(sid, "mail_send", {"to": "always@x.y"})
@@ -129,15 +126,14 @@ async def test_browser_always_allow_creates_policy(server_url, ws_root,
             await page.wait_for_selector("text=需确认", timeout=15000)
             await page.click("text=始终允许·确切")
             await page.wait_for_selector("text=已建常设放行策略", timeout=10000)
-            async with httpx.AsyncClient(base_url=server_url, timeout=10) as c:
-                d = (await c.get("/api/admin/target-policy")).json()
+            d = (await client.get("/api/admin/target-policy")).json()
             assert any(p["created_from"] == f"approval:{out['id']}"
                        for p in d["policies"]), d["policies"]
         finally:
             await browser.close()
 
 
-async def test_browser_subagent_dispatch_card_and_chips(server_url, ws_root,
+async def test_browser_subagent_dispatch_card_and_chips(server_url, client, ws_root,
                                                         logged_context):
     """多 Agent 工作台 UI 对赌（rev10 概念模型更新）：.fake/subagent 场景 →
     SSE 带归属字段 → 派发卡（人名+状态）+ agent chips 渲染；agent 不再占
@@ -153,7 +149,7 @@ async def test_browser_subagent_dispatch_card_and_chips(server_url, ws_root,
             await page.wait_for_selector("text=新任务")
             await page.click("text=新任务")
             await page.wait_for_selector("textarea.cinput")
-            sid = await _latest_sid(server_url)
+            sid = await _latest_sid(client)
             ctrl = ws_root / sid / ".fake"
             ctrl.mkdir(parents=True, exist_ok=True)
             (ctrl / "subagent").touch()
@@ -180,7 +176,7 @@ async def test_browser_subagent_dispatch_card_and_chips(server_url, ws_root,
             await browser.close()
 
 
-async def test_browser_subtask_tab_appears(server_url, ws_root, logged_context,
+async def test_browser_subtask_tab_appears(server_url, client, ws_root, logged_context,
                                            monkeypatch):
     """rev10 子任务自动分类 UI 对赌：mock 分类器（in-process monkeypatch 对
     同进程 uvicorn 线程生效）→ 发消息 → SSE subtask 事件 → 子任务 tab 弹出
@@ -210,7 +206,7 @@ async def test_browser_subtask_tab_appears(server_url, ws_root, logged_context,
             await page.wait_for_selector("text=新任务")
             await page.click("text=新任务")
             await page.wait_for_selector("textarea.cinput")
-            ctrl = ws_root / (await _latest_sid(server_url)) / ".fake"
+            ctrl = ws_root / (await _latest_sid(client)) / ".fake"
             ctrl.mkdir(parents=True, exist_ok=True)
             (ctrl / "subagent").touch()
             await page.fill("textarea.cinput", "帮我深度调研竞品并写报告")

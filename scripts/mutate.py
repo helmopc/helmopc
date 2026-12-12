@@ -268,6 +268,10 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/security/userauth.py": [
         "tests/test_perf_sessions.py",
         "tests/test_admin_tasks.py",
+        # 多用户收口（2026-12-12）：filter_owned / token_grace_active / has_users /
+        # claim_legacy_rows 含分类
+        "tests/test_owner_visibility.py",
+        "tests/test_w0_security.py",
     ],
     # ---- PERF-2：messages 冷归档（冷判定守卫/事务边界/回源/purge）
     "loadn_webui/archive.py": [
@@ -359,6 +363,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     # api/routes/ 按域拆包（v0.6.12）——各域窄集；_common/__init__ 吃全量旧集
     "loadn_webui/api/routes/_common.py": [
         "tests/test_w0_security.py",
+        "tests/test_owner_visibility.py",      # _category_visible_or_404
         "tests/test_admin.py",
         "tests/test_archive.py",
         "tests/test_attachments.py",
@@ -374,6 +379,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     ],
     "loadn_webui/api/routes/hooks.py": [
         "tests/test_webhooks.py",
+        "tests/test_owner_visibility.py",     # 列表属主过滤（整行含触发 token）
     ],
     "loadn_webui/skills.py": [
         "tests/test_admin.py",
@@ -381,24 +387,28 @@ TARGET_TESTS: dict[str, list[str]] = {
     ],
     "loadn_webui/api/routes/tools.py": ["tests/test_admin.py"],
     "loadn_webui/api/routes/settings.py": ["tests/test_settings.py", "tests/test_settings_admin.py"],
-    "loadn_webui/api/routes/projects.py": ["tests/test_projects.py"],
+    "loadn_webui/api/routes/projects.py": ["tests/test_projects.py",
+                                           "tests/test_owner_visibility.py"],
     "loadn_webui/api/routes/sessions.py": [
         "tests/test_w0_security.py",
         "tests/test_params.py",
         "tests/test_session_eng.py",
         "tests/test_perf_sessions.py",
+        "tests/test_owner_visibility.py",      # 分类落位可见性守卫
     ],
     "loadn_webui/api/routes/turns.py": ["tests/test_session_eng.py", "tests/test_steer.py"],
     "loadn_webui/api/routes/admin.py": [
         "tests/test_admin.py",
         "tests/test_w0_security.py",
         "tests/test_vault.py",
+        "tests/test_owner_visibility.py",      # /admin/tasks 属主下推严格等值
     ],
     "loadn_webui/api/routes/approvals.py": [
         "tests/test_w0_security.py",
         "tests/test_p37_approval_timeline.py",
     ],
-    "loadn_webui/api/routes/schedules.py": ["tests/test_scheduler.py"],
+    "loadn_webui/api/routes/schedules.py": ["tests/test_scheduler.py",
+                                             "tests/test_owner_visibility.py"],
     "loadn_webui/api/routes/files.py": [
         "tests/test_archive.py",
         "tests/test_attachments.py",

@@ -591,8 +591,8 @@ def tasks_overview(q: str = "", status: str = "all", project_id: str = "",
     """任务管理页数据面：全量任务（会话）+ 聚合指标 + 筛选排序。
 
     行：基础列 + n_turns/n_messages/n_artifacts/tokens/cost/size_bytes/
-    project_title/running。属主过滤同 categories（非 admin 只看自己的+
-    legacy 无主行）。批量操作不走本面——前端复用既有单任务端点逐个执行。
+    project_title/running。属主过滤同会话列表（非 admin 只看自己的；无主
+    legacy 行只归 admin/token 通道）。批量操作不走本面——前端复用既有单任务端点逐个执行。
 
     AC-4.3b 性能改造：过滤/属主下推 SQL WHERE，created/updated/title/cost
     排序下推 ORDER BY；limit>0 时服务端分页（offset 配套，total 恒为过滤
@@ -623,7 +623,9 @@ def tasks_overview(q: str = "", status: str = "all", project_id: str = "",
         params += [f"%{q_}%", f"%{q_}%"]
     u = _ua.current_user()
     if u is not None and u["role"] != "admin":
-        where.append("(s.owner_id IS NULL OR s.owner_id = ?)")
+        # 与会话列表下推同语义：严格等值——无主行只归 admin/token 通道
+        # （此前 `IS NULL OR` 把无主会话的标题/指标漏给普通用户）
+        where.append("s.owner_id = ?")
         params.append(u["id"])
     wsql = (" WHERE " + " AND ".join(where)) if where else ""
 

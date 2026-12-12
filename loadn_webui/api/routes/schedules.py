@@ -24,11 +24,10 @@ def list_schedules(sid: str = ""):
         rows = [db_mod.to_dict(r) for r in db_mod.list_jobs(c, sid or None)]
         titles = {r["id"]: r["title"]
                   for r in c.execute("SELECT id, title FROM sessions")}
-    if _u is not None and _u["role"] != "admin":
-        # 多用户批2：普通用户见自己的 + 系统内置（心跳对全员有意义且
-        # 已被 403 守卫不可编辑）+ 无主 legacy（归并前窗口）
-        rows = [r for r in rows if r.get("is_system")
-                or r.get("owner_id") in (None, _u["id"])]
+    if _u is not None:
+        # 多用户批2：普通用户见自己的 + 系统内置（心跳对全员有意义且已被
+        # 403 守卫不可编辑）；无主行不可见——与 PATCH/DELETE 的属主门同尺
+        rows = _ua.filter_owned(rows, _u, keep=lambda r: bool(r.get("is_system")))
     for row in rows:
         row["session_title"] = titles.get(row.get("session_id"))
         row["cron_desc"] = describe(row["cron"]) if row.get("cron") else None

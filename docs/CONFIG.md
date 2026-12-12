@@ -12,7 +12,7 @@
 | `engines` | 可插拔执行引擎 | `default`（claude/loadn/opencode）、`no_compact` |
 | `claude` | claude 引擎参数 | `effort`/`model`/`claude_bin` |
 | `run` | 并发与事件 | `max_concurrent_turns`、`replay_max_events`、`events_retain_days` |
-| `server` | 监听与认证 | `host`/`port`/`token`/`admin_token`/`extra_hosts`（非 127.0.0.1 强制 token）。**`token` 留空 ≠ 免认证**：`serve` 启动时机生 token 写 `var/server_token`（0600）并给 14 天宽限——宽限内未认证请求放行+限流告警，到期 401；人配 `token` 则立即强制认证。查看/轮换：`loadn-web token show` / `token rotate`（重启生效）。管理面写操作始终要求 admin 头（`admin_token` 留空=复用 `token`），**无宽限**；`extra_hosts` 为 Host 白名单追加（反代域名）；`frontend_dist`：前端构建产物目录覆盖（白标发行版换 UI，**绝对路径**，相对路径拒绝启动；env `LOADN_WEBUI_FRONTEND_DIST` 同义且优先）——显式指定后**不回落上游 UI**，目录缺 `index.html` 即 api-only；留空=代码根 `ui/dist` → 包内 `frontend/dist` 回落（见 [EXTENDING §1c](EXTENDING.md)） |
+| `server` | 监听与认证 | `host`/`port`/`token`/`admin_token`/`extra_hosts`（非 127.0.0.1 强制 token）。**`token` 留空 ≠ 免认证**：`serve` 启动时机生 token 写 `var/server_token`（0600）并给 14 天宽限——宽限内未认证请求放行+限流告警，到期 401；**宽限只在尚未建账号时有效**：首个管理员账号一建（安装向导 / 存量 setup）匿名请求即 401——判定无状态（`security/userauth.py` token_grace_active：时间窗未到**且** users 表为空），token 文件重新生成重开的时间窗也不会让已建账号的实例再放匿名。人配 `token` 则立即强制认证。查看/轮换：`loadn-web token show`（如实显示宽限剩几天 / 已结束）/ `token rotate`（重启生效）。管理面写操作始终要求 admin 头（`admin_token` 留空=复用 `token`），**无宽限**；`extra_hosts` 为 Host 白名单追加（反代域名）；`frontend_dist`：前端构建产物目录覆盖（白标发行版换 UI，**绝对路径**，相对路径拒绝启动；env `LOADN_WEBUI_FRONTEND_DIST` 同义且优先）——显式指定后**不回落上游 UI**，目录缺 `index.html` 即 api-only；留空=代码根 `ui/dist` → 包内 `frontend/dist` 回落（见 [EXTENDING §1c](EXTENDING.md)） |
 | `mcp` | 全局 MCP servers | `servers`（.mcp.json 的 mcpServers 格式） |
 | `titlegen` | 轻量模型通道（自动标题/自动续跑判定/子任务打标/技能简介/经验固化精判/产物摘要） | `enabled`（默认 true）/`api_base`/`api_key`/`model`/`protocol`。`model` 填**具体模型名**=用 `api_base`+`api_key`（默认火山方舟，`api_key` 空=未配置静默跳过）；填 **Claude Code 档位别名**（`haiku` 等）=模型+端点+密钥都跟该档（见「模型档位」节）。手动改名不被覆盖；`resources.vlm_*` 留空时继承此处的 `api_base`/`api_key` |
 | `resources` | 外部资源接入 | OCR/沙箱/CDP/代理/搜索/邮箱等端点与**非密**配置；密钥走保险库（内建资源键与自定义服务 `svc:<name>`，不落 yaml——启动时明文一次性迁入 vault 并清空 yaml 字段） |
@@ -23,7 +23,7 @@
 | `security` | 安全平面（下节详表） | — |
 | `plan` | 规划模式默认档 + 规划轮模型档 | `default_mode`（新会话初值：`0`=关 / `1`=一律先规划 / `2`=自动，默认 `2`；非这三值拒绝启动）、`model_tier`（规划轮用哪个模型档，默认 `strong`=opus 档；空/`off`=不用） |
 
-> 认证补充：中间件在 `server.token` 为空时整站放行（含管理面），但 `serve` 启动即机生 token，运行中的服务不会停留在该态——「留空」的实际语义是上面的 14 天宽限，不是长期免认证。
+> 认证补充：中间件在 `server.token` 为空时整站放行（含管理面），但 `serve` 启动即机生 token，运行中的服务不会停留在该态——「留空」的实际语义是上面的 14 天宽限，不是长期免认证。宽限期只属于「单人部署还没把 token 配进前端」的过渡：已建账号的实例未登录即 401（前端弹全屏登录门），匿名通道没有可浏览的数据。
 
 ## plan 段（规划模式）
 

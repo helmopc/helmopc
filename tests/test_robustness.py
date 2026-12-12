@@ -46,11 +46,13 @@ async def test_restart_recovery(client):
     assert t["error"] == "server_restart"
 
 
-async def test_token_auth(client):
+async def test_token_auth(client, no_accounts):
     """token 配置后：无 token 401；Bearer/头/query 三通道放行。
 
     W0 后：机生 token 有 14 天宽限（宽限内无凭证放行+告警）——人配 token
-    语义（立即 enforce）用 grace_until=0 显式模拟；宽限放行行为单独断言。
+    语义（立即 enforce）用 grace_until=0 显式模拟；宽限放行行为单独断言
+    （no_accounts 钉住「尚未建账号」：建号后宽限即结束，见 test_w0_security
+    的 test_grace_ends_once_accounts_exist）。
     """
     import time as time_mod
 
@@ -75,7 +77,7 @@ async def test_token_auth(client):
         # SSE 端点用流式请求验状态码后立即断开（非流式 GET 会等无限流）
         async with client.stream("GET", f"/api/sessions/{sid}/events?token=secret123") as r:
             assert r.status_code == 200
-        # W0 宽限语义：宽限期内无凭证放行（给用户配 token 的时间窗）
+        # W0 宽限语义：宽限期内（尚未建账号）无凭证放行（给用户配 token 的时间窗）
         CONFIG.server.token_grace_until = time_mod.time() + 3600
         r = await client.get("/api/sessions",
                              headers={"X-Workdaddy-Token": "wrong-old-token"})

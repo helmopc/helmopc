@@ -47,6 +47,8 @@ interface PricingCfg {
 interface ServerCfg {
   host: string; port: number; token_set: boolean;
   admin_token_set: boolean; token_grace_until: number;
+  /** 宽限是否仍在放行（时间窗未到且未建账号）；旧版服务端不回此键 */
+  token_grace_active?: boolean;
 }
 interface ResCfg {
   ocr_url: string; sandbox_url: string; cdp_url: string; proxy: string;
@@ -739,7 +741,9 @@ export default function SettingsTab() {
           <span>API token <b style={{ color: srv.token_set ? 'var(--green)' : undefined }}>{srv.token_set ? '已配置' : '未配置'}</b></span>
           <span>管理令牌 <b>{srv.admin_token_set ? '独立配置' : '复用 API token'}</b></span>
           {srv.token_grace_until > 0 && (
-            <span className="muted">机生 token 宽限期至 {new Date(srv.token_grace_until * 1000).toLocaleString()}</span>
+            srv.token_grace_active
+              ? <span className="muted">机生 token 宽限期至 {new Date(srv.token_grace_until * 1000).toLocaleString()}（尚未建账号：未认证请求暂放行；创建账号后立即结束）</span>
+              : <span className="muted">机生 token 宽限已结束（已到期或已建账号）——未认证请求 401</span>
           )}
         </div>
         <div className="setting-note muted">改 host/port 编辑 config.yaml 后重启；查看/轮换令牌走 CLI

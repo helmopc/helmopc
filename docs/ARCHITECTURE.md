@@ -120,7 +120,7 @@ env：`LOADN_WEBUI_HOME`（平台数据根，缺省 `~/.loadn-data`）、`LOADN_
 
 | 层 | 机制 | 锚点文件 |
 |---|---|---|
-| W0 | token 认证（机生 token 14 天宽限 / 人配 token 立即强制）+ 多用户账号密码（pbkdf2 + httpOnly cookie 会话，数据按属主隔离）+ Host 白名单 + 管理面双头 + SSE ticket | api/app.py security/userauth.py |
+| W0 | token 认证（机生 token 14 天宽限 / 人配 token 立即强制；宽限只在**尚未建账号**时放行匿名，首个账号一建即结束——`token_grace_active` 单一真源）+ 多用户账号密码（pbkdf2 + httpOnly cookie 会话，数据按属主隔离；列表与详情共用一把尺 `filter_owned`，无主行只归 admin/token 通道）+ Host 白名单 + 管理面双头 + SSE ticket | api/app.py security/userauth.py |
 | W1 | 确定性策略：L0 红线 / bashlex AST 出口域 / Bash 权限 AST 拆解（复合命令逐段判定、最严者胜）/ 确认码审批门（受控命令集注册表 `R_GATED_COMMANDS` 单一真源）/ 按目标系统的 allow·ask·never 三档 | policy.py approve.py target_policy.py loadn/bash_policy.py |
 | W2 | bwrap 文件系统沙箱 + unshare-net（唯一出口=代理 uds）；跨平台为**统一档位枚举** `SANDBOX_TIERS = off / bwrap / vm-bwrap / seatbelt / appcontainer / remote`（config.yaml `security.sandbox`，非法值拒启）——`vm-bwrap` 执行语义=bwrap（桌面形态整 Linux VM 内跑完整执行域，见 desktop/）；seatbelt/appcontainer/remote 为占位档，**fail-closed 降级 off 并审计**（`sandbox_tier` 账本行 + snapshot `direct-fallback` 遥测 + /api/health `sandbox.{requested,effective,reason}` 三态） | sandbox.py config.py |
 | W3 | 凭证 AES-GCM 库 + spawn env 白名单 | vault.py |

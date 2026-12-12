@@ -3,7 +3,8 @@
 W0（2026-09-22，T1 零点击 RCE 链修复）：
 - Host 白名单（回环 ∪ server.extra_hosts ∪ share 域名）——防 DNS rebinding；
 - token 认证强制（Bearer / X-Workdaddy-Token / ?token= 兼容 / SSE 一次性 ticket），
-  机生 token 14 天宽限 warn→enforce，比较常量时间；
+  机生 token 14 天宽限 warn→enforce（宽限只在**尚未建账号**时放行匿名——首个
+  账号一建即结束），比较常量时间；
 - 管理面（skills/skillhub/tools/settings/schedules 非 GET）独立 X-Workdaddy-Admin
   头，无宽限立即 enforce——跨域简单请求带不了自定义头，天然免疫 CSRF；
 - /docs、/openapi.json、/redoc 纳入认证；
@@ -235,8 +236,14 @@ def check_auth(request: Request) -> bool:
 
 
 def _in_grace() -> bool:
-    g = CONFIG.server.token_grace_until
-    return g > 0 and time.time() < g
+    """机生 token 宽限是否放行匿名请求：时间窗未到且尚未建账号。
+
+    单一真源 security/userauth.token_grace_active（CLI `token show` 与
+    设置页同读）——此前只看时间：账号体系建立后的 14 天内匿名请求照常
+    放行，而匿名通道=无属主=超管语义（2026-12-12 盘点设计缺口②）。
+    """
+    from ..security import userauth as _ua
+    return _ua.token_grace_active()
 
 
 def _grace_warn(request: Request) -> None:
@@ -246,7 +253,7 @@ def _grace_warn(request: Request) -> None:
         _last_grace_warn = now
         days = max(0.0, (CONFIG.server.token_grace_until - now) / 86400)
         log.warning("[W0] token 宽限期内放行未认证请求 %s %s（剩 %.1f 天后强制认证；"
-                    "前端刷新一次按提示输入 token 即可）",
+                    "前端刷新一次按提示输入 token 或创建管理员账号即可，建号后宽限即结束）",
                     request.method, request.url.path, days)
 
 
@@ -305,7 +312,7 @@ async def auth_middleware(request: Request, call_next):
             if not supplied or not hmac.compare_digest(supplied, admin):
                 return JSONResponse({"error": "admin required"}, status_code=403)
             return await call_next(request)
-        # 2) 普通面：token（宽限期内无凭证放行+限流告警）
+        # 2) 普通面：token（宽限期内无凭证放行+限流告警；宽限=未到期且未建账号）
         if not check_auth(request):
             if _in_grace():
                 _grace_warn(request)

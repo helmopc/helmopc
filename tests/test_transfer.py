@@ -34,12 +34,18 @@ async def test_ingest_endpoint(client, ws_root):
 
 def test_cli_file_roundtrip(server_url, client, ws_root, tmp_path, monkeypatch, capsys):
     import httpx
-    # 起一个真 server 的会话（client fixture 已确保 server 在跑）
-    r = httpx.post(f"{server_url}/api/sessions", json={"title": "CLI 直传"})
+
+    from loadn_webui.config import CONFIG
+    # 起一个真 server 的会话（client fixture 已确保 server 在跑）。同步用例
+    # 不进事件循环——带 token 双头的裸 httpx：全量序里账号体系已建，匿名
+    # 请求不再吃宽限放行（2026-12-12）。
+    tok = CONFIG.server.token
+    r = httpx.post(f"{server_url}/api/sessions", json={"title": "CLI 直传"},
+                   headers={"X-Workdaddy-Token": tok, "X-Workdaddy-Admin": tok} if tok else {})
+    assert r.status_code == 200, r.text
     sid = r.json()["session"]["id"]
     monkeypatch.setenv("LOADN_SESSION_ID", sid)
     # CLI 默认打 127.0.0.1:<config.port>，测试 server 在随机端口——指过去
-    from loadn_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.server, "port", int(server_url.rsplit(":", 1)[1]))
 
     src = tmp_path / "report.pdf"

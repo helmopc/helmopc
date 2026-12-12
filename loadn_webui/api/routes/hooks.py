@@ -39,13 +39,14 @@ def _norm_ips(val) -> str | None:
 
 @router.get("/hooks")
 def list_hooks():
+    """管理面列表。整行下发**含触发 token**（凭证）——属主过滤必须与
+    详情/改删同一把尺（userauth.filter_owned）：此前无主行对普通用户
+    可见，等于把别人 Webhook 的触发凭证给了他。"""
     from ...security import userauth as _ua
     _u = _ua.current_user()
     with db_mod.conn() as c:
         rows = [db_mod.to_dict(r) for r in db_mod.list_hooks(c)]
-    if _u is not None and _u["role"] != "admin":
-        rows = [r for r in rows if r.get("owner_id") in (None, _u["id"])]
-    return {"hooks": rows}
+    return {"hooks": _ua.filter_owned(rows, _u)}
 
 
 @router.post("/hooks")

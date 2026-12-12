@@ -4,7 +4,8 @@
 - **cookie 会话通道**：登录换 httpOnly cookie（auth_sessions 表）——
   request.state.user 有值，数据按属主隔离（owner_id）。
 - **token/宽限通道**：原 W0 语义不变（CLI/API/SSE 与存量部署兼容）——
-  request.state.user 为 None，属主检查放行（单用户时代语义）。
+  request.state.user 为 None，属主检查放行（单用户时代语义；机生 token 的
+  **匿名宽限只在尚未建账号时有效**，见 token_grace_active）。
 
 安全形态：
 - 密码 pbkdf2_hmac-sha256（260k 轮，自带随机盐；格式 pbkdf2$iter$salt$hash）
@@ -108,6 +109,39 @@ def user_count() -> int:
         return c.execute("SELECT COUNT(*) n FROM users").fetchone()["n"]
 
 
+def has_users() -> bool:
+    """是否已建账号（宽限判定用；只探一行，不数全表）。
+
+    读不出账号态（sqlite 错误）按「已建账号」处理——调用方据此决定要不要
+    放行匿名请求，fail-closed 方向=不放。
+    """
+    try:
+        ensure_tables()
+        with _conn() as c:
+            return c.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+    except sqlite3.Error:
+        return True
+
+
+def token_grace_active() -> bool:
+    """机生 token 宽限是否仍放行匿名请求（中间件 / CLI / 设置页单一真源）。
+
+    放行 = 时间窗未到（CONFIG.server.token_grace_until）**且** 尚未建立
+    账号体系。宽限是「单人部署还没把 token 配进前端」的过渡窗；首个账号
+    一建（安装向导 / 存量 setup），认证主体已换成账号密码——此后匿名请求
+    不再放行：匿名通道=无属主=超管语义，宽限期内任何知道 URL 的人都能
+    以它读到全部用户的数据（2026-12-12 盘点设计缺口②）。
+
+    判定无状态（每次读实际账号态），不做「setup 时清零」的记号——token
+    文件重新生成会重开 14 天时间窗，记号挡不住。
+    """
+    from ..config import CONFIG
+    until = CONFIG.server.token_grace_until
+    if not until or time.time() >= until:
+        return False
+    return not has_users()
+
+
 def get_user(uid: int):
     with _conn() as c:
         return c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
@@ -131,11 +165,14 @@ def create_user(username: str, password: str, role: str = "user") -> int:
 
 
 def claim_legacy_rows(uid: int) -> int:
-    """存量归并：owner_id IS NULL 的行归属首个 admin（setup 时一次跑）。"""
+    """存量归并：owner_id IS NULL 的行归属首个 admin（setup 时一次跑）。
+
+    清单即安装向导承诺的「已有的任务/数据会自动归并到这个账号下」——
+    分类是侧栏数据的一部分（此前漏列，2026-12-12 补）。"""
     n = 0
     with _conn() as c:
         for tbl in ("sessions", "projects", "scheduled_jobs", "webhooks",
-                    "channel_bindings"):
+                    "channel_bindings", "categories"):
             cur = c.execute(
                 f"UPDATE {tbl} SET owner_id=? WHERE owner_id IS NULL", (uid,))
             n += cur.rowcount or 0
@@ -233,3 +270,23 @@ def owner_ok(row, user) -> bool:
     except (IndexError, KeyError):
         owner = None
     return owner is not None and owner == user["id"]
+
+
+def filter_owned(rows: list, user, *, keep=None) -> list:
+    """列表属主过滤——与详情/改删同一把尺（owner_ok），各列表共用。
+
+    此前项目/分类/Webhook/定时/任务管理页五个列表各写一套
+    `owner_id in (None, uid)`：无主行（多用户前的存量 / token 通道新建）
+    对普通用户「看得见名字、点不进去」——标题、定时 prompt 乃至 Webhook
+    触发 token 一并下发（2026-12-12 盘点设计缺口①）。收口后：
+
+    - user 为 None（token/宽限通道）或 admin → 全见（admin 面的归并语义）
+    - 普通用户 → 只见自己的；无主行不可见
+
+    keep：额外放行谓词（内置心跳 job 对全员可见，且已被 403 守卫锁定）。
+    行没有 owner_id 列时 owner_ok 判不可见——缺失≠无主，更≠全员可见。
+    """
+    if user is None:
+        return rows
+    return [r for r in rows if (keep is not None and keep(r))
+            or owner_ok(r, user)]

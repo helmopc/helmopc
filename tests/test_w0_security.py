@@ -243,8 +243,8 @@ def test_ticket_expiry(w0):
 
 # ---------------------------------------------------------------- 宽限期语义
 
-def test_grace_period_allows_but_admin_still_enforced(w0):
-    """宽限期内：普通面无凭证放行；管理面无宽限仍 403。"""
+def test_grace_period_allows_but_admin_still_enforced(w0, no_accounts):
+    """宽限期内（**尚未建账号**）：普通面无凭证放行；管理面无宽限仍 403。"""
     from loadn_webui.config import CONFIG
     CONFIG.server.token_grace_until = time.time() + 86400
     try:
@@ -253,6 +253,65 @@ def test_grace_period_allows_but_admin_still_enforced(w0):
         assert r.status_code in (401, 403)                       # 管理面照拦
     finally:
         CONFIG.server.token_grace_until = 0.0
+
+
+def test_grace_ends_once_accounts_exist(w0):
+    """>>> 否定路径对赌（多用户设计缺口②）：时间窗未到但已建账号 → 匿名
+    401。宽限是「单人部署还没把 token 配进前端」的过渡窗；首个账号一建，
+    认证主体已换成账号密码——匿名通道=无属主=超管语义，再放行=知道 URL
+    即可读全员数据。token 通道不受影响；登录门自带校验不经中间件（别误伤）。
+    真账号、真库、真 HTTP（不 mock has_users）。"""
+    from loadn_webui.config import CONFIG
+    from loadn_webui.security import userauth as ua
+    uid = ua.create_user("w0-grace-probe", "probe-pass-123")
+    CONFIG.server.token_grace_until = time.time() + 86400
+    try:
+        assert _get(w0, "/api/health").status_code == 401, "已建账号后宽限不得再放匿名"
+        assert _get(w0, "/api/sessions").status_code == 401
+        assert _get(w0, "/api/auth/status").status_code == 200      # 登录门可达
+        assert _get(w0, "/api/health", headers=w0["headers"]).status_code == 200
+    finally:
+        CONFIG.server.token_grace_until = 0.0
+        with ua._conn() as c:
+            c.execute("DELETE FROM auth_sessions WHERE user_id=?", (uid,))
+            c.execute("DELETE FROM users WHERE id=?", (uid,))
+
+
+def test_token_grace_active_truth_table(w0, monkeypatch):
+    """>>> 宽限判定真值表（userauth.token_grace_active 单一真源）：
+    放行 = 时间窗未到 **且** 无账号。两个条件各有一次「不该通过」的断言
+    ——守卫 or↔and 互换、条件丢失都会在这里被杀。"""
+    from loadn_webui.config import CONFIG
+    from loadn_webui.security import userauth as ua
+    try:
+        CONFIG.server.token_grace_until = 0.0                      # 人配 token
+        monkeypatch.setattr(ua, "has_users", lambda: False)
+        assert ua.token_grace_active() is False, "无宽限与账号态无关"
+        CONFIG.server.token_grace_until = time.time() + 3600
+        assert ua.token_grace_active() is True, "时间窗内且无账号 → 放行"
+        monkeypatch.setattr(ua, "has_users", lambda: True)
+        assert ua.token_grace_active() is False, "时间窗内但已建账号 → 不放行"
+        CONFIG.server.token_grace_until = time.time() - 1
+        monkeypatch.setattr(ua, "has_users", lambda: False)
+        assert ua.token_grace_active() is False, "时间窗已过 → 不放行"
+    finally:
+        CONFIG.server.token_grace_until = 0.0
+
+
+def test_has_users_real_db_and_fail_closed(tmp_path, monkeypatch):
+    """has_users 直测（隔离库）：无表=无账号；建号即真；账号态读不出
+    （sqlite 错误）=按「已建账号」处理——fail-closed 方向是不放匿名。"""
+    from loadn_webui.security import userauth as ua
+    monkeypatch.setattr(ua, "PATHS", {**ua.PATHS, "db": tmp_path / "loadn.db"})
+    assert ua.has_users() is False, "无表=无账号"
+    ua.create_user("hu-probe", "probe-pass-123")
+    assert ua.has_users() is True
+
+    def _boom(*_a, **_k):
+        raise ua.sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(ua, "_conn", _boom)
+    assert ua.has_users() is True, "账号态读不出=不放匿名（fail-closed）"
 
 
 # ---------------------------------------------------------------- CSP / 预览头

@@ -39,6 +39,17 @@ def _get_session_or_404(sid: str) -> dict:
         d = db_mod.to_dict(sess)
         d["usage"] = db_mod.usage_totals(c, sid)
         return d
+def _category_visible_or_404(c, cid) -> None:
+    """分类须存在**且当前用户可见**才能落位（与分类列表同一把尺）。
+
+    2026-12-12 列表收口后无主/他人分类不再下发给普通用户——若仍可把任务/
+    项目移进去，行会从侧栏消失（分到看不见的桶）。越权=404 不暴露存在性，
+    与详情/改删同语义；admin / token 通道全见故不受影响。
+    """
+    from ...security import userauth as _ua
+    row = db_mod.get_category(c, cid) if isinstance(cid, int) else None
+    if row is None or not _ua.owner_ok(row, _ua.current_user()):
+        raise HTTPException(404, f"category 不存在: {cid}")
 _FOLD_KEEP = 50          # 每条消息最多保留的块数（留尾部=最近的过程）
 _FOLD_STR = 400          # 单块内字符串截断（input 脚本/result 输出全文太长）
 def _trunc_obj(v, limit: int):

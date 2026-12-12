@@ -12,7 +12,7 @@ from ...engine import ENGINE
 
 router = APIRouter(prefix="/api")
 
-from ._common import _apply_partition_mutex
+from ._common import _apply_partition_mutex, _category_visible_or_404
 
 
 @router.post("/projects")
@@ -27,8 +27,7 @@ def create_project(body: dict):
     category_id = body.get("category_id")
     if category_id is not None:
         with db_mod.conn() as c:
-            if not isinstance(category_id, int) or db_mod.get_category(c, category_id) is None:
-                raise HTTPException(404, f"category 不存在: {category_id}")
+            _category_visible_or_404(c, category_id)
     from ...security import userauth as _ua
     _u = _ua.current_user()
     prof_name = body.get("profile") or "auto"
@@ -51,16 +50,14 @@ def create_project(body: dict):
     return out
 @router.get("/projects")
 def list_projects():
-    """项目列表 + 每项目子任务计数（一条 GROUP BY）。"""
+    """项目列表 + 每项目子任务计数（一条 GROUP BY）。属主过滤走
+    userauth.filter_owned——与详情/改删同一把尺（无主行只归 admin/token 通道）。"""
     from ...security import userauth as _ua
     _u = _ua.current_user()
     with db_mod.conn() as c:
         rows = [db_mod.to_dict(r) for r in db_mod.list_projects(c, include_archived=True)]
         counts = db_mod.project_session_counts(c)
-    if _u is not None and _u["role"] != "admin":
-        from ...security.userauth import owner_ok
-        rows = [r for r in rows if r.get("owner_id") is None
-                or owner_ok(r, _u)]
+    rows = _ua.filter_owned(rows, _u)
     for r in rows:
         r["n_sessions"] = counts.get(r["id"], {}).get("active", 0)
     return {"projects": rows}
@@ -123,8 +120,7 @@ def patch_project(pid: str, body: dict):
         cid = body.get("category_id")
         if cid is not None:
             with db_mod.conn() as c:
-                if not isinstance(cid, int) or db_mod.get_category(c, cid) is None:
-                    raise HTTPException(404, f"category 不存在: {cid}")
+                _category_visible_or_404(c, cid)
         updates["category_id"] = cid
     _apply_partition_mutex(body, updates)
     pure_partition = {"starred", "pinned", "category_id"}
@@ -180,9 +176,7 @@ def list_categories():
     _u = _ua.current_user()
     with db_mod.conn() as c:
         rows = [db_mod.to_dict(r) for r in db_mod.list_categories(c)]
-    if _u is not None and _u["role"] != "admin":
-        rows = [r for r in rows if r.get("owner_id") in (None, _u["id"])]
-    return {"categories": rows}
+    return {"categories": _ua.filter_owned(rows, _u)}
 @router.post("/categories")
 def create_category(body: dict):
     name = (body.get("name") or "").strip()[:40]
