@@ -96,6 +96,10 @@ class RunConfig:
     replay_max_events: int = 200
     # 终态 turn 的 session_events 保留天数（超期清理；活跃 turn 永不清）。
     events_retain_days: float = 7
+    # 已完成（done）定时任务的保留天数：超期由调度扫描自动清理；0 = 不清理。
+    # done 可查看/编辑/再次启用（2026-12-13），默认 90 天——原 7 天等于用户
+    # 还想再启用的任务被悄悄删掉。
+    done_job_retain_days: float = 90
 
 
 @dataclass

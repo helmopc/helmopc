@@ -408,7 +408,13 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_p37_approval_timeline.py",
     ],
     "loadn_webui/api/routes/schedules.py": ["tests/test_scheduler.py",
-                                             "tests/test_owner_visibility.py"],
+                                             "tests/test_owner_visibility.py",
+                                             "tests/test_m7b_units.py"],
+    # 调度核心（tick/fire/settle/claim/done 保留期/唤醒包装）——此前映射缺席
+    "loadn_webui/scheduler.py": [
+        "tests/test_scheduler.py",
+        "tests/test_goal_contract.py",
+    ],
     "loadn_webui/api/routes/files.py": [
         "tests/test_archive.py",
         "tests/test_attachments.py",

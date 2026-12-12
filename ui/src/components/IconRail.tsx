@@ -1,5 +1,5 @@
 // 左侧 icon rail（60px 空间条）：品牌 + 内置空间（最近/收藏）+ 自定义分类
-// （CategoryIcon 渲染，悬停 tooltip）+ 新建分类 + 归档；底部设置与用户。
+// （CategoryIcon 渲染，悬停 tooltip）+ 新建分类 + 归档 + 定时任务直达；底部设置与用户。
 // 空间选择驱动第二栏（Sidebar）的单桶渲染。
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -9,13 +9,15 @@ import CategoryIcon, { BUILTIN_ICONS } from './CategoryIcon';
 import CategoryEditor from './CategoryEditor';
 import PopupMenu from './Menu';
 import type { MenuEntry } from './Menu';
-import { Settings, Plus, Pencil, Trash, Archive, Star, Clock, Pin, Users } from './icons';
+import { Settings, Plus, Pencil, Trash, Archive, Star, Clock, Pin, Users, Calendar } from './icons';
 import { api } from '../api/client';
 import { askConfirm } from '../stores/confirm';
 
-export default function IconRail({ onAdmin, adminActive, onOrg, orgActive }: {
+export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSchedules, schedulesActive }: {
   onAdmin: (tab?: 'cost') => void; adminActive?: boolean;
   onOrg?: () => void; orgActive?: boolean;
+  /** 定时任务直达（2026-12-13：入口原在管理中心二级 tab，太深）——链到既有定时页 */
+  onSchedules?: () => void; schedulesActive?: boolean;
 }) {
   const activeSpace = useStore(s => s.activeSpace);
   const setActiveSpace = useStore(s => s.setActiveSpace);
@@ -92,6 +94,10 @@ export default function IconRail({ onAdmin, adminActive, onOrg, orgActive }: {
         <RailBtn iconKey="archive" title="归档" Icon={BUILTIN_ICONS.archive ?? Archive}
           active={activeSpace === 'archive'}
           onClick={() => setActiveSpace('archive')} />
+        {/* 归档下方：定时任务直达（不另做页面，链到既有「管理中心 · 定时」） */}
+        <RailBtn iconKey="schedules" title="定时任务" Icon={Calendar}
+          active={!!schedulesActive}
+          onClick={() => onSchedules?.()} />
       </div>
       <div className="rail-foot">
         {onOrg && (

@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api")
 
 from datetime import UTC
 
-from ._common import _job_fields
+from ._common import _get_session_or_404, _job_fields
 
 
 @router.get("/schedules")
@@ -31,7 +31,9 @@ def list_schedules(sid: str = ""):
     for row in rows:
         row["session_title"] = titles.get(row.get("session_id"))
         row["cron_desc"] = describe(row["cron"]) if row.get("cron") else None
-    return {"schedules": rows}
+    # 已完成任务保留天数透出（页面据此提示；0=不清理）
+    from ...scheduler import done_job_retain_days
+    return {"schedules": rows, "done_retain_days": done_job_retain_days()}
 @router.post("/schedules")
 def create_schedule_global(body: dict):
     """全局建 job：body 带 kind（message 需 session_id；new_session 到点新建）。
@@ -71,9 +73,14 @@ def patch_schedule(jid: int, body: dict):
         # 内置 job 的暂停/恢复对普通用户保持可用（全员有意义）——
         # 上面 403 只拦档位字段；这里放行 status-only
         pass
-    """改 label/prompt/max_fires/status/触发时刻（cron|at|in|every_s）与
-    new_session 的 title/profile/engine。触发字段改动会重算 due_at（cron
-    真源）；done 是终态不复活——要重跑就删了重建。"""
+    """改 label/prompt/goal/max_fires/exempt_dormant/status/触发时刻
+    （cron|at|in|every_s）/目标会话（message 类）与 new_session 的
+    title/profile/engine。触发字段改动会重算 due_at（cron 真源）。
+
+    done 不再是终态（2026-12-13，用户反馈「已完成的任务无法再次查看、启用、
+    编辑、激活」）：字段与触发照常可改（仍是 done，等显式启用）；status=active
+    即**再次启用**——fires 清零重新计数、触发时刻重排（cron：下一个时刻；
+    间隔：立即跑第一次；单次：时刻已过则 400，先改期）。"""
     from datetime import datetime
 
     from ...cron import next_run_iso, parse_cron
@@ -105,6 +112,16 @@ def patch_schedule(jid: int, body: dict):
             if not 1 <= mf <= 100000:
                 raise HTTPException(400, "max_fires 需在 1-100000")
             updates["max_fires"] = mf
+        if "session_id" in body:
+            # 改目标会话（仅 message 类）：目标会话被删后任务还能救活，不必删了
+            # 重建（此前表单能选、后端静默忽略——保存后「没变」）
+            new_sid = str(body["session_id"] or "").strip()
+            if (job["kind"] or "message") != "message":
+                raise HTTPException(400, "只有「投递到现有会话」的任务可以改目标会话")
+            if not new_sid:
+                raise HTTPException(400, "session_id 不能为空")
+            _get_session_or_404(new_sid)          # 存在 + 属主（越权=404）
+            updates["session_id"] = new_sid
         if (job["kind"] or "message") == "new_session":
             if "title" in body:
                 updates["title"] = str(body["title"] or "").strip()[:80] or None
@@ -123,9 +140,6 @@ def patch_schedule(jid: int, body: dict):
                 updates["engine"] = eng or None
         # 触发改期矩阵：给 cron → 清 every；给 at/in → 清 cron；单 every_s 只换间隔
         now = datetime.now(UTC)
-        touch_trigger = ("cron" in body) or ("at" in body) or ("in" in body)
-        if touch_trigger and job["status"] == "done":
-            raise HTTPException(400, "job 已完成（done），改触发需删除后重建")
         cron = str(body.get("cron") or "").strip()
         at, in_ = str(body.get("at") or "").strip(), str(body.get("in") or "").strip()
         if cron:
@@ -150,14 +164,37 @@ def patch_schedule(jid: int, body: dict):
         if status is not None:
             if status not in ("active", "paused"):
                 raise HTTPException(400, "status 只能是 active|paused")
-            if job["status"] == "done":
-                raise HTTPException(400, "job 已完成（done），不能改状态——要重跑就删除后重建")
+            if job["status"] == "done" and status == "paused":
+                raise HTTPException(400, "job 已完成（done）：重新开始请用 status=active")
             if status == "active" and job["status"] != "active":
-                # 恢复的 cron job：due_at 已过期 → 从现在重算（跳过错过的时刻，
-                # 与停机 misfire 补投一次区分开）；at/in 类不动（保留补投语义）
                 cron_val = updates.get("cron", job["cron"])
+                every_val = updates.get("every_s", job["every_s"])
                 due = updates.get("due_at", job["due_at"])
-                if cron_val and due and due <= iso():
+                if job["status"] == "done":
+                    # 再次启用：新一轮计数（上次执行时间等历史保留）+ 触发时刻重排
+                    updates["fires"] = 0
+                    if cron_val:
+                        updates["due_at"] = next_run_iso(cron_val, now)
+                    elif every_val:
+                        updates["due_at"] = iso()       # 间隔任务：启用后立即跑第一次
+                    elif not due or due <= iso():
+                        # 「启用」不得变成立刻补投（done 的单次任务时刻必然已过）
+                        raise HTTPException(
+                            400, "单次任务的触发时刻已过去——先把时刻改到未来再启用")
+                    # 投递类：目标会话须还在且未归档（归档的到点只会被调度器再
+                    # 置回暂停——启用时就拦下并说清，免得「启用成功」20 秒后变暂停）
+                    if (job["kind"] or "message") == "message":
+                        target = updates.get("session_id", job["session_id"])
+                        sess = db_mod.get_session(c, target)
+                        if sess is None:
+                            raise HTTPException(
+                                400, "目标会话已不存在：改选目标会话后再启用")
+                        if sess["status"] == "archived":
+                            raise HTTPException(
+                                400, "目标会话已归档：先恢复会话，或改选目标会话后再启用")
+                elif cron_val and due and due <= iso():
+                    # 恢复的 cron job：due_at 已过期 → 从现在重算（跳过错过的时刻，
+                    # 与停机 misfire 补投一次区分开）；at/in 类不动（保留补投语义）
                     updates["due_at"] = next_run_iso(cron_val, now)
             updates["status"] = status
         db_mod.update_job(c, jid, **updates)

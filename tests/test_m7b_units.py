@@ -78,20 +78,27 @@ async def test_schedule_patch_trigger_matrix_and_done_gate(client):
                                json={"cron": "0 6 * * *"})
     d_one = r_one.json()["job"]
     assert d_one["cron"] == "0 6 * * *" and not d_one.get("every_s")
-    # done 门（终态只能由 firing 进，DB 直改模拟）：改触发=400 须删除重建
+    # done 不再是终态（2026-12-13）：改触发照常保存且仍是 done——重新开始走
+    # status=active（done 直改模拟；max_fires 耗尽进 done 需真 firing）
     from loadn_webui import db as db_mod
     with db_mod.conn() as c:
         c.execute("UPDATE scheduled_jobs SET status='done' WHERE id=?",
                   (job["id"],))
-    assert (await client.patch(
-        f"/api/schedules/{job['id']}",
-        json={"cron": "0 4 * * *"})).status_code == 400
-    # done 门：status 只有 active|paused（done 是终态不可直写），触发改期
-    # 只挡 done——用 max_fires 耗尽路径进 done 需真 firing，这里锁 status
-    # 校验门 + 触发矩阵的本位语义
+    r_done = await client.patch(f"/api/schedules/{job['id']}",
+                                json={"cron": "0 4 * * *"})
+    assert r_done.status_code == 200, r_done.text
+    assert r_done.json()["job"]["cron"] == "0 4 * * *"
+    assert r_done.json()["job"]["status"] == "done", "编辑不改变完成状态"
+    # done 门：status 只有 active|paused（done 不可直写）；done → paused 无意义仍 400
     assert (await client.patch(
         f"/api/schedules/{job['id']}",
         json={"status": "bogus"})).status_code == 400
+    assert (await client.patch(
+        f"/api/schedules/{job['id']}",
+        json={"status": "done"})).status_code == 400
+    assert (await client.patch(
+        f"/api/schedules/{job['id']}",
+        json={"status": "paused"})).status_code == 400
     assert (await client.patch(
         f"/api/schedules/{job['id']}",
         json={"every_s": 30})).status_code == 400        # every_s 下界 60

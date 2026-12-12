@@ -52,9 +52,17 @@ def display_label(label: str, prompt: str) -> str:
     return m.group(1) if m else "定时任务"
 
 
-# A-3b：done job 保留期（天）——单次 job 触发完置 done 后的清理窗口
-# （排查窗口足够；审计另有一条链，本表不是审计真源）
-DONE_JOB_RETAIN_DAYS = 7
+# A-3b：done job 保留期（天）——配置项 run.done_job_retain_days（默认 90，0=不清理）。
+# 2026-12-13 起从 7 天放宽：done 不再是终态（可查看/编辑/再次启用），7 天就
+# 自动删掉等于「已完成的任务无法再次查看」；放宽到 90 天兼顾「单次 job 触发
+# 完永不回收堆尸体行」的原问题。审计另有一条链，本表不是审计真源。
+DONE_JOB_RETAIN_DAYS_DEFAULT = 90
+
+
+def done_job_retain_days() -> float:
+    from .config import CONFIG
+    return float(getattr(CONFIG.run, "done_job_retain_days",
+                         DONE_JOB_RETAIN_DAYS_DEFAULT))
 
 # ---- GC（Goal Contract）目标契约：对账式唤醒 + 反问闭环 ----
 # 背景（生产实证 2026-10 虚拟币对冲/worldquant 两例）：几百轮历史叙事压倒
@@ -400,17 +408,19 @@ class Scheduler:
             pass
         # A-3b（2026-11-17）：done job 过期清理——单次 job 触发完置 done 后
         # 永不回收（生产实证 storainbow 单步门控 31 步管线堆 70+ 尸体行，
-        # 任务列表长草）。保留 DONE_JOB_RETAIN_DAYS 天供排查，幂等 DELETE
-        # 全表扫（表行数百量级）每轮无感
+        # 任务列表长草）。保留 run.done_job_retain_days 天（默认 90——done
+        # 可再次查看/编辑/启用，太短等于删掉用户还要用的东西；0=不清理），
+        # 幂等 DELETE 全表扫（表行数百量级）每轮无感
         try:
-            cutoff = (datetime.now(UTC)
-                      - _timedelta_s(86400 * DONE_JOB_RETAIN_DAYS)
-                      ).isoformat(timespec="seconds")
-            with db_mod.conn() as c:
-                gone = db_mod.delete_done_jobs(c, cutoff)
-            if gone:
-                log.info("done job 清理：%d 行（>%d 天）", gone,
-                         DONE_JOB_RETAIN_DAYS)
+            retain = done_job_retain_days()
+            if retain > 0:
+                cutoff = (datetime.now(UTC)
+                          - _timedelta_s(86400 * retain)
+                          ).isoformat(timespec="seconds")
+                with db_mod.conn() as c:
+                    gone = db_mod.delete_done_jobs(c, cutoff)
+                if gone:
+                    log.info("done job 清理：%d 行（>%.0f 天）", gone, retain)
         except Exception:                              # noqa: BLE001
             pass
         n = 0

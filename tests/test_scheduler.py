@@ -349,7 +349,8 @@ async def test_api_global_endpoints(client):
 
 async def test_api_patch_reschedule(client):
     """PATCH：改 at→due_at 变；every 改 cron→every_s 清空+重算；paused cron
-    过期 resume→due_at 未来；done 改触发→400。"""
+    过期 resume→due_at 未来；done 改触发照常保存（2026-12-13 起 done 不是
+    终态），status=active 即再次启用。"""
     from loadn_webui.util import iso
     r = await client.post("/api/sessions", json={"title": "改期"})
     sid = r.json()["session"]["id"]
@@ -378,13 +379,121 @@ async def test_api_patch_reschedule(client):
     r = await client.patch(f"/api/schedules/{jid}", json={"status": "active"})
     assert r.json()["job"]["due_at"] > iso()
 
-    # done 是终态：改触发 → 400；改 status → 400（active 非法值）
+    # done 不再是终态（2026-12-13）：改触发照常保存（仍是 done，等显式启用）；
+    # done → paused 无意义仍 400；status=active 即再次启用
     with db_mod.conn() as c:
         db_mod.update_job(c, jid, status="done")
     r = await client.patch(f"/api/schedules/{jid}", json={"at": "2030-01-01 08:00"})
+    assert r.status_code == 200, r.text
+    assert r.json()["job"]["status"] == "done", "编辑不改状态"
+    r = await client.patch(f"/api/schedules/{jid}", json={"status": "paused"})
     assert r.status_code == 400
     r = await client.patch(f"/api/schedules/{jid}", json={"status": "active"})
+    assert r.status_code == 200 and r.json()["job"]["status"] == "active"
+
+
+async def test_done_job_reactivate_matrix(client):
+    """>>> 否定路径对赌（用户反馈 2026-12-13「已完成的定时任务无法再次查看、
+    启用、编辑、激活」）：status=active on done = 再次启用——
+    ①周期任务：fires 清零重新计数、上次执行历史保留、due_at 从现在重算；
+    ②间隔任务：首次立即（due_at≈now）；
+    ③单次任务：时刻已过 → 400（「启用」不得变成立刻补投），同请求改期 → 通过；
+    ④目标会话已删的投递任务：直接启用 → 400；同请求改目标会话 → 通过；
+       改目标会话只对 message 类；空目标 400。"""
+    from datetime import datetime
+
+    from loadn_webui.util import iso
+    r = await client.post("/api/sessions", json={"title": "重启用A"})
+    sid_a = r.json()["session"]["id"]
+    sid_b = (await client.post("/api/sessions", json={"title": "重启用B"})
+             ).json()["session"]["id"]
+
+    # ① 周期任务达限 done
+    r = await client.post(f"/api/sessions/{sid_a}/schedules",
+                          json={"prompt": "p", "cron": "0 20 * * *", "max_fires": 3})
+    j1 = r.json()["job"]["id"]
+    with db_mod.conn() as c:
+        db_mod.update_job(c, j1, status="done", fires=3,
+                          last_fired_at="2026-12-01T20:00:00+00:00")
+    r = await client.patch(f"/api/schedules/{j1}",
+                           json={"cron": "30 21 * * *", "label": "改期"})
+    assert r.status_code == 200, r.text
+    job = r.json()["job"]
+    assert job["status"] == "done" and job["cron"] == "30 21 * * *"
+    assert job["fires"] == 3, "仅编辑不动计数"
+    r = await client.patch(f"/api/schedules/{j1}", json={"status": "active"})
+    assert r.status_code == 200, r.text
+    job = r.json()["job"]
+    assert job["status"] == "active", "已完成的任务必须能再次启用"
+    assert job["fires"] == 0, "再次启用从 0 重新计数"
+    assert job["last_fired_at"] == "2026-12-01T20:00:00+00:00", "历史保留"
+    assert job["due_at"] > iso()
+    local = datetime.fromisoformat(job["due_at"]).astimezone()
+    assert (local.hour, local.minute) == (21, 30), "due_at 按新 cron 从现在重算"
+
+    # ② 间隔任务 done → 再次启用：首次立即
+    r = await client.post(f"/api/sessions/{sid_a}/schedules",
+                          json={"prompt": "p", "in": "1h", "every_s": 3600,
+                                "max_fires": 5})
+    j2 = r.json()["job"]["id"]
+    with db_mod.conn() as c:
+        db_mod.update_job(c, j2, status="done", fires=5)
+    before = iso()
+    r = await client.patch(f"/api/schedules/{j2}", json={"status": "active"})
+    job = r.json()["job"]
+    assert job["status"] == "active" and job["fires"] == 0
+    assert before <= job["due_at"] <= iso(), "间隔任务再次启用：首次立即触发"
+
+    # ③ 单次任务：时刻已过 → 启用被拒；同请求改期 → 通过
+    r = await client.post(f"/api/sessions/{sid_a}/schedules",
+                          json={"prompt": "p", "at": "2020-01-01 08:00"})
+    j3 = r.json()["job"]["id"]
+    with db_mod.conn() as c:
+        db_mod.update_job(c, j3, status="done", fires=1)
+    r = await client.patch(f"/api/schedules/{j3}", json={"status": "active"})
+    assert r.status_code == 400, "单次任务时刻已过，不得「启用即补投」"
+    assert "已过去" in r.json()["detail"]
+    with db_mod.conn() as c:
+        assert db_mod.get_job(c, j3)["status"] == "done", "被拒不留半成品"
+    r = await client.patch(f"/api/schedules/{j3}",
+                           json={"at": "2031-05-05 09:00", "status": "active"})
+    assert r.status_code == 200, r.text
+    job = r.json()["job"]
+    assert job["status"] == "active" and job["fires"] == 0
+    assert job["due_at"].startswith("2031-05-05")
+
+    # ④ 目标会话归档 / 已不存在：启用被拒并说清原因；同请求改目标会话 → 通过
+    r = await client.post(f"/api/sessions/{sid_b}/schedules",
+                          json={"prompt": "p", "at": "2029-01-01 08:00"})
+    j4 = r.json()["job"]["id"]
+    await client.delete(f"/api/sessions/{sid_b}")            # 不带 purge = 归档
+    with db_mod.conn() as c:
+        db_mod.update_job(c, j4, status="done")
+    r = await client.patch(f"/api/schedules/{j4}", json={"status": "active"})
+    assert r.status_code == 400, "目标会话已归档：到点只会被调度器再暂停"
+    assert "已归档" in r.json()["detail"]
+    with db_mod.conn() as c:
+        # 会话行直接删（purge 删会话会级联删其 job——真实里 job 比会话活得久
+        # 只见于存量/异常路径，调度器对此有「会话不存在置 done」兜底）
+        c.execute("DELETE FROM sessions WHERE id=?", (sid_b,))
+    r = await client.patch(f"/api/schedules/{j4}", json={"status": "active"})
+    assert r.status_code == 400, "目标会话已不存在，须先改目标"
+    assert "目标会话" in r.json()["detail"]
+    r = await client.patch(f"/api/schedules/{j4}",
+                           json={"session_id": sid_a, "status": "active"})
+    assert r.status_code == 200, r.text
+    assert r.json()["job"]["session_id"] == sid_a
+    assert r.json()["job"]["status"] == "active"
+    r = await client.patch(f"/api/schedules/{j4}", json={"session_id": ""})
     assert r.status_code == 400
+    r = await client.post("/api/schedules", json={"kind": "new_session", "prompt": "p",
+                                                  "at": "2029-02-01 08:00"})
+    j5 = r.json()["job"]["id"]
+    r = await client.patch(f"/api/schedules/{j5}", json={"session_id": sid_a})
+    assert r.status_code == 400, "新建会话类任务没有「目标会话」可改"
+    for j in (j1, j2, j3, j4, j5):
+        await client.delete(f"/api/schedules/{j}")
+    await client.delete(f"/api/sessions/{sid_a}")
 
 
 async def test_parse_when_accepts_js_iso():
@@ -593,32 +702,53 @@ async def test_slug_label_not_in_delivery(sched, client):
     assert not any("pipeline-halt" in m for m in msgs), "slug 不得直出用户面"
 
 
-async def test_done_job_gc_on_tick(sched):
-    """A-3b：done 超保留期清理（7 天）；新 done 保留；active 不动。"""
+async def test_done_job_gc_on_tick(sched, client, monkeypatch):
+    """A-3b done 保留期——2026-12-13 起走 run.done_job_retain_days（默认 90 天，
+    0=不清理）：done 可再查看/编辑/再次启用，原 7 天等于把用户还要用的任务
+    悄悄删掉。对赌：超期清、期内留（含 8 天前——旧默认下会被删）、active
+    不动；0 时多旧都留；列表接口透出保留天数供页面提示。"""
     from datetime import datetime, timedelta
 
-    from loadn_webui.scheduler import DONE_JOB_RETAIN_DAYS
-    old = (datetime.now(UTC)
-           - timedelta(days=DONE_JOB_RETAIN_DAYS + 1)).isoformat()
-    fresh = datetime.now(UTC).isoformat()
-    with db_mod.conn() as c:
-        j_old = db_mod.create_job(c, kind="message", session_id="s-gc",
-                                  label="旧尸体", prompt="x", due_at=old,
-                                  status="done")
-        c.execute("UPDATE scheduled_jobs SET updated_at=? WHERE id=?",
-                  (old, j_old))
-        db_mod.create_job(c, kind="message", session_id="s-gc",
-                          label="新 done", prompt="x", due_at=fresh,
-                          status="done")
-        db_mod.create_job(c, kind="message", session_id="s-gc",
-                          label="active 不动", prompt="x", due_at=fresh,
-                          status="active")
-    assert await sched.tick() == 0          # 无 due job，纯 GC 路径
-    with db_mod.conn() as c:
-        labels = [r["label"] for r in c.execute(
-            "SELECT label FROM scheduled_jobs WHERE session_id='s-gc'")]
-    assert "旧尸体" not in labels
-    assert "新 done" in labels and "active 不动" in labels
+    from loadn_webui.config import CONFIG
+    from loadn_webui.scheduler import DONE_JOB_RETAIN_DAYS_DEFAULT, done_job_retain_days
+
+    def _mk(label, age_days, status, due=None):
+        ts = (datetime.now(UTC) - timedelta(days=age_days)).isoformat()
+        with db_mod.conn() as c:
+            jid = db_mod.create_job(c, kind="message", session_id="s-gc",
+                                    label=label, prompt="x",
+                                    due_at=due or ts, status=status)
+            c.execute("UPDATE scheduled_jobs SET updated_at=? WHERE id=?",
+                      (ts, jid))
+
+    def _labels():
+        with db_mod.conn() as c:
+            return {r["label"] for r in c.execute(
+                "SELECT label FROM scheduled_jobs WHERE session_id='s-gc'")}
+
+    try:
+        monkeypatch.setattr(CONFIG.run, "done_job_retain_days",
+                            DONE_JOB_RETAIN_DAYS_DEFAULT)
+        assert DONE_JOB_RETAIN_DAYS_DEFAULT == 90
+        assert done_job_retain_days() == 90
+        _mk("超期尸体", DONE_JOB_RETAIN_DAYS_DEFAULT + 1, "done")
+        _mk("八天前的 done", 8, "done")
+        _mk("active 不动", 400, "active", due="2999-01-01T00:00:00+00:00")
+        assert await sched.tick() == 0          # 无 due job，纯 GC 路径
+        labels = _labels()
+        assert "超期尸体" not in labels
+        assert {"八天前的 done", "active 不动"} <= labels, "保留期内的 done 不得被清"
+        # 0 = 不清理：多旧都留
+        monkeypatch.setattr(CONFIG.run, "done_job_retain_days", 0.0)
+        _mk("一年前的 done", 400, "done")
+        assert await sched.tick() == 0
+        assert "一年前的 done" in _labels()
+        # 列表接口透出保留天数（页面据此提示「已完成任务保留 N 天」）
+        d = (await client.get("/api/schedules")).json()
+        assert d["done_retain_days"] == 0.0
+    finally:
+        with db_mod.conn() as c:
+            c.execute("DELETE FROM scheduled_jobs WHERE session_id='s-gc'")
 
 
 async def test_replace_same_label(client):

@@ -182,7 +182,14 @@ export default function App() {
           }}
           adminActive={admin}
           onOrg={() => { setNavOpen(false); setHash(org ? '' : '#/org'); }}
-          orgActive={org} />
+          orgActive={org}
+          // 定时任务直达（rail 归档下方）：已在定时页点击=收起，否则进入既有定时页。
+          // adminTab 跟得上 tab 内切换——AdminPanel 切 tab 后补发 hashchange
+          onSchedules={() => {
+            setNavOpen(false);
+            setHash(adminTab === 'schedules' ? '' : '#/admin/schedules');
+          }}
+          schedulesActive={admin && adminTab === 'schedules'} />
         <Sidebar
           onNew={() => void quickNew()}
           onAdmin={tab => {

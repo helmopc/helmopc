@@ -86,6 +86,8 @@ function toLocalInput(iso: string): string {
 export default function SchedulesTab({ filterSid, onClearFilter }: {
   filterSid?: string; onClearFilter?: () => void }) {
   const [jobs, setJobs] = useState<ScheduleInfo[]>([]);
+  // 已完成任务保留天数（后端 run.done_job_retain_days；0=不清理；null=旧版服务端不回）
+  const [doneRetain, setDoneRetain] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
   const [, setTick] = useState(0);       // 倒计时重渲染节拍
@@ -97,8 +99,10 @@ export default function SchedulesTab({ filterSid, onClearFilter }: {
 
   async function reload() {
     try {
-      const d = await api<{ schedules: ScheduleInfo[] }>('/api/schedules');
+      const d = await api<{ schedules: ScheduleInfo[]; done_retain_days?: number }>(
+        '/api/schedules');
       setJobs(d.schedules);
+      setDoneRetain(typeof d.done_retain_days === 'number' ? d.done_retain_days : null);
     } catch (e) { setMsg({ t: `加载失败：${e instanceof Error ? e.message : e}`, err: true }); }
   }
 
@@ -181,6 +185,14 @@ export default function SchedulesTab({ filterSid, onClearFilter }: {
         )}
         {msg && <span className={msg.err ? 'admin-msg err' : 'admin-msg'}>{msg.t}</span>}
       </div>
+      {/* 已完成任务不是终点：可查看/编辑/改期后再次启用；到期才自动清理（天数可见可调） */}
+      {doneRetain !== null && jobs.some(j => j.status === 'done') && (
+        <div className="muted sched-done-hint">
+          {doneRetain > 0
+            ? <>已完成的任务保留 {doneRetain} 天后自动清理（期间可查看、编辑，改期后「再次启用」；天数在 config.yaml <code>run.done_job_retain_days</code> 调整，0=不清理）</>
+            : <>已完成的任务不会自动清理（<code>run.done_job_retain_days=0</code>）——可随时查看、编辑、再次启用</>}
+        </div>
+      )}
       {creating && (
         <JobForm presetSid={filterSid} onDone={async () => {
           setCreating(false);
@@ -248,10 +260,34 @@ function JobRow({ job: j, onAct, onDel, onChanged }: {
   onChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
+  // 被后端拦下后带进表单的原因（单次要改期 / 目标会话归档或不存在）
+  const [why, setWhy] = useState('');
   const openSession = (sid: string) => {
     location.hash = '';
     void useStore.getState().openSession(sid);
   };
+  const name = j.label || j.prompt.slice(0, 30);
+  const openEdit = (reason = '') => {
+    if (reason) { setWhy(reason); setEditing(true); }
+    else { setWhy(''); setEditing(v => !v); }
+  };
+  /** 再次启用：周期/间隔任务直接启用（后端 fires 清零、时刻重排）；单次任务通常需要
+   *  改期——后端 400 时把原因带进编辑表单，「保存并重新启用」一次完成 */
+  async function reactivate() {
+    if ((j.cron || j.every_s)
+      && !await askConfirm({ title: `再次启用「${name}」？\n触发次数从 0 重新计数（已执行 ${j.fires} 次），${j.cron ? '下一个周期时刻触发' : '立即触发第一次，之后按间隔执行'}。`, danger: false })) return;
+    try {
+      await api(`/api/schedules/${j.id}`, { method: 'PATCH',
+        body: JSON.stringify({ status: 'active' }) });
+      toast(`已重新启用「${name}」（从第 1 次重新计数）`);
+      await onChanged();
+      void useStore.getState().loadSessions();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.startsWith('400')) openEdit(msg.replace(/^400[：:]\s*/, ''));
+      else toast(`启用失败：${msg}`, false);
+    }
+  }
   return (
     <>
       <tr className="clickable">
@@ -280,6 +316,7 @@ function JobRow({ job: j, onAct, onDel, onChanged }: {
         <td>
           {j.status === 'active'
             ? <span className="sched-count"><Clock size={12} /> {countdown(j.due_at)}</span>
+            : j.status === 'done' ? <span className="muted">—</span>
             : <span className="muted">{fmtDue(j.due_at)}</span>}
         </td>
         <td>{j.fires}/{j.max_fires}</td>
@@ -289,21 +326,28 @@ function JobRow({ job: j, onAct, onDel, onChanged }: {
             ? <span title={j.last_fired_at}>{fmtDue(j.last_fired_at)}</span>
             : <span className="muted">—</span>}
         </td>
-        <td>
+        <td className="sched-status">
           <span className={`sched-dot ${j.status}`} title={j.status} />
           {j.status === 'active' ? '运行中' : j.status === 'paused' ? '已暂停' : '已完成'}
         </td>
         <td>
           <div className="sched-ops">
+            {j.status === 'done' && !j.is_system && (
+              <button className="btn ghost sm" title="再次启用（触发次数从 0 重新计数；单次任务会先让你改期）"
+                      onClick={() => void reactivate()}><Play size={13} /></button>
+            )}
             {j.status !== 'done' && (
               <button className="btn ghost sm" title={j.status === 'active' ? '暂停' : '恢复'}
                       onClick={() => void onAct(j, j.status === 'active' ? 'paused' : 'active')}>
                 {j.status === 'active' ? <Pause size={13} /> : <Play size={13} />}
               </button>
             )}
-            {j.status !== 'done' && !j.is_system && (
-              <button className="btn ghost sm" title="编辑（标签/指令/触发/目标）"
-                      onClick={() => setEditing(v => !v)}>
+            {!j.is_system && (
+              <button className="btn ghost sm"
+                      title={j.status === 'done'
+                        ? '查看 / 编辑（可改期、改目标会话，再「保存并重新启用」）'
+                        : '编辑（标签/指令/触发/目标）'}
+                      onClick={() => openEdit()}>
                 <Pencil size={13} />
               </button>
             )}
@@ -318,7 +362,7 @@ function JobRow({ job: j, onAct, onDel, onChanged }: {
       {editing && (
         <tr>
           <td colSpan={7}>
-            <JobForm job={j} onDone={async () => { setEditing(false); await onChanged(); }} />
+            <JobForm job={j} notice={why} onDone={async () => { setEditing(false); await onChanged(); }} />
           </td>
         </tr>
       )}
@@ -358,10 +402,13 @@ function Field({ label, children, hint }: {
 type TrigMode = 'once' | 'every' | 'cron';
 
 /** 新建 / 编辑共用表单。编辑态（job 给定）：初始值全量回填、类型锁定、
- *  提交走 PATCH（触发恒送——表单即当前真相）。 */
-function JobForm({ job, presetSid, onDone }: {
-  job?: ScheduleInfo; presetSid?: string; onDone: () => Promise<void> }) {
+ *  提交走 PATCH（触发恒送——表单即当前真相）。已完成（done）的 job 编辑即
+ *  「查看」入口：全字段回填 + 已执行次数/上次执行时间；底部「仅保存」与
+ *  「保存并重新启用」（后者同请求带 status=active，后端 fires 清零、时刻重排）。 */
+function JobForm({ job, presetSid, onDone, notice }: {
+  job?: ScheduleInfo; presetSid?: string; onDone: () => Promise<void>; notice?: string }) {
   const editing = !!job;
+  const isDone = job?.status === 'done';
   const sessions = useStore(s => s.sessions);
   const profiles = useStore(s => s.profiles);
   const engines = useStore(s => s.engines);
@@ -424,7 +471,7 @@ function JobForm({ job, presetSid, onDone }: {
   const activeSessions = sessions.filter(s => s.status === 'active');
   const recurring = trig !== 'once';
 
-  async function submit() {
+  async function submit(reactivate = false) {
     // AC-5.1 后半：编辑态触发字段变更须显式确认——回填已保真，但用户仍可能
     // 切错预设/误碰时刻；diff 原值与将提交值，不同才弹（非触发改动静默通过）
     if (editing && job) {
@@ -468,15 +515,20 @@ function JobForm({ job, presetSid, onDone }: {
         body.cron = cron;
       }
       if (recurring) { body.max_fires = Number(maxFires) || 20; body.exempt_dormant = exempt; }
+      if (reactivate && trig === 'once'
+        && (!at || new Date(at).getTime() <= Date.now()))
+        throw new Error('单次任务请先把触发时刻改到未来，再「保存并重新启用」');
+      if (reactivate) body.status = 'active';       // 已完成任务：保存即重新启用
       if (editing) {
         await api(`/api/schedules/${job!.id}`, { method: 'PATCH', body: JSON.stringify(body) });
       } else {
         await api('/api/schedules', { method: 'POST',
           body: JSON.stringify({ ...body, kind }) });
       }
+      if (reactivate) toast(`已重新启用「${label || prompt.slice(0, 30)}」（从第 1 次重新计数）`);
       await onDone();
     } catch (e) {
-      setMsg({ t: `${editing ? '保存' : '创建'}失败：${e instanceof Error ? e.message : e}`, err: true });
+      setMsg({ t: `${reactivate ? '重新启用' : editing ? '保存' : '创建'}失败：${e instanceof Error ? e.message : e}`, err: true });
     } finally { setBusy(false); }
   }
 
@@ -486,7 +538,16 @@ function JobForm({ job, presetSid, onDone }: {
 
   return (
     <div className="sched-form">
-      <div className="sched-form-title">{editing ? `编辑 #${job!.id}` : '新建定时任务'}</div>
+      <div className="sched-form-title">
+        {editing ? `编辑 #${job!.id}` : '新建定时任务'}
+        {isDone && (
+          <span className="chip" title="已完成的任务可查看、编辑；「保存并重新启用」让它从头再跑">
+            已完成 · 已执行 {job!.fires}/{job!.max_fires} 次
+            {job!.last_fired_at ? ` · 上次 ${fmtDue(job!.last_fired_at)}` : ''}
+          </span>
+        )}
+      </div>
+      {notice && <div className="admin-err sched-form-notice">{notice}</div>}
 
       <div className="sched-form-sec">
         <span className="sched-form-sec-k">做什么</span>
@@ -639,8 +700,12 @@ function JobForm({ job, presetSid, onDone }: {
 
       <div className="sched-form-foot">
         {msg && <span className="admin-err">{msg.t}</span>}
-        <button className="btn primary" disabled={!canSubmit} onClick={() => void submit()}>
-          {editing ? '保存修改' : '创建'}
+        {isDone && (
+          <button className="btn ghost" disabled={!canSubmit} onClick={() => void submit(false)}
+                  title="保持已完成状态，只保存修改">仅保存</button>
+        )}
+        <button className="btn primary" disabled={!canSubmit} onClick={() => void submit(isDone)}>
+          {isDone ? '保存并重新启用' : editing ? '保存修改' : '创建'}
         </button>
       </div>
     </div>

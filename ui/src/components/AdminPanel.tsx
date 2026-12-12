@@ -75,6 +75,9 @@ export default function AdminPanel({ onClose, initialTab, filterSid, onClearFilt
     setTabRaw(t);
     const q = location.hash.split('?')[1];   // 保留 schedules?sid= 类查询参数
     history.replaceState(null, '', `#/admin/${t}${q ? '?' + q : ''}`);
+    // replaceState 不触发 hashchange——补发一次，让 App 的 hash 状态跟上真实地址
+    // （rail 的「定时任务」高亮按 #/admin/schedules 判定；filterSid 同步刷新）
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
   };
   useEffect(() => {
     const onHash = () => {

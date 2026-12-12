@@ -1327,6 +1327,8 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 .sched-dot.paused { background: var(--yellow); }
 .sched-dot.done { background: var(--text-dim); opacity: .5; }
 .sched-ops { display: flex; gap: 4px; align-items: center; }
+/* 状态列不被挤成两行（「已完/成」「运行/中」） */
+.sched-status { white-space: nowrap; }
 .sched-num { width: 84px; }
 
 /* ---- 打包下载工具条 / 目录行按钮 ---- */
@@ -1341,7 +1343,13 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 /* ---- 定时任务表单（新建/编辑共用）：分区 + 分段选择器 + 字段单元 ---- */
 .sched-form { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px 18px; margin-bottom: 14px; max-width: 760px; box-shadow: var(--shadow-sm); }
-.sched-form-title { font-size: var(--fs-lg); font-weight: 600; margin-bottom: 12px; }
+.sched-form-title { font-size: var(--fs-lg); font-weight: 600; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* 已完成任务可再查看/编辑/启用（2026-12-13）：表单顶部的状态 chip / 被后端带进来的
+   改期原因 / 列表下方的保留期提示 */
+.sched-form-notice { font-size: var(--fs-md); margin-bottom: 10px; line-height: 1.5; }
+.sched-done-hint { font-size: var(--fs-md); margin: 0 0 10px; line-height: 1.5; }
+.sched-done-hint code, .sched-form-notice code { font-size: var(--fs-sm); }
 .sched-form-sec { display: flex; flex-direction: column; gap: 10px;
   padding: 12px 0; border-top: 1px solid var(--border); }
 .sched-form-sec:first-of-type { border-top: none; padding-top: 0; }
