@@ -9,7 +9,7 @@ import CategoryIcon, { BUILTIN_ICONS } from './CategoryIcon';
 import CategoryEditor from './CategoryEditor';
 import PopupMenu from './Menu';
 import type { MenuEntry } from './Menu';
-import { Settings, Plus, Pencil, Trash, Archive, Star, Clock, Pin, Users, Calendar } from './icons';
+import { Settings, Plus, Pencil, Trash, Archive, Star, Clock, Pin, Users, CalendarClock } from './icons';
 import { api } from '../api/client';
 import { askConfirm } from '../stores/confirm';
 
@@ -94,8 +94,9 @@ export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSch
         <RailBtn iconKey="archive" title="归档" Icon={BUILTIN_ICONS.archive ?? Archive}
           active={activeSpace === 'archive'}
           onClick={() => setActiveSpace('archive')} />
-        {/* 归档下方：定时任务直达（不另做页面，链到既有「管理中心 · 定时」） */}
-        <RailBtn iconKey="schedules" title="定时任务" Icon={Calendar}
+        {/* 归档下方：定时任务直达（不另做页面，链到既有「管理中心 · 定时」）；
+            图标 calendar-clock（日历+表盘）——原 calendar 读不出「定时」（2026-12-13 用户反馈） */}
+        <RailBtn iconKey="schedules" title="定时任务" Icon={CalendarClock}
           active={!!schedulesActive}
           onClick={() => onSchedules?.()} />
       </div>

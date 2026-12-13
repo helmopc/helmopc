@@ -379,6 +379,12 @@ export const Calendar = (p: IconProps) => (
   <Svg {...p}><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /></Svg>
 );
 
+// Lucide「calendar-clock」（ISC，lucide-static v1.91.0）：日历 + 表盘。rail「定时任务」入口用——
+// 原用上面的 calendar（纯日历格），用户反馈「一点也不像定时」（2026-12-13）后换。
+export const CalendarClock = (p: IconProps) => (
+  <Svg {...p}><path d="M16 2v3" /><path d="M17 15.5v1.7l1 .625" /><path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935" /><path d="M3 9h9.873" /><path d="M8 2v3" /><circle cx="17" cy="17" r="5" /></Svg>
+);
+
 export const Camera = (p: IconProps) => (
   <Svg {...p}><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></Svg>
 );

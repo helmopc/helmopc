@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+- **「定时任务」入口图标换成 calendar-clock**（2026-12-13，用户反馈原来的 calendar「一点也不像定时」）：
+  rail 入口改用日历 + 表盘的 `CalendarClock`（Lucide，ISC；`ui/src/components/icons.tsx` 新增一枚），
+  悬停提示与 e2e 选择器不变（按 title 取元素）。
+
 - **完工自检（grind）两类误判 + 证据清单后放行（2026-12-13，QuantMan 量化研究实跑逼出）**。研报、声明、证据齐全的任务
   收尾时被连续打回 8 次（多花约 30 轮），根因在产物路径核对：
   - `/x/.venv/lib/a.py` 被 alternation 截成 `/x/.v`（永远不存在）→ 扩展名后加边界（`(?!\w)`），`.pyc` 也不再被当成 `.py`；
