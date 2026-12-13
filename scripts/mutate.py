@@ -409,11 +409,20 @@ TARGET_TESTS: dict[str, list[str]] = {
     ],
     "loadn_webui/api/routes/schedules.py": ["tests/test_scheduler.py",
                                              "tests/test_owner_visibility.py",
-                                             "tests/test_m7b_units.py"],
+                                             "tests/test_m7b_units.py",
+                                             # 2026-12-13 补映射：PATCH goal 校验/落库在
+                                             # test_goal_contract、exempt_dormant roundtrip 在
+                                             # test_dormant_gate——漏映射=假存活（runner 坑 #4）
+                                             "tests/test_goal_contract.py",
+                                             "tests/test_dormant_gate.py"],
     # 调度核心（tick/fire/settle/claim/done 保留期/唤醒包装）——此前映射缺席
     "loadn_webui/scheduler.py": [
         "tests/test_scheduler.py",
         "tests/test_goal_contract.py",
+        # 2026-12-13 补映射：dormant 门/值守预警在 test_dormant_gate，heartbeat
+        # 三防（_hb_advance/空转计数/降频）与 destination 在 test_routines
+        "tests/test_dormant_gate.py",
+        "tests/test_routines.py",
     ],
     "loadn_webui/api/routes/files.py": [
         "tests/test_archive.py",
