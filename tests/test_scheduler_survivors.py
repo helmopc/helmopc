@@ -468,7 +468,12 @@ async def test_message_fire_publishes_notifies_and_delivers(client, monkeypatch)
     """>>> s19/s40/s60（v3 仍活）：`new_sid or sid` 的区分路径是 **message 类**
     （new_sid=None）——new_session 类两值相同，变异体在那里等价。投递后三面
     都要落在目标会话：job_fired 事件（steered=False/new_session=False）、运维
-    通知带会话 id、notify+artifact 的产物目录建在该会话工作区。"""
+    通知带会话 id、notify+artifact 的去向通知附产物目录。
+
+    v4 复打：s40/s60 仍活——本用例原两处断言是空的：①看的是 `sent[-1]`（去向
+    通知），而 L627 变异只改**投递**通知的 target；②断言 `artifacts/` 存在，但
+    create_session 建会话时就建好了该目录，L633 变异（去向投递拿到 sid=None
+    早退）照样过。改为分别盯两次通知。"""
     sid = await _sid(client, "message 三面")
     jid = _mk_job(session_id=sid, due_at=iso(), destination="notify+artifact",
                   prompt="例行巡检")
@@ -483,9 +488,10 @@ async def test_message_fire_publishes_notifies_and_delivers(client, monkeypatch)
     ev = [e for e in eng.published if e[1] == "job_fired"]
     assert ev and ev[0][0] == sid, "job_fired 事件须落在目标会话（SSE 面）"
     assert ev[0][2]["steered"] is False and ev[0][2]["new_session"] is False
-    assert sent and sid in sent[-1][1], "运维通知须带目标会话 id"
-    from loadn_webui import workspace as ws_mod
-    assert (ws_mod.ws_of(sid) / "artifacts").is_dir(), "产物目录须建在目标会话工作区"
+    assert len(sent) >= 2, f"投递通知 + 去向通知各一条（实际 {len(sent)} 条）"
+    assert sid in sent[0][1], "投递通知须带目标会话 id（new_sid or sid 的 message 类区分路径）"
+    assert sent[1][1].startswith(f"会话 {sid} 已投递"), "去向通知须落在目标会话"
+    assert "产物目录" in sent[1][1], "notify+artifact 的去向通知须附产物目录"
 
 
 async def test_new_session_auto_profile_matches_prompt_keywords(client):

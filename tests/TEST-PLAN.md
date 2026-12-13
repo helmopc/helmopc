@@ -232,19 +232,30 @@ scheduler PATCH 全链（局部键/new_session 型别门/触发改期矩阵/done
 首扫 52.4%（131/250）存活 119——分诊发现 **runner 坑 #4 重现**：`test_dormant_gate`（dormant 门）、
 `test_routines`（heartbeat 三防/destination）、`test_goal_contract`（PATCH goal）都在，却没进这两个
 文件的 TARGET_TESTS → 36 条假存活。补映射（8da4da8）+ 真缺口补测 `tests/test_scheduler_survivors.py`
-两轮（0c9ad80 / 本批）后复扫：
+两轮（0c9ad80 / 5f3101b）后复扫四轮定终值（v1 52.4% → v3 86.0% → v4 88.3% → v4+定点 **89.1%**）：
 
 | 文件 | 首扫 | 终值 | 补测杀死的代表性盲区 |
 |---|---|---|---|
-| api/routes/schedules.py | 45%（46/103） | **94%**（97/103） | 非属主 PATCH 404 / 删内置需 admin 403（此前零对赌）；replace 不带标记不顶旧行；PATCH 短 goal·具名 profile·engine 落库；status 幂等不动 due_at；at 类恢复保留补投 |
-| scheduler.py | 58%（85/147） | **80%**（118/147）→ 第二轮后复扫见 CHANGELOG | cron 失败不 paused；CAS 占位失败不计触发；new_session 三面（事件 steered=False/产物目录/具名 profile）；start/stop/get_scheduler；**`new_sid or sid` 的区分路径是 message 类**（new_session 两值相同、变异体等价）；heartbeat 忙跳过/空转计数须推进 due_at |
+| api/routes/schedules.py | 45%（46/103） | **95%**（95/100；死块删除后 100 变异） | 非属主 PATCH 404 / 删内置需 admin 403（此前零对赌）；replace 不带标记不顶旧行；PATCH 短 goal·具名 profile·engine 落库；status 幂等不动 due_at；at 类恢复保留补投 |
+| scheduler.py | 58%（85/147） | **85%**（125/147；v4 全量 123 + 定点复验 2） | cron 失败不 paused；CAS 占位失败不计触发；new_session 三面（事件 steered=False/产物目录/具名 profile）；start/stop/get_scheduler；**`new_sid or sid` 的区分路径是 message 类**（new_session 两值相同、变异体等价）——投递通知 target、去向通知落目标会话并附产物目录；heartbeat 忙跳过/空转计数须推进 due_at |
 
-余 35 条仍活全部归类（`work/mutate_triage_final.md`）：白名单 #2 边界常数 ×13、#5 真值回退 or-链
-（列 DEFAULT 恒非空）×6、#6 死参数/死默认值（`_hb_advance(fired=…)`、`count=True` 默认）×3、#1
-mkdir 位 ×1、等价 ×3（naive.astimezone 按本地时区解释 / re.sub count / sid 恒非空）、低优先待办 1
+v4 暴露第二轮还有 2 条未杀（s40/s60：message 类的两处 `new_sid or sid`）——**不是变异体等价，是用例里
+两处空断言**（①看 `sent[-1]`，而变异只改**投递**通知的 target；②断言 `artifacts/` 存在，但 create_session
+建会话即建该目录）→ 改盯两条通知后，同 runner 全窄集定点复验由活转杀（`--from-idx K --max 1`）。
+
+余 27 条仍活全部归类（`work/mutate_triage_final_v4t.md`）：白名单 #2 阈值/边界常数 ×14、#5 真值回退 or-链
+（列 DEFAULT 恒非空）×5、#6 死参数/死默认值（`_hb_advance(fired=…)`、`count=True` 默认）×3、#1
+mkdir 位 ×1（`parents=True`——建会话即建 artifacts/，仅工作区根被外删时才有区分）、等价 ×3
+（naive.astimezone 按本地时区解释 / re.sub count / sid 恒非空）、低优先待办 1
 （new_session 的 `no_plan`——区分路径依赖规划判定器与默认档，不在调度窄集）。**无存活体揭示源码
-本身错**；顺手删了 routes/schedules.py 一处 `if …: pass` 死块。教训重申：**新测试文件先进映射再扫**
-（坑 #4 第二次咬人），`or x` 回退链的「区分路径」要想清楚哪个调用方会让两值不同。
+本身错**；顺手删了 routes/schedules.py 一处 `if …: pass` 死块。
 
-**累计：49 文件 4305 变异，总杀伤 ≈78.4%**（M0-M6 41 文件 + M7 10 文件 + M8 2 文件 250）。
+教训重申：**新测试文件先进映射再扫**（坑 #4 第二次咬人）；`or x` 回退链的「区分路径」要想清楚哪个
+调用方会让两值不同；**断言要盯被变异的那一次调用**——「最后一条通知」「目录存在」这类对变异不敏感的
+断言是空断言，补测以「由活转杀」验收，写了≠杀；**runner 报告带 col/idx**（同一行两个同文常量
+`fired=False, count=False` 文本相同，按行+文本对账会把「一杀一活」读成两条都活——存量报告只能逐条定点
+复验）；**窄集换序也要绿**（`test_api_global_endpoints` 按 cron_desc 取 first 行，survivors 先跑即红
+→ 改按自建 id 取行）。
+
+**累计：49 文件 4302 变异，总杀伤 ≈78.5%**（M0-M6 41 文件 + M7 10 文件 + M8 2 文件 247）。
 resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。

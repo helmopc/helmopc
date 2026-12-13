@@ -638,8 +638,10 @@ def scan(files: list[str], report_path: Path, from_idx: int = 0,
                 rc, dt = run_tests(tests, MUT_TIMEOUT_S)
             finally:
                 restore(path)
-            rec = {"file": m.file, "line": m.line, "kind": m.kind,
-                   "orig": m.orig[:120], "new": m.new[:120]}
+            # col/idx：同一行两个同文常量（`fired=False, count=False`）文本完全相同，
+            # 只按行+文本记会让分诊表把「一杀一活」读成两条都活（M8 孪生实证）
+            rec = {"file": m.file, "line": m.line, "col": m.col, "idx": from_idx + i,
+                   "kind": m.kind, "orig": m.orig[:120], "new": m.new[:120]}
             if rc == -1:
                 rep.timeout.append(rec)
                 all_survived.append({**rec, "why": "timeout"})

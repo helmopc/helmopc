@@ -325,6 +325,7 @@ async def test_api_global_endpoints(client):
         "label": "参赛", "prompt": "打今晚的比赛", "cron": "0 20 * * *"})
     assert r.status_code == 200
     job = r.json()["job"]
+    nid = job["id"]
     assert job["kind"] == "new_session" and job["session_id"] is None
     assert job["cron"] == "0 20 * * *" and job["every_s"] is None
     assert job["max_fires"] == 20
@@ -342,8 +343,12 @@ async def test_api_global_endpoints(client):
     assert mine["session_title"] == "全局调度"
     assert mine["cron_desc"] == "每 5 分钟"
     # 三轮修：session_id 回填后，全表 new_session 的 title 取决于是否
-    # 触发过（前序测试的 job 共享 db）——只断言本测试自建的 20:00 job
-    mine_new = next(x for x in rows if x["cron_desc"] == "每天 20:00")
+    # 触发过（前序测试的 job 共享 db）——只断言本测试自建的 20:00 job。
+    # 按自建 id 取行（2026-12-13）：test_scheduler_survivors 也建「每天 20:00」
+    # 的 new_session job 且会触发——按 cron_desc 取 first 行在「survivors 先跑」
+    # 的序下拿到别人的行（窄集换序即红，与产品行为无关）。
+    mine_new = [x for x in rows if x["id"] == nid][0]
+    assert mine_new["cron_desc"] == "每天 20:00"
     assert mine_new["session_title"] is None      # 未到点未触发：无绑定
 
 
