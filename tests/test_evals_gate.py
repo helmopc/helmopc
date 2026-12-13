@@ -24,15 +24,24 @@ def _run(suite: str = "smoke") -> subprocess.CompletedProcess:
         capture_output=True, text=True, timeout=120, cwd=str(REPO))
 
 
+def _report_path(p: subprocess.CompletedProcess) -> Path:
+    """本次运行产出的报告（stdout 末行「报告 → <path>」）——**不按文件名猜**：
+    run.py 用本地时区命名报告，别的时区环境（无 TZ=UTC 的会话跑一次）留下的
+    陈旧报告文件名字典序可能更大，`sorted(glob)[-1]` 会读到别人那次坏测的报告
+    （2026-12-13 清空环境全量假红实证）。"""
+    for ln in reversed(p.stdout.splitlines()):
+        if ln.startswith("报告 → "):
+            return Path(ln[len("报告 → "):].strip())
+    raise AssertionError(f"stdout 未见「报告 → <path>」:\n{p.stdout[-800:]}")
+
+
 def test_smoke_suite_green_with_report():
     p = _run()
     assert p.returncode == 0, p.stdout + p.stderr
     assert "✅" in p.stdout and "❌" not in p.stdout
-    assert "报告 →" in p.stdout
-    reports = sorted((REPO / "evals" / "reports").glob("*-smoke.md"))
-    assert reports, "报告未落盘"
-    body = reports[-1].read_text(encoding="utf-8")
-    assert "通过 **10** / 失败 **0**" in body
+    report = _report_path(p)
+    assert report.is_file(), f"报告未落盘：{report}"
+    assert "通过 **10** / 失败 **0**" in report.read_text(encoding="utf-8")
 
 
 def test_broken_scenario_gates_red(tmp_path, monkeypatch):
@@ -53,13 +62,19 @@ assert_files:
   - path: x.txt
     contains: ["never-appears"]
 """, encoding="utf-8")
+    report: Path | None = None
     try:
         p = _run()
         assert p.returncode == 1
         assert "❌ zz-broken-check" in p.stdout
         assert "never-appears" in p.stdout       # 失败原因可读
+        report = _report_path(p)
+        assert "失败 **1**" in report.read_text(encoding="utf-8")
     finally:
         scen.unlink(missing_ok=True)
+        # 坏测的报告也带走——留着就是下次绿测的陈旧工件（见 _report_path）
+        if report is not None:
+            report.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- 判定器单元
