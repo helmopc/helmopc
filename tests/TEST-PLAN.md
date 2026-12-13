@@ -227,5 +227,24 @@ scheduler PATCH 全链（局部键/new_session 型别门/触发改期矩阵/done
 | workspace.py | 95% | MCP 注入门+哨兵序修复（真 bug #12） |
 | api/routes.py（单文件已不存在，现对应 loadn_webui/api/routes/ 包；2026-11-29 核对） | 78%（446/573） | scheduler PATCH 11 杀；余=分页常数(54)+or-回退(38) |
 
-**累计：47 文件 4055 变异，总杀伤 77.9%**（M0-M6 41 文件 2589 + M7 10 文件 1275）。
+### M8 调度两文件批（2026-12-13，routes/schedules.py + scheduler.py 窄集）
+
+首扫 52.4%（131/250）存活 119——分诊发现 **runner 坑 #4 重现**：`test_dormant_gate`（dormant 门）、
+`test_routines`（heartbeat 三防/destination）、`test_goal_contract`（PATCH goal）都在，却没进这两个
+文件的 TARGET_TESTS → 36 条假存活。补映射（8da4da8）+ 真缺口补测 `tests/test_scheduler_survivors.py`
+两轮（0c9ad80 / 本批）后复扫：
+
+| 文件 | 首扫 | 终值 | 补测杀死的代表性盲区 |
+|---|---|---|---|
+| api/routes/schedules.py | 45%（46/103） | **94%**（97/103） | 非属主 PATCH 404 / 删内置需 admin 403（此前零对赌）；replace 不带标记不顶旧行；PATCH 短 goal·具名 profile·engine 落库；status 幂等不动 due_at；at 类恢复保留补投 |
+| scheduler.py | 58%（85/147） | **80%**（118/147）→ 第二轮后复扫见 CHANGELOG | cron 失败不 paused；CAS 占位失败不计触发；new_session 三面（事件 steered=False/产物目录/具名 profile）；start/stop/get_scheduler；**`new_sid or sid` 的区分路径是 message 类**（new_session 两值相同、变异体等价）；heartbeat 忙跳过/空转计数须推进 due_at |
+
+余 35 条仍活全部归类（`work/mutate_triage_final.md`）：白名单 #2 边界常数 ×13、#5 真值回退 or-链
+（列 DEFAULT 恒非空）×6、#6 死参数/死默认值（`_hb_advance(fired=…)`、`count=True` 默认）×3、#1
+mkdir 位 ×1、等价 ×3（naive.astimezone 按本地时区解释 / re.sub count / sid 恒非空）、低优先待办 1
+（new_session 的 `no_plan`——区分路径依赖规划判定器与默认档，不在调度窄集）。**无存活体揭示源码
+本身错**；顺手删了 routes/schedules.py 一处 `if …: pass` 死块。教训重申：**新测试文件先进映射再扫**
+（坑 #4 第二次咬人），`or x` 回退链的「区分路径」要想清楚哪个调用方会让两值不同。
+
+**累计：49 文件 4305 变异，总杀伤 ≈78.4%**（M0-M6 41 文件 + M7 10 文件 + M8 2 文件 250）。
 resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。

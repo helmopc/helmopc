@@ -335,6 +335,7 @@ def test_wrap_fires_note_only_for_multi_fire():
     w = Scheduler(None)._wrap
     assert "次触发" not in w(_job_dict(max_fires=1), now)
     assert "第 1/10 次触发" in w(_job_dict(max_fires=10), now)
+    assert "第 1/2 次触发" in w(_job_dict(max_fires=2), now), "上限 2 也带尾注（边界 1→2 变异体）"
 
 
 def test_goal_ctx_new_session_ignores_backfilled_session(monkeypatch):
@@ -441,3 +442,127 @@ def test_ensure_heartbeat_sentinel_zero_still_creates():
     finally:
         with db_mod.conn() as c:
             c.execute("DELETE FROM kv WHERE key='heartbeat_disabled'")
+
+
+# ================================================================ 第二轮（v3 复扫后仍活的真缺口）
+class _FakeEng:
+    """捕获 submit/publish/steer 的引擎替身（heartbeat/投递三面断言用）。"""
+
+    def __init__(self):
+        self.submitted: list = []
+        self.published: list = []
+
+    async def submit(self, sid, text, mode="foreground", attachments=None,
+                     no_plan: bool = False):
+        self.submitted.append((sid, text, no_plan))
+        return 1
+
+    def steer_if_running(self, sid, text):
+        return None
+
+    def publish(self, sid, type_, data, turn_id=None):
+        self.published.append((sid, type_, data))
+
+
+async def test_message_fire_publishes_notifies_and_delivers(client, monkeypatch):
+    """>>> s19/s40/s60（v3 仍活）：`new_sid or sid` 的区分路径是 **message 类**
+    （new_sid=None）——new_session 类两值相同，变异体在那里等价。投递后三面
+    都要落在目标会话：job_fired 事件（steered=False/new_session=False）、运维
+    通知带会话 id、notify+artifact 的产物目录建在该会话工作区。"""
+    sid = await _sid(client, "message 三面")
+    jid = _mk_job(session_id=sid, due_at=iso(), destination="notify+artifact",
+                  prompt="例行巡检")
+    with db_mod.conn() as c:
+        job = dict(db_mod.get_job(c, jid))
+    eng = _FakeEng()
+    sent = []
+    monkeypatch.setattr("loadn_webui.integrations.notify.fire",
+                        lambda *a, **k: sent.append(a))
+    assert await Scheduler(eng).fire(job) is True
+    assert eng.submitted and eng.submitted[0][0] == sid
+    ev = [e for e in eng.published if e[1] == "job_fired"]
+    assert ev and ev[0][0] == sid, "job_fired 事件须落在目标会话（SSE 面）"
+    assert ev[0][2]["steered"] is False and ev[0][2]["new_session"] is False
+    assert sent and sid in sent[-1][1], "运维通知须带目标会话 id"
+    from loadn_webui import workspace as ws_mod
+    assert (ws_mod.ws_of(sid) / "artifacts").is_dir(), "产物目录须建在目标会话工作区"
+
+
+async def test_new_session_auto_profile_matches_prompt_keywords(client):
+    """>>> s17/s59（低优先，判断：做）：profile=None 走 auto_match——新会话的角色
+    由 prompt 关键词决定（命中 coder 的「代码/bug/重构/脚本」），不是回退到
+    任意默认；`profile or "auto"` 与 `prompt or title or ...` 两处 or→and
+    反转都会让 auto_match 拿到 None。"""
+    jid = _mk_job(kind="new_session", title="自动角色", profile=None,
+                  prompt="修复代码里的 bug 并重构脚本", due_at=iso())
+    with db_mod.conn() as c:
+        job = dict(db_mod.get_job(c, jid))
+    eng = _FakeEng()
+    try:
+        assert await Scheduler(eng).fire(job) is True
+        with db_mod.conn() as c:
+            new_sid = db_mod.get_job(c, jid)["session_id"]
+            prof = c.execute("SELECT profile FROM sessions WHERE id=?", (new_sid,)).fetchone()["profile"]
+        assert prof == "coder", f"auto_match 按关键词选角色（实际 {prof}）"
+    finally:
+        with db_mod.conn() as c:
+            c.execute("DELETE FROM sessions WHERE title='自动角色'")
+
+
+async def test_dormant_gate_tid_none_returns_zero(client):
+    """>>> s4（映射修复后仍活）：tid=None 必须早退返 0 且不动连击（or→and 反转
+    会拿 None 去查 messages 再回落读连击——返回非 0）。"""
+    from loadn_webui.scheduler import check_dormant_gate, dormant_streak
+    sid = await _sid(client, "tid 空")
+    with db_mod.conn() as c:
+        db_mod.kv_set(c, f"dormant:{sid}", "2")
+    try:
+        assert check_dormant_gate(sid, None, "零交易") == 0
+        assert dormant_streak(sid) == 2, "早退不得动连击"
+    finally:
+        with db_mod.conn() as c:
+            db_mod.kv_del(c, f"dormant:{sid}")
+
+
+def _hb_job(label, past="2000-01-01T00:00:00", **extra):
+    kw = dict(kind="new_session", label=label, prompt="x", cron="7,37 * * * *",
+              due_at=past, profile="assistant", is_system=1)
+    kw.update(extra)
+    with db_mod.conn() as c:
+        return db_mod.create_job(c, **kw)
+
+
+def _hb(jid):
+    with db_mod.conn() as c:
+        return dict(db_mod.get_job(c, jid))
+
+
+async def test_heartbeat_busy_skip_advances_due_at(client):
+    """>>> s49（映射修复后仍活）：忙跳过走 _hb_advance(count=False)——label 不动
+    但 due_at 必须推进（is not None→is None 反转=不推进，忙时每 20s 重选）。"""
+    with db_mod.conn() as c:
+        c.execute("UPDATE turns SET status='done'")             # 清 busy（同 test_routines）
+        c.execute("INSERT INTO turns(session_id,status,mode) VALUES('s-busy','running','background')")
+    jid = _hb_job("🫀 心跳巡检")          # 在 with 块外建（嵌套连接会撞 sqlite 写锁）
+    try:
+        assert await Scheduler(_FakeEng()).fire_heartbeat(_hb(jid)) is False
+        job = _hb(jid)
+        assert job["label"] == "🫀 心跳巡检" and "×" not in job["label"], "忙跳过不计数"
+        assert job["due_at"] > "2000-01-01T00:00:00", "忙跳过仍须推进 due_at"
+    finally:
+        with db_mod.conn() as c:
+            c.execute("UPDATE turns SET status='done' WHERE session_id='s-busy'")
+
+
+async def test_heartbeat_empty_count_label_fallback_advances_due_at(client):
+    """>>> s27+s64（映射修复后仍活）：行形态「last_fired_at 已记、session_id 为空」
+    （存量 new_session 回填前的行）→ 空转判定回退看 label 的 ×N（or→and 反转会
+    拿 None 去查 turns→判有产出→误投递）；空转计数推进时 label ×N+1 **且**
+    due_at 同步推进（is not None→is None 反转=只改 label 不改期）。"""
+    with db_mod.conn() as c:
+        c.execute("UPDATE turns SET status='done'")
+    jid = _hb_job("🫀 心跳巡检 ×1", last_fired_at=iso(), session_id=None)
+    assert await Scheduler(_FakeEng()).fire_heartbeat(_hb(jid)) is False, "上轮无产出→本轮不投"
+    job = _hb(jid)
+    assert job["label"].endswith("×2"), job["label"]
+    assert job["due_at"] > "2000-01-01T00:00:00", "空转计数推进须同步推进 due_at"
