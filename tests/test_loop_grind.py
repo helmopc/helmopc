@@ -59,6 +59,53 @@ async def test_grind_gate_passes_when_artifact_exists(tmp_path):
     assert _events(session, "完工自检") >= 1
 
 
+async def test_grind_gate_ignores_venv_paths_and_punctuated_names(tmp_path):
+    """产物路径核对的两类误判（2026-12-13 量化实跑）：
+
+    - "/x/.venv/lib/a.py" 被 alternation 截成 "/x/.v"（永远不存在）→ 交付齐全也被判「未通过」；
+    - "A / b.md"、"甲 / 乙.md" 里的斜杠被拼成 "/b.md" → 同样误判。
+    真正的交付（含根目录文件、引号里的绝对路径）照常核对。
+    """
+    (tmp_path / "artifacts").mkdir()
+    (tmp_path / "artifacts" / "report.md").write_text("ok")
+    (tmp_path / "out.step").write_text("ok")
+    engine_src = tmp_path / "x" / ".venv" / "lib" / "loop.py"      # 真实存在的绝对路径：引用它不该被判缺失
+    engine_src.parent.mkdir(parents=True)
+    engine_src.write_text("")
+    text = (f"完成。研报在 artifacts/report.md；根产物 /out.step 也在。"
+            f"另外我查过 {engine_src}，"
+            "对比了 A / b.md 与 甲 / 乙.md 的说法，字节码 __pycache__/x.pyc 不算交付物。")
+    rounds = [H.tool_round(f"tu_{i}", "Echo", {"msg": str(i)}) for i in range(7)] + [H.text_round(text)] * 4
+    core, session = _core(tmp_path, rounds, grind=True)
+    summary = await core.run_turn("写 artifacts/report.md 与 /out.step 后结束")
+    assert summary.subtype == "success"
+    assert _events(session, "完工自检未通过") == 0, "标点与 .venv 路径不该被判成缺失产物"
+    assert _events(session, "完工自检") >= 1, "产物存在仍走软自查"
+
+
+async def test_grind_gate_still_flags_quoted_root_file(tmp_path):
+    """引号里的根目录绝对路径仍是交付物：不存在照常拦截。"""
+    rounds = [H.tool_round(f"tu_{i}", "Echo", {"msg": str(i)}) for i in range(7)]
+    rounds += [H.text_round("已产出 `/deliver.step`")] * 3
+    core, session = _core(tmp_path, rounds, grind=True)
+    await core.run_turn("生成 `/deliver.step` 后结束")
+    assert _events(session, "完工自检未通过") >= 1
+
+
+async def test_grind_gate_accepts_after_one_evidence_list(tmp_path):
+    """产物齐全、每次自检后都动手验证：第 4 次（证据清单）之后就放行，不再续战到 8 次。"""
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "x.py").write_text("print(1)")
+    rounds = [H.tool_round(f"tu_{i}", "Echo", {}) for i in range(7)]
+    for k in range(8):  # 每次被续战后都先动手再收尾（不是口头重申）
+        rounds += [H.tool_round(f"v{k}", "Echo", {"msg": "verify"}), H.text_round("done，产出 /app/x.py")]
+    core, session = _core(tmp_path, rounds, grind=True)
+    summary = await core.run_turn("写 /app/x.py")
+    assert summary.subtype == "success"
+    assert _events(session, "完工自检") == 4, "自查 → 动手验证 ×2 → 证据清单，然后放行"
+    assert _events(session, "完工自检未通过") == 0
+
+
 async def test_reflection_checkpoint_fires(tmp_path):
     """反思检查点：每 reflect_every 轮注入总结提示。"""
     rounds = [H.tool_round(f"tu_{i}", "Echo", {}) for i in range(5)]

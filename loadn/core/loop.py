@@ -777,12 +777,24 @@ class AgentCore:
         import re as _re
         exts = ("v|py|txt|json|step|npz|cpp|cc|rs|js|ts|toml|yaml|yml|xml|"
                 "csv|md|sh|go|java|hs|r|nb|stp|glb|stl")
-        abs_pat = _re.compile(rf"[\/][\w./\-]+\.(?:{exts})")
-        rel_pat = _re.compile(rf"(?<![\w./\-])[\w][\w./\-]*\.(?:{exts})")
+        # 扩展名后面必须是边界：否则 "/x/.venv/a.py" 会被 alternation 截成 "/x/.v"
+        # （永远不存在 → 明明交付齐全也被打回），"a.pyc" 会被当成 "a.py"。
+        abs_pat = _re.compile(rf"(?P<pre>[^\w./\-]|^)[\/](?P<path>[\w./\-]+\.(?:{exts})(?!\w))", _re.M)
+        rel_pat = _re.compile(rf"(?<![\w./\-])[\w][\w./\-]*\.(?:{exts})(?!\w)")
         corpus = user_msg + "\n" + (texts[-1] if texts else "")
-        cands = set(abs_pat.findall(corpus))
-        for m in rel_pat.findall(corpus):
-            cands.add(m)
+        cands: set[str] = set()
+        for m in abs_pat.finditer(corpus):
+            p = m.group("path")
+            # 没有目录的「/文件名」多半是标点产物（"A / b.md"、"甲/乙.md" 里的斜杠）：
+            # 只有紧跟在引号 / 括号 / 冒号 / 等号这类「路径起始符」后面才算路径
+            if "/" not in p and m.group("pre") not in ('', '`', '"', "'", "(", "[", "{", ":", "=", "@", ">", "$", "^"):
+                continue
+            cands.add("/" + p)
+        for m in rel_pat.finditer(corpus):
+            # "A / b.md"：斜杠后面还带空格的相对名是标点产物，不是路径（路径里斜杠后不会有空格）
+            if corpus[:m.start()].rstrip().endswith("/"):
+                continue
+            cands.add(m.group(0))
         missing = []
         for p in sorted(cands)[:12]:
             if Path(p).exists():
@@ -814,6 +826,11 @@ class AgentCore:
                       "只描述方案不算完成。" + tag)
         # v0.7.1 递进强度：第 1 次自查式；第 ≥2 次必须动手验证并贴输出；
         # 第 ≥4 次逐条对验收标准给证据。空口确认不再直接放行。
+        # 第 4 次已要过「逐条证据清单」：此后没有缺失产物、且两次自检之间真的执行过工具，
+        # 就视为已验证，不再把同一份证据清单反复要四遍（2026-12-13 实测：研报齐全的任务
+        # 收尾被续战 8 次、多花约 30 轮）。8 次上限仍留给「产物缺失」与「口头重申」两类真问题。
+        if self._grind_nudges > 4:
+            return None
         if self._grind_nudges >= 4:
             return ("【完工自检·证据清单】" + budget_line + "。把原始指令中的"
                     "验收标准逐条列出，每条给出可复核证据（文件路径 + 你刚"
