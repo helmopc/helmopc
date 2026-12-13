@@ -68,11 +68,9 @@ def patch_schedule(jid: int, body: dict):
             and set(body.keys()) - {"status"}:
         raise HTTPException(403, "内置任务（🫀 心跳巡检）不可编辑——"
                                  "停用走暂停，永久关闭删除后即不重建")
-    if row is not None and row["is_system"] and _u is not None \
-            and _u["role"] != "admin":
-        # 内置 job 的暂停/恢复对普通用户保持可用（全员有意义）——
-        # 上面 403 只拦档位字段；这里放行 status-only
-        pass
+    # （2026-12-13 删死块：此处曾有 `if ... _u["role"] != "admin": pass`——
+    #   if 体是 pass、无任何效果；内置 job 的 status-only 放行由上面 403 的
+    #   键集合判定兑现，不分角色。唯一可观测物是突变存活体 R4。）
     """改 label/prompt/goal/max_fires/exempt_dormant/status/触发时刻
     （cron|at|in|every_s）/目标会话（message 类）与 new_session 的
     title/profile/engine。触发字段改动会重算 due_at（cron 真源）。
