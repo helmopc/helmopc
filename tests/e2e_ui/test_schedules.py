@@ -18,6 +18,7 @@ pytestmark = [pytest.mark.coverage("e2e.ui")]
 
 
 async def test_rail_entry_and_done_job_reactivate(server_url, client, logged_context):
+    from playwright.async_api import TimeoutError as PWTimeout
     from playwright.async_api import async_playwright
 
     sid = (await client.post("/api/sessions", json={"title": "定时入口e2e"})
@@ -42,6 +43,29 @@ async def test_rail_entry_and_done_job_reactivate(server_url, client, logged_con
                 await page.wait_for_selector(".rail-spaces")
 
                 # ① 入口在「归档」正下方；点击直达既有定时页且入口高亮
+                #    入口与容器同一提交渲染；给 15s 窗口只是防慢 runner 的观测错位。
+                #    仍缺席时带上诊断：页面实际加载的 bundle 里有没有这段代码——
+                #    区分「服务端发的是旧前端」与「渲染问题」（CI 首跑实测缺入口，
+                #    本地干净 worktree 重建后通过，必须拿事实定因）。
+                try:
+                    await page.wait_for_selector(
+                        '.rail-spaces .rail-btn[title="定时任务"]', timeout=15000)
+                except PWTimeout:
+                    diag = await page.evaluate("""async () => {
+                        const scripts = [...document.scripts].map(s => s.src).filter(Boolean);
+                        let hit = null;
+                        for (const src of scripts) {
+                            try {
+                                const t = await (await fetch(src)).text();
+                                if (t.includes('定时任务')) { hit = src; break; }
+                            } catch (e) {}
+                        }
+                        return { href: location.href, scripts, bundleWithEntry: hit,
+                                 rails: document.querySelectorAll('.rail-spaces').length,
+                                 buttons: [...document.querySelectorAll('.rail-spaces .rail-btn')]
+                                   .map(b => b.getAttribute('title')) };
+                    }""")
+                    pytest.fail(f"rail 缺「定时任务」入口（15s 内未出现）：{diag}")
                 rail = page.locator(".rail-spaces .rail-btn")
                 titles = [await rail.nth(i).get_attribute("title")
                           for i in range(await rail.count())]
