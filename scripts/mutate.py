@@ -414,7 +414,8 @@ TARGET_TESTS: dict[str, list[str]] = {
                                              # test_goal_contract、exempt_dormant roundtrip 在
                                              # test_dormant_gate——漏映射=假存活（runner 坑 #4）
                                              "tests/test_goal_contract.py",
-                                             "tests/test_dormant_gate.py"],
+                                             "tests/test_dormant_gate.py",
+                                             "tests/test_scheduler_survivors.py"],
     # 调度核心（tick/fire/settle/claim/done 保留期/唤醒包装）——此前映射缺席
     "loadn_webui/scheduler.py": [
         "tests/test_scheduler.py",
@@ -423,6 +424,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         # 三防（_hb_advance/空转计数/降频）与 destination 在 test_routines
         "tests/test_dormant_gate.py",
         "tests/test_routines.py",
+        "tests/test_scheduler_survivors.py",
     ],
     "loadn_webui/api/routes/files.py": [
         "tests/test_archive.py",
