@@ -118,6 +118,11 @@ jobs:
           grep -E '^(FAILED|ERROR)' pytest.log | head -10 | while IFS= read -r l; do
             echo "::error::${l:0:240}"
           done || true
+          # 诊断行：用例失败时 print 的「RAIL_DIAG {…}」（Captured stdout 段）——
+          # 无登录拿不到日志时唯一的现场（CI 两次红在「入口等到又读不到」分支）
+          grep -E '^RAIL_DIAG' pytest.log | head -3 | while IFS= read -r l; do
+            echo "::error::${l:0:1900}"
+          done || true
 
   ui:
     # 前端可构建（tsc + vite build），dist 不入库但随 release 发布
@@ -190,6 +195,11 @@ jobs:
           echo "::error::summary: $(grep -E '[0-9]+ (passed|failed)' pytest.log | tail -1 || echo no-summary)"
           grep -E '^(FAILED|ERROR)' pytest.log | head -10 | while IFS= read -r l; do
             echo "::error::${l:0:240}"
+          done || true
+          # 诊断行：用例失败时 print 的「RAIL_DIAG {…}」（Captured stdout 段）——
+          # 无登录拿不到日志时唯一的现场（CI 两次红在「入口等到又读不到」分支）
+          grep -E '^RAIL_DIAG' pytest.log | head -3 | while IFS= read -r l; do
+            echo "::error::${l:0:1900}"
           done || true
 
   audit:

@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from loadn_webui import db as db_mod
@@ -66,10 +68,49 @@ async def test_rail_entry_and_done_job_reactivate(server_url, client, logged_con
                                    .map(b => b.getAttribute('title')) };
                     }""")
                     pytest.fail(f"rail 缺「定时任务」入口（15s 内未出现）：{diag}")
+                # 等到之后还要读得到：CI(10fd21c) 实证红在下一条 assert——选择器已命中，
+                # 随后逐个读 title 只剩 6 项（本地 10/10 复现不出）。装观察器记「入口何时
+                # 被移除」；读不到时连同 T1/T2 快照、导航类型、bundle 是否含入口打成一行
+                # RAIL_DIAG（ci.yml「失败清单上抛」步骤捞这一行——annotations 匿名可读）。
+                await page.evaluate("""() => {
+                    const snap = (tag) => ({ tag, t: Math.round(performance.now()),
+                        spaces: document.querySelectorAll('.rail-spaces').length,
+                        btns: [...document.querySelectorAll('.rail-spaces .rail-btn')]
+                                   .map(b => b.getAttribute('title')) });
+                    window.__railDiag = [snap('t1')];
+                    new MutationObserver((ms) => {
+                        for (const m of ms) {
+                            const gone = [...m.removedNodes].some(n => n.nodeType === 1
+                                && (n.matches?.('.rail-btn') || n.querySelector?.('.rail-btn')));
+                            if (gone) window.__railDiag.push(snap('removed'));
+                        }
+                    }).observe(document.body, { childList: true, subtree: true });
+                }""")
                 rail = page.locator(".rail-spaces .rail-btn")
                 titles = [await rail.nth(i).get_attribute("title")
                           for i in range(await rail.count())]
-                assert "归档" in titles and "定时任务" in titles, titles
+                if "归档" not in titles or "定时任务" not in titles:
+                    diag = await page.evaluate("""async () => {
+                        const scripts = [...document.scripts].map(s => s.src).filter(Boolean);
+                        let hit = null;
+                        for (const src of scripts) {
+                            try {
+                                const t = await (await fetch(src)).text();
+                                if (t.includes('定时任务')) { hit = src; break; }
+                            } catch (e) {}
+                        }
+                        const nav = (performance.getEntriesByType('navigation')[0] || {}).type || '?';
+                        return { t2: [...document.querySelectorAll('.rail-spaces .rail-btn')]
+                                   .map(b => b.getAttribute('title')),
+                                 spaces: document.querySelectorAll('.rail-spaces').length,
+                                 allRailBtns: document.querySelectorAll('.rail-btn').length,
+                                 nav, href: location.href,
+                                 scripts: scripts.map(s => s.replace(location.origin, '')),
+                                 bundleWithEntry: hit && hit.replace(location.origin, ''),
+                                 log: (window.__railDiag || []).slice(-12) };
+                    }""")
+                    print("RAIL_DIAG " + json.dumps(diag, ensure_ascii=False)[:1800])
+                    pytest.fail(f"rail 读不到「定时任务」入口（选择器已命中后又消失/读不到）：titles={titles}")
                 assert titles.index("定时任务") == titles.index("归档") + 1, \
                     f"定时任务入口须紧挨归档下方：{titles}"
                 entry = page.locator('.rail-spaces .rail-btn[title="定时任务"]')
