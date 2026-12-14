@@ -31,6 +31,7 @@ from loadn.constants import (
     REFLECT_EVERY_TURNS,
     STREAM_RETRY_MAX,
     TOOL_RESULT_INLINE_MAX,
+    TOOL_TIMEOUT_DEFAULT_S,
 )
 from loadn.core.hooks import HookRunner
 from loadn.core.permissions import PermissionEngine
@@ -939,7 +940,7 @@ class AgentCore:
             else:
                 args = pre.input_override or tu.input
                 try:
-                    timeout = tool.timeout_s or 300
+                    timeout = tool.timeout_s or TOOL_TIMEOUT_DEFAULT_S
                     raw = await asyncio.wait_for(tool.execute(args, self.ctx),
                                                  timeout=timeout)
                     post = await self.hooks.fire("PostToolUse",
@@ -953,7 +954,13 @@ class AgentCore:
                 except ToolError as e:
                     content, is_error = str(e), True
                 except TimeoutError:
-                    content = f"工具 {name} 执行超时（>{tool.timeout_s or 300}s）"
+                    content = f"工具 {name} 执行超时（>{timeout:g}s）"
+                    if name == "Task":
+                        # 子代理被掐=成果不回传（KNOWN-ISSUES「绕过中」条）：给改道
+                        # 路标；在跑的命令已由 Bash 取消路径回收进程组
+                        content += ("——子代理未完成、成果不回传。把子任务拆小（自包含、"
+                                    "明确轮次预算），或让子代理把长步骤落成后台脚本再轮询；"
+                                    "子代理 transcript 里有已做的部分可按路径捡回")
                     is_error = True
                 except Exception as e:  # noqa: BLE001 — 工具异常回填不炸循环
                     content, is_error = f"工具内部异常: {e!r}", True

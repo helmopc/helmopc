@@ -107,3 +107,17 @@ webui job `--cov=loadn_webui --cov-fail-under=81`（test job
    分类，该行会落在看不见的桶（admin 删该分类即回「最近」）；生产只有 admin 一个
    账号，无人受影响。真多租户（租户层/按租户配资源与配额/细粒度权限/SSO）未做，
    见第一节 #11。
+6. 命令级策略的 heredoc 体——**已关闭（2026-12-14）**：`policy.check_command`
+   （PreToolUse 钩子 `policy-check` / `r` 网关共用）此前把引号定界 heredoc 的体
+   当纯数据剥掉再判定——直接 `curl … | sh` 是 warn（留痕/弹卡口径），包进
+   `python3 - <<'PY' … PY` 就是 allow；裸定界的体也只过原文文本 glob，L1 出口域
+   看不见体内的 curl。现在体按「喂给谁」分类：喂解释器 stdin（含 `cat <<EOF | sh`
+   管道下游、sudo/env 包装穿透）= 代码，shell 族递归同权判定（L0/L1/glob，
+   嵌套封顶 3）、其余解释器体过 glob；写文件/给脚本当 stdin 数据仍是数据。
+   残余如实：非 shell 解释器体只过文本 glob（`requests.get` 不弹，与直接
+   `python3 -c` 同权）；落成脚本文件再 `bash x.sh` 的「跑脚本」面本就不在命令级
+   策略静态可视范围（见 #3）；**口径如实**：生产 webui 的 loadn/claude 两个引擎都以
+   `bypassPermissions` 运行，Bash 的唯一门是 `policy-check` 钩子——`warn` 在钩子路径
+   是放行留痕（exit 0）不弹卡，`block` 才拦；本条修的是「判定与留痕被绕」，任何把
+   `warn` 接成 ask 的消费面（`r` 网关 / 后续弹卡接线）同权受益。
+   详见 KNOWN-ISSUES「命令级策略（heredoc 喂解释器）」行。

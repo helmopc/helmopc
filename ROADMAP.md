@@ -37,8 +37,12 @@
 - [ ] pipeline 一等公民（C 档：blocking/resolve 挂起回调 + `--meta` 结构化
   唤醒 + 与 auto_continue 统一状态机）——已拍板进排期，与第二批
   「契约入库+可观测」并批评估
-- [ ] Task 工具 300s 硬超时止血（通用保险丝误伤长任务；止血=不限时/
-  3600s + 取消回收）——方案待拍板
+- [x] Task 工具 300s 硬超时止血（通用保险丝误伤长任务；止血=不限时/
+  3600s + 取消回收）——2026-12-14 做：`TASK_TIMEOUT_S=3600` 声明在 TaskTool
+  （不再吃 loop 层 `TOOL_TIMEOUT_DEFAULT_S=300`）+ Bash 前台执行被取消即
+  收割进程组（此前子代理被掐时在跑的命令泄漏成孤儿）+ 超时回填带改道提示；
+  对赌 `tests/test_task_timeout.py`（4）+ `test_tools_bash.py`（2）；KNOWN-ISSUES
+  该行改「已根治」
 
 > 走不通、不重走的路线：保险库写入死锁——上游 8b5fe16（v0.7.74）已修，
 > 重做属浪费；在 loadn 会话里直接跑全量 pytest 判读「基线失败」——平台

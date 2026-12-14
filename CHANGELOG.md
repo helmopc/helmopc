@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+- **Task 工具专属超时 + 被掐时回收子进程**（2026-12-14，KNOWN-ISSUES「绕过中」条根治；11-29 一轮派 6 个子代理被掐 2 个）：
+  Task 此前未声明超时，吃引擎通用保险丝 300s——子代理单次长思考即可被掐、成果不回传，且取消传播到子代理
+  的 Bash 时不收割进程组（`start_new_session` 下成孤儿）。现在 `TASK_TIMEOUT_S=3600` 声明在 TaskTool
+  （通用保险丝收成 `TOOL_TIMEOUT_DEFAULT_S` 常量）；Bash 前台执行被取消先杀进程组再抛（Task 超时 /
+  TaskCancel / 停 turn 三条路都回收；转后台收养的不杀）；超时回填对 Task 带改道提示（拆小 / 后台脚本 /
+  从子代理 transcript 捡回已做部分）。对赌 `tests/test_task_timeout.py`（4）+ `test_tools_bash.py`（2），
+  修前红（进程组存活）、修后绿。
+
+- **命令级策略：heredoc 喂解释器的体按代码同权判定**（2026-12-14，TODO 盘点新发现 N2）：
+  `policy.check_command`（`policy-check` 钩子 / `r` 网关共用）此前把引号定界 heredoc 的体当数据剥掉再判——
+  直接 `curl … | sh` 是 warn，包进 `python3 - <<'PY' … PY` 就是 allow；裸定界的体也只有文本 glob。
+  现在体按「喂给谁」分类：喂解释器 stdin（`python3 -`/`bash`/`node`/`awk`…，sudo/env 包装穿透，含
+  `cat <<EOF | sh` 管道下游）= 代码——shell 族递归同权（L0/L1 出口域/glob，嵌套封顶 3）、其余解释器体过
+  glob；写文件 / 给脚本当 stdin 数据仍是数据（误拦护栏 8 例不变）。对赌 `tests/security/test_heredoc_code.py`
+  28 例，修前 14 红。顺带修 `test_a1_block_writes_audit` 的顺序敏感计数（审计表 ≥50 行即假红）。
+
 - **「定时任务」入口图标换成 calendar-clock**（2026-12-13，用户反馈原来的 calendar「一点也不像定时」）：
   rail 入口改用日历 + 表盘的 `CalendarClock`（Lucide，ISC；`ui/src/components/icons.tsx` 新增一枚），
   悬停提示与 e2e 选择器不变（按 title 取元素）。

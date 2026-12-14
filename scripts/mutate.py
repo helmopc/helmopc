@@ -75,6 +75,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/security/test_a3_cli_wiring.py",
         "tests/test_security_knobs.py",
         "tests/test_egress_align.py",
+        "tests/security/test_heredoc_code.py",
     ],
     "loadn_webui/security/approve.py": [
         "tests/security/test_a3_approvals.py",
@@ -232,6 +233,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn/tools/bash.py": [
         "tests/test_tools_bash.py",
         "tests/test_task_registry.py",
+        "tests/test_task_timeout.py",
     ],
     "loadn/tools/grep.py": [
         "tests/test_tools_search.py",
@@ -250,6 +252,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_subagent_streamjson.py",
         "tests/test_plan.py",
         "tests/test_task_registry.py",
+        "tests/test_task_timeout.py",
     ],
     "loadn_webui/engine.py": [
         "tests/test_w0_security.py",
@@ -478,6 +481,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_ext.py",
         "tests/test_loop_grind.py",
         "tests/test_loop_units.py",
+        "tests/test_task_timeout.py",
         "tests/test_cache_warmer.py",
         "tests/test_t8_units.py",
     ],

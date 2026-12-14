@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -86,6 +88,51 @@ async def test_timeout_captures_partial_output(ctx: ToolContext):
         await BashTool().execute(
             {"command": "echo before-hang; sleep 30", "timeout_s": 1}, ctx)
     assert "before-hang" in str(ei.value)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+async def _wait_gone(pid: int, timeout: float = 3.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _pid_alive(pid):
+            return True
+        await asyncio.sleep(0.05)
+    return not _pid_alive(pid)
+
+
+async def test_cancel_kills_process_group(ctx: ToolContext, tmp_path: Path):
+    """协程被取消（TaskCancel / turn 停）→ 进程组收割，不泄漏成孤儿（修前红）。"""
+    pidfile = tmp_path / "pid"
+    t = asyncio.create_task(BashTool().execute(
+        {"command": f"echo $$ > {pidfile}; sleep 30", "timeout_s": 60}, ctx))
+    deadline = time.monotonic() + 5
+    while not pidfile.exists() and time.monotonic() < deadline:
+        await asyncio.sleep(0.05)
+    assert pidfile.exists()
+    pid = int(pidfile.read_text().strip())
+    t.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await t
+    assert await _wait_gone(pid), f"取消后进程组 {pid} 仍存活（泄漏）"
+
+
+async def test_wait_for_timeout_cascade_kills_process_group(ctx: ToolContext,
+                                                            tmp_path: Path):
+    """外层 wait_for 超时（loop 对 Task 的做法）→ 取消级联到 Bash 仍收割（修前红）。"""
+    pidfile = tmp_path / "pid"
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(BashTool().execute(
+            {"command": f"echo $$ > {pidfile}; sleep 30", "timeout_s": 60}, ctx),
+            timeout=0.5)
+    pid = int(pidfile.read_text().strip())
+    assert await _wait_gone(pid), f"wait_for 超时后进程组 {pid} 仍存活（泄漏）"
 
 
 async def test_on_output_progress_callback(ctx: ToolContext):

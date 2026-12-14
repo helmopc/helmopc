@@ -259,3 +259,14 @@ mkdir 位 ×1（`parents=True`——建会话即建 artifacts/，仅工作区根
 
 **累计：49 文件 4302 变异，总杀伤 ≈78.5%**（M0-M6 41 文件 + M7 10 文件 + M8 2 文件 247）。
 resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
+
+### 对赌用例登记（2026-12-14，未单独扫——已进映射，下次窄集自动带上）
+
+| 新文件 | 例 | 盯的源码 | 映射到 |
+|---|---|---|---|
+| `tests/security/test_heredoc_code.py` | 28 | `loadn_webui/security/policy.py` heredoc 体=代码判定（`_heredoc_bodies` / `_interp_stdin_form` / `_check_heredoc_body` / 2.5 步接线） | policy.py |
+| `tests/test_task_timeout.py` | 4 | `TaskTool.timeout_s`、loop 超时文案 Task 分支、Bash `_foreground` 取消收割 | subagent.py / loop.py / bash.py |
+
+教训（本批）：**审计计数类用例别用 `len(tail(N))`**——共享审计表 ≥N 行即饱和，`test_a1_block_writes_audit`
+在同批别的用例先写入时假红（已改按 `max(id)` 水位）；同批测试**换序也要跑一遍**（a1 在前绿、heredoc 在前红，
+正是台账「窄集固定序绿不代表换序绿」的再实证）。

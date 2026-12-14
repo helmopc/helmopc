@@ -116,7 +116,8 @@ def test_a1_heredoc_block_message_names_redirect():
         source="a1-test")
     assert d4.action == ACTION_BLOCK and d4.matched == "rm-rf"
     # 裸 <<EOF 可解析——走正常 L0/L1 判定，不到解析失败分支
-    # （裸/引号 heredoc 喂解释器的绕过面记 backlog——与剥体放行同权）
+    # （heredoc 喂解释器的体=代码同权判定已于 2026-12-14 落地，
+    #   见 test_heredoc_code.py；写文件的体仍是数据）
     assert policy.check_command("cat >> a.py <<EOF\nx\nEOF",
                                 source="a1-test").matched != "heredoc"
 
@@ -153,10 +154,12 @@ def test_a1_normal_paths_allowed(path):
 # ---------------------------------------------------------------- audit 留痕
 
 def test_a1_block_writes_audit():
-    n_before = len(audit_mod.tail(50, "permission_decision"))
+    # 以最新行 id 为水位（而非 len(tail(50))：共享审计表 ≥50 行时 tail 饱和，
+    # 计数法在「同批有别的用例先写入」的顺序下假红——2026-12-14 N2 批实证）
+    id_before = (audit_mod.tail(1, "permission_decision") or [{"id": 0}])[0]["id"]
     policy.check_command("rm -rf ~/重要目录", source="a1-test")
     rows = audit_mod.tail(50, "permission_decision")
-    assert len(rows) == n_before + 1
+    assert rows[0]["id"] > id_before
     last = rows[0]
     detail = json.loads(last["detail_json"])
     assert detail["action"] == "block"

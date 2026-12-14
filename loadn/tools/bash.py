@@ -155,40 +155,54 @@ class BashTool(Tool):
         chunks: list[bytes] = []
         total = 0
         on_output = ctx.extras.get("on_output")
-        while True:
-            remaining = line_s - (time.monotonic() - started)
-            if remaining <= 0:
-                if auto_bg:
-                    return await self._convert_or_finish(proc, sup, command,
-                                                         run_cwd, chunks,
-                                                         started_wall, timeout_s,
-                                                         ctx)
-                await self._timeout(proc, chunks, timeout_s)
-            try:
-                chunk = await asyncio.wait_for(proc.stdout.read(65536),
-                                               timeout=remaining)
-            except TimeoutError:
-                # 60s 线（或降级路径的 timeout 线）到：转后台收养或超时杀。
-                # 此后本函数绝不再碰 proc.stdout——读权整体移交收养 reader
-                # （wait_for 取消 read 后数据留在流缓冲，不丢）。
-                if auto_bg:
-                    return await self._convert_or_finish(proc, sup, command,
-                                                         run_cwd, chunks,
-                                                         started_wall, timeout_s,
-                                                         ctx)
-                await self._timeout(proc, chunks, timeout_s)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            total += len(chunk)
-            if on_output is not None:
+        handed_over = False     # 进程已移交 supervisor 收养（转后台）：取消时不再由本函数收割
+        try:
+            while True:
+                remaining = line_s - (time.monotonic() - started)
+                if remaining <= 0:
+                    if auto_bg:
+                        handed_over = True
+                        return await self._convert_or_finish(proc, sup, command,
+                                                             run_cwd, chunks,
+                                                             started_wall, timeout_s,
+                                                             ctx)
+                    await self._timeout(proc, chunks, timeout_s)
                 try:
-                    on_output(total)     # 同步回调：累积字节数（判活/心跳）
-                except Exception:
-                    pass                  # 回调故障不拖垮工具执行
-        rc = await proc.wait()
-        return _format_output(b"".join(chunks), rc,
-                              ctx.extras.get("scratch_dir"))
+                    chunk = await asyncio.wait_for(proc.stdout.read(65536),
+                                                   timeout=remaining)
+                except TimeoutError:
+                    # 60s 线（或降级路径的 timeout 线）到：转后台收养或超时杀。
+                    # 此后本函数绝不再碰 proc.stdout——读权整体移交收养 reader
+                    # （wait_for 取消 read 后数据留在流缓冲，不丢）。
+                    if auto_bg:
+                        handed_over = True
+                        return await self._convert_or_finish(proc, sup, command,
+                                                             run_cwd, chunks,
+                                                             started_wall, timeout_s,
+                                                             ctx)
+                    await self._timeout(proc, chunks, timeout_s)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+                if on_output is not None:
+                    try:
+                        on_output(total)     # 同步回调：累积字节数（判活/心跳）
+                    except Exception:
+                        pass                  # 回调故障不拖垮工具执行
+            rc = await proc.wait()
+            return _format_output(b"".join(chunks), rc,
+                                  ctx.extras.get("scratch_dir"))
+        except asyncio.CancelledError:
+            # 取消传播（Task 超时 / TaskCancel / turn 停）时收割进程组：
+            # start_new_session 下子进程不随协程取消而死——此前直接向上抛，
+            # 子代理被掐时在跑的命令泄漏成孤儿（KNOWN-ISSUES「Task 工具」条）。
+            if not handed_over:
+                try:
+                    await kill_process_group(proc)
+                except Exception:              # noqa: BLE001 — 收割失败不掩埋取消本身
+                    pass
+            raise
 
     async def _convert_or_finish(self, proc: asyncio.subprocess.Process,
                                  sup, command: str, run_cwd: Path,

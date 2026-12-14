@@ -23,6 +23,11 @@ WRITE_MAX_BYTES = 1024 * 1024     # Write 上限 1MB
 GREP_MAX_HITS = 200               # 命中上限，超出提示收窄
 GLOB_MAX_HITS = 100
 TASK_OUTPUT_MAX_CHARS = 30_000    # 子代理 final text 回传上限
+TOOL_TIMEOUT_DEFAULT_S = 300      # loop 层工具保险丝（tool.timeout_s 未声明时的回落）
+TASK_TIMEOUT_S = 3600             # Task（子代理派发）专属上限：max_turns=50 的合理
+                                  # 封顶、STALL 判死兜底（1800s）的两倍。此前吃通用
+                                  # 300s——单次长思考即被掐、成果不回传、在跑命令
+                                  # 泄漏（KNOWN-ISSUES 2026-11-19 起生产实证）
 WEBFETCH_MAX_CHARS = 50_000       # 正文提取上限
 WEBSEARCH_TOP_K = 10
 

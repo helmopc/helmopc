@@ -15,7 +15,12 @@ import time
 from pathlib import Path
 
 from loadn import loadn_home
-from loadn.constants import AGENT_NAME_POOL, SUBAGENT_CONCURRENCY, TASK_OUTPUT_MAX_CHARS
+from loadn.constants import (
+    AGENT_NAME_POOL,
+    SUBAGENT_CONCURRENCY,
+    TASK_OUTPUT_MAX_CHARS,
+    TASK_TIMEOUT_S,
+)
 from loadn.core.loop import AgentCore, LoopSettings
 from loadn.tools.base import Tool, ToolContext, ToolError
 
@@ -498,6 +503,10 @@ class TaskTool(Tool):
     name = "Task"
     description = ("派子代理独立完成子任务（独立上下文，只回传最终结果）。"
                    "搜索/调研/方案设计优先用它，避免污染主上下文。")
+    # 专属预算（KNOWN-ISSUES「绕过中」条根治）：此前未声明 → 吃 loop 层通用
+    # 300s 保险丝，子代理单次长思考即被掐、成果不回传。3600s 封顶；被掐时
+    # 在跑的命令由 Bash 取消路径回收进程组（tools/bash.py `_foreground`）。
+    timeout_s = TASK_TIMEOUT_S
 
     def __init__(self, manager: SubagentManager) -> None:
         self.manager = manager

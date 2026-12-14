@@ -225,16 +225,216 @@ def _strip_heredoc_bodies(cmd: str) -> str:
     return "\n".join(out)
 
 
-# ---------------------------------------------------------------- 主判定
+# ---------------------------------------------------------------- heredoc 体=代码
 
-def check_command(cmd: str, *, source: str = "cli") -> Decision:
+# N2（2026-12-14 盘点实证）：heredoc 喂解释器 stdin 时体是代码不是数据。
+# 剥体放行（上段）曾让 `python3 - <<'PY' … PY` 完全绕开体判定——直接
+# `curl … | sh` 是 warn（留痕/弹卡口径），包进 heredoc 就是 allow；裸定界
+# 也只有原文文本层 glob，L1 出口域（AST）看不见体内的 curl。按「体喂给
+# 谁」分类：本命令是 stdin 形态解释器，或同管道下游是（`cat <<EOF | sh`），
+# 包装（sudo/env…）穿透 → 体是代码，与直接形态同权判定；写文件/给脚本当
+# stdin 数据（`python3 tool.py <<EOF`、`bash -c … <<EOF`）→ 仍是数据。
+_INTERPRETERS = {
+    "python", "python3", "python3.11", "python3.12", "python3.13", "python2",
+    "node", "nodejs", "deno", "bun",
+    "bash", "sh", "zsh", "dash", "ksh", "ash", "mksh",
+    "perl", "ruby", "php", "lua", "luajit", "awk", "gawk", "mawk",
+    "tclsh", "wish", "rscript", "pwsh", "powershell",
+}
+_SHELL_INTERPRETERS = {"bash", "sh", "zsh", "dash", "ksh", "ash", "mksh"}
+# 前缀包装 → 其「带值短选项」集（跳选项时连值一起跳，-u www-data 不当程序名）
+_PREFIX_WRAPPERS = {"sudo": "ugrhCtDpRTU", "doas": "uC", "env": "u",
+                    "nice": "n", "exec": "a"}
+_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
+_HEREDOC_ANY = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
+_HEREDOC_DEPTH_MAX = 3            # 嵌套 heredoc 递归深度封顶（封顶层按文本 glob）
+
+
+def _heredoc_bodies(cmd: str) -> list[str]:
+    """按 bash 语义切出各 heredoc 体（文档序）。
+
+    体从操作符所在行的**下一行**起，到首个「整行==定界符」止；同一行多个
+    操作符 → 体按序紧随；未闭合 → 体到文末。纯行扫描：bashlex 不把体留在
+    树里（redirect 节点无 parts），只能从原文取。非 heredoc 的 `<<`
+    （`$((a<<b))`/`a<<<b`/引号内文字）会被误当操作符——后果仅是多出一个
+    「体」，由调用方的数量对账兜住（对不上 → 只做 warn 级文本分析）。
+    """
+    lines = cmd.split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        delims = [m.group(2) for m in _HEREDOC_ANY.finditer(lines[i])]
+        if not delims:
+            i += 1
+            continue
+        for d in delims:
+            j = i + 1
+            while j < len(lines) and lines[j].strip() != d:
+                j += 1
+            out.append("\n".join(lines[i + 1:j]))
+            if j >= len(lines):
+                return out                      # 未闭合：体到文末
+            i = j + 1
+    return out
+
+
+def _has_heredoc_redirect(cmd_node, cmd: str) -> bool:
+    """bare 定界：command 节点下有 `<<` 开头的 redirect 节点（`> f` 不算）。"""
+    for p in getattr(cmd_node, "parts", None) or []:
+        if getattr(p, "kind", None) == "redirect":
+            pos = getattr(p, "pos", None)
+            if pos and cmd[pos[0]:pos[1]].lstrip().startswith("<<"):
+                return True
+    return False
+
+
+def _pipelines(tree, cmd: str) -> list[list[dict]]:
+    """bashlex 树 → 管道列表；每个管道 = 其命令的序列，单项
+    {"words": 词列表, "heredoc": 是否含 heredoc}（单独命令 = 单元素管道；
+    compound 内的命令按出现序展平）。只走 list/pipeline/command。
+
+    heredoc 判定：bare 定界看 `<<` redirect 节点；引号定界经剥体重解析后
+    看占位 `''`（空 word）。
+    """
+    out: list[list[dict]] = []
+
+    def item(c) -> dict:
+        words = (_iter_command_words(c) or [[]])[0]     # command 节点 → 单个词表
+        return {"words": words, "heredoc": _has_heredoc_redirect(c, cmd)
+                or any(w == "" for w in words)}
+
+    def walk(n) -> None:
+        k = getattr(n, "kind", None)
+        if k == "pipeline":
+            out.append([item(c) for c in getattr(n, "parts", None) or []
+                        if getattr(c, "kind", None) == "command"])
+            return
+        if k == "command":
+            out.append([item(n)])
+            return
+        for sub in getattr(n, "parts", None) or []:
+            walk(sub)
+
+    walk(tree)
+    return out
+
+
+def _interp_stdin_form(words: list[str]) -> str:
+    """命令词序列是「从 stdin 读程序」的解释器形态 → 解释器名（''=否）。
+
+    穿透 sudo/doas/env/nice/exec 包装与赋值词。`python3 tool.py <<EOF`
+    （脚本吃 stdin 数据）、`bash -c … <<EOF`（代码在命令行、AST 可见）不
+    算；`python3 -`/`python3`/`bash`/`bash -s`/`node`/`awk`（程序来自 stdin）
+    算。剥体占位 `''` 与空实参不算位置参数。
+    """
+    i, n = 0, len(words)
+    while i < n:
+        w = words[i]
+        base = Path(w).name
+        if base in _PREFIX_WRAPPERS:
+            j = i + 1
+            while j < n:
+                x = words[j]
+                if x == "--":
+                    j += 1
+                    break
+                if _ASSIGN_RE.match(x):
+                    j += 1
+                    continue
+                if len(x) > 1 and x[0] == "-" and x[1] != "-" \
+                        and x[1] in _PREFIX_WRAPPERS[base]:
+                    j += 2
+                    continue
+                if x.startswith("-"):
+                    j += 1
+                    continue
+                break
+            i = j
+            continue
+        if _ASSIGN_RE.match(w):
+            i += 1
+            continue
+        if base not in _INTERPRETERS:
+            return ""
+        rest = [x for x in words[i + 1:] if x != ""]
+        flags = [x for x in rest if x.startswith("-") and x != "-"]
+        positional = [x for x in rest if not (x.startswith("-") and x != "-")]
+        if base in _SHELL_INTERPRETERS:
+            stdin = (not positional) or ("-s" in flags) or positional[:1] == ["-"]
+        else:
+            stdin = (not positional) or positional[:1] == ["-"]
+        return base if stdin else ""
+    return ""
+
+
+def _body_glob_warn(body: str, tag: str) -> Decision | None:
+    """体文本过 glob 兜底（非 shell 解释器 / 深度封顶 / 消费者未知时用）。"""
+    for g in _warn_globs():
+        if fnmatch.fnmatch(body, "*" + g + "*"):
+            return Decision(ACTION_WARN,
+                            f"{tag}命中下载执行形态特征（{g}）——放行留痕",
+                            matched=g)
+    return None
+
+
+def _check_heredoc_body(body: str, interp: str, source: str, depth: int) -> Decision | None:
+    """体当代码判定：shell 族递归过 check_command（L0/L1/glob 全量同权）；
+    其余解释器的体是不透明代码 → 文本层 glob 兜底。None=未见异常。"""
+    tag = f"heredoc 体内（喂 {interp}）："
+    if interp in _SHELL_INTERPRETERS and depth < _HEREDOC_DEPTH_MAX:
+        sub = check_command(body, source=source, _depth=depth + 1)
+        if sub.action == ACTION_ALLOW:
+            return None
+        return Decision(sub.action, tag + sub.reason, matched=sub.matched)
+    return _body_glob_warn(body, f"heredoc 体内（喂 {interp}）")
+
+
+def _heredoc_code_decision(original: str, parsed: str, trees, source: str,
+                           depth: int) -> Decision | None:
+    """heredoc 体当代码的判定（check_command 2.5 步）：None=未见异常。
+
+    体（按原文行扫描）与「含 heredoc 的命令」（按树序）对账；每个体的解释器
+    = 该命令本身或同管道下游首个 stdin 形态解释器。数量对不上（扫描误判/
+    怪形态）→ 全部体按未知消费者只做 warn 级文本分析，不 block。
+    最严者胜（block > warn）。
+    """
+    bodies = _heredoc_bodies(original)
+    if not bodies:
+        return None
+    owners: list[list[dict]] = []          # 每个含 heredoc 的命令所在管道
+    for t in trees or []:
+        for pipeline in _pipelines(t, parsed):
+            if any(c["heredoc"] for c in pipeline):
+                owners.append(pipeline)
+    worst: Decision | None = None
+    if len(owners) != len(bodies):
+        for b in bodies:
+            d = _body_glob_warn(b, "heredoc 体内（消费者未知）：")
+            if d is not None:
+                worst = d
+        return worst
+    for body, pipeline in zip(bodies, owners):
+        k = next((i for i, c in enumerate(pipeline) if c["heredoc"]), 0)
+        interp = ""
+        for c in pipeline[k:]:
+            interp = _interp_stdin_form(c["words"])
+            if interp:
+                break
+        d = _check_heredoc_body(body, interp, source, depth) if interp else None
+        if d is not None and (worst is None or d.action == ACTION_BLOCK):
+            worst = d
+    return worst
+
+def check_command(cmd: str, *, source: str = "cli", _depth: int = 0) -> Decision:
     """命令级策略判定（Bash 工具/CLI 网关共用）。
 
-    source: cli | hook | engine（审计标记判定来源）
+    source: cli | hook | engine（审计标记判定来源）；_depth：heredoc 体递归
+    判定的嵌套深度（内部用，封顶见 _HEREDOC_DEPTH_MAX）。
     """
     cmd = (cmd or "").strip()
     if not cmd:
         return Decision(ACTION_ALLOW)
+    orig = cmd
 
     # 1) L0 文本层（内置 ∪ hard_blocklist_l0 追加）
     if _rm_redline(cmd):
@@ -304,6 +504,12 @@ def check_command(cmd: str, *, source: str = "cli") -> Decision:
             _audit_decision(d, cmd, source)
             return d
 
+    # 2.5) heredoc 体=代码（喂解释器 stdin）：与直接形态同权判定。只算不
+    # 返回——外层 L1 block（更靠近「正在执行的命令」）优先报；体内判定
+    # （block/warn）先于外层 glob 报：裸定界下外层 glob 命中的往往就是体
+    # 文本，体内的文案指明「heredoc 体内」更准。
+    hd = _heredoc_code_decision(orig, cmd, trees, source, _depth)
+
     # L1 网络门与 proxy._gate 同面（两道门语义对齐）：off/warn 档不在这里
     # 拦网络命令——warn 由 proxy 层记事件放行，off 全放；只有 enforce 才
     # 在命令级预检（agent 提前拿到可读拒绝文案自救，省一次执行）
@@ -331,6 +537,10 @@ def check_command(cmd: str, *, source: str = "cli") -> Decision:
                                  matched=u)
                     _audit_decision(d, cmd, source)
                     return d
+
+    if hd is not None:
+        _audit_decision(hd, orig, source)
+        return hd
 
     # 3) glob 兜底（内置 ∪ glob_warn_patterns）：只 warn
     for g in _warn_globs():
