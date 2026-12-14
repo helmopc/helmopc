@@ -1,0 +1,43 @@
+name: desktop-shell-check
+
+# 桌面壳的可复用编译检查（workflow_call）：desktop.yml（tag/dispatch）与
+# desktop-check.yml（push 到 main 触及 desktop/** 路径）两处调用，一份定义。
+#
+# 为什么要有它（2026-12-14 定谳）：mac/win 的「壳 + msi/dmg」步至少自 v0.7.86 起
+# 每个 tag 都红——desktop/shell/package-lock.json 从未入库，`npm ci` 必 exit 1
+# （本地复现 EUSAGE）；而 rootfs job 绿、两个壳 job 又只在 tag 时跑，等于
+# Release 一直零桌面包却没人当场看见。现在：lockfile 入库 + 这道检查在
+# 每次触及 desktop/ 的 push 上跑（Linux 编得过，mac/win 才值得排队）。
+on:
+  workflow_call:
+
+jobs:
+  shell-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/shell/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: desktop/shell }
+      - name: 壳前端依赖（npm ci 需入库 lockfile）
+        working-directory: desktop/shell
+        run: npm ci --no-audit --no-fund
+      - name: tauri CLI 可运行
+        working-directory: desktop/shell
+        run: npx tauri --version
+      - name: core 纯 Rust 面（三平台可本机 check/test）
+        working-directory: desktop/shell
+        run: cargo test -p loadn-shell-core
+      - name: 宿主 crate 编译检查（Linux 需 webkit2gtk 开发包；不打包）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libssl-dev libxdo-dev build-essential curl wget file
+          cd desktop/shell
+          cargo check -p loadn-desktop

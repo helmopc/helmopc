@@ -77,6 +77,12 @@ cargo check -p loadn-shell-core --target x86_64-pc-windows-gnu    # win 交叉
 
 CI（`.github/workflows/desktop.yml`）：linux 出资产 + 替身验收 → macos-15 出
 dmg / windows 出 msi（资产按平台裁剪注入 resources）→ tag 时挂 Release。
+壳 job 前置 `shell-check` 门（`desktop-shell-check.yml`，可复用：`npm ci` → tauri CLI →
+`cargo test -p loadn-shell-core` → `cargo check -p loadn-desktop`）；push 到 main 触及
+`desktop/**` 由 `desktop-check.yml` 单独跑这道门，不等 tag。**`desktop/shell/package-lock.json`
+必须入库**（2026-12-14 教训：此前从未入库，`npm ci` 必 exit 1，mac/win 壳 job 自 v0.7.86
+起每 tag 必红、Release 零桌面包）；改 `package.json` 依赖后用 `npm install --package-lock-only`
+同步再一起提交。
 
 ## 真机联调备忘
 

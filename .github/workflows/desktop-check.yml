@@ -1,0 +1,16 @@
+name: desktop-check
+
+# 桌面壳编译检查：push 到 main 触及 desktop/** 或本组 workflow 时跑（path 过滤只
+# 对分支 push 有效，tag push 不能带 paths——所以与 desktop.yml 分开两个文件）。
+# 定义复用 desktop-shell-check.yml。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop*.yml"
+
+jobs:
+  shell-check:
+    uses: ./.github/workflows/desktop-shell-check.yml

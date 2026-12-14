@@ -5,7 +5,10 @@ name: desktop
 #              ——docker --privileged 作 VM 替身做全链验收）→ artifact
 #   2. macos ：真 VZ 环境编译壳（dmg），资产+vfkit 一起打进 resources
 #   3. win   ：编译壳（msi），资产随包；安装后 wsl --import
-# 触发：手动（可跑单段）+ tag v*（产出 release 附件）。
+# 触发：手动（可跑单段）+ tag v*（产出 release 附件）。壳编译检查另有
+# desktop-check.yml（push 到 main 触及 desktop/** 即跑，定义复用 desktop-shell-check.yml）。
+# 2026-12-14：mac/win 壳 job 此前每 tag 必红（desktop/shell/package-lock.json 从未入库，
+# `npm ci` 必 exit 1）——现已入库并前置 shell-check 门，壳编不过不排 mac/win 队。
 on:
   workflow_dispatch:
   push:
@@ -41,11 +44,20 @@ jobs:
           path: desktop/image/dist/
           retention-days: 14
 
+  shell-check:
+    # 可复用检查（npm ci + tauri CLI + cargo test/check）：壳编不过就别让 mac/win 排队
+    uses: ./.github/workflows/desktop-shell-check.yml
+
   macos:
-    needs: rootfs
+    needs: [rootfs, shell-check]
     runs-on: macos-15   # arm64：VZ/vfkit 原生环境
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/shell/package-lock.json
       - uses: actions/download-artifact@v4
         with: { name: vm-assets, path: desktop/image/dist }
       - uses: dtolnay/rust-toolchain@stable
@@ -72,10 +84,15 @@ jobs:
           retention-days: 14
 
   windows:
-    needs: rootfs
+    needs: [rootfs, shell-check]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/shell/package-lock.json
       - uses: actions/download-artifact@v4
         with: { name: vm-assets, path: desktop/image/dist }
       - uses: dtolnay/rust-toolchain@stable

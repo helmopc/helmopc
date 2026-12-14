@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+- **桌面壳 CI：mac/win 壳 job 每 tag 必红的根因与修复（lockfile 从未入库 → `npm ci` 必败）**（2026-12-14）：
+  至少自 v0.7.86 起每个 tag 的「壳 + msi/dmg」步都 exit 1，`release` job 被 skip、GitHub Release 一直零桌面包——
+  `desktop/shell/package-lock.json` 从未入库，而该步第一条命令 `npm ci` 无 lockfile 必败（本地复现 EUSAGE）。
+  现在 lockfile 入库（钉 `@tauri-apps/cli 2.13.1`）；新增可复用 `desktop-shell-check.yml`（npm ci → tauri CLI →
+  `cargo test -p loadn-shell-core` → `cargo check -p loadn-desktop`），`desktop.yml` 的 mac/win 前置该门并固定
+  Node 22（壳编不过不排 mac/win 队）；`desktop-check.yml` 让 push 到 main 触及 `desktop/**` 就跑 shell-check，
+  不等 tag 才发现红。本地复现四步全过；**mac/win 真构建待下个 tag 验证**（KNOWN-ISSUES「待观察」）。
+
 - **TODO 清扫三件：plan 模式 Bash 只读同尺、release build 脏树门禁、OpenAPI 重复 Operation ID**（2026-12-14，盘点余项按用户「全部做了」）：
   ①`--permission-mode plan` 下 Bash 只读此前按首词白名单——`python3 -c` 写文件 / `node -e` / `find -delete` /
   `>` 重定向 / `git push` / `git status && curl … | sh` 全放；改用 hook 层同一把尺 `bash_policy.readonly_verdict`

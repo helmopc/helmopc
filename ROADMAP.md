@@ -56,7 +56,12 @@
 
 - [x] **PyPI 首发**：`pip install loadn` 已兑现（tag 推送 → release.yml 建
   Release + Trusted Publishing 自动发 PyPI；当前 PyPI 最新 0.7.83）
-- [ ] desktop 真机验证（mac/win 引导与迭代——构建链在 CI，缺真机回归）
+- [ ] desktop 真机验证（mac/win 引导与迭代——构建链在 CI，缺真机回归）。
+  2026-12-14 事实订正：mac/win 壳 job **至少自 v0.7.86 起每 tag 必红**（根因
+  `desktop/shell/package-lock.json` 从未入库 → `npm ci` 必 exit 1；非某次提交引入），
+  GitHub Release 一直零桌面包。已修：lockfile 入库 + `shell-check` 门（push 触及
+  desktop/** 即跑 npm ci/cargo test/cargo check，壳编不过不排 mac/win 队）。mac/win
+  真构建待下个 tag 验证（KNOWN-ISSUES「待观察」行）；真机引导验证仍是空白。
 - [ ] 文档站（GitHub Pages：README/ARCHITECTURE/CONFIG/EXTENDING 汇编）
 
 ## 质量长尾
