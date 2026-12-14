@@ -5,6 +5,32 @@
 
 ## [Unreleased]
 
+- **净室复验批：PyPI 真包 × 多 Python/Ubuntu 系统 Python 的首跑体验（未配端点、收养吞失败、日志两遍、API 文档鉴权）**（2026-12-15）：
+  用 PyPI 0.7.94 在 `python:{3.11,3.12,3.13,3.14}-slim` 与 `ubuntu:24.04`（系统 Python）五个干净容器里严格按
+  README 走「安装 → 配置 → 使用」：安装、CLI 首跑（exit 2+提示 / pty 向导）、`init`、`serve`、首启建号全通；
+  真对话（Anthropic 形态写法）四版本全通（「收到」7~11s，Bash 工具轮 17~21s 产物可见）。实证出的问题逐项修：
+  ①**未配端点时首条消息空转 64~80s 且无指路**（出口代理开启时引擎恒指虚拟网关域 → 网关 503 空体 → 引擎按
+  5xx 退避重试 5 次 → 气泡是半行截断的 stderr；同机 `doctor` 判 PASS）。现在 `Engine.submit` 秒拒（路由 400，
+  建会话带 `first_message` 的路径同守），文案指到 `config.yaml` 的 `engines.loadn` 段或
+  `loadn-web init --force --base-url … --api-key …`；`doctor` 新增 `endpoint:` 行（缺=FAIL）；网关 503 带
+  `X-Loadn-Config-Error` 标记与人话 hint，引擎重试层见标记不退避；stderr 尾巴不再以半行开头；报错气泡对这类
+  失败前置指路。判定单一真源 `model_picker.endpoint_missing`（provider=fake / 非 loadn 内核不管；密钥可缺——本地
+  无鉴权端点合法）。②**收养/补记账吞失败**：重启时在跑的 turn 被新 daemon 收养后以 `result=error_*` 退出，落库
+  却是 `done / exit=None / err=None`（无报错气泡）——loadn 内核按 `subtype != success → exit 1` 与在线路径对齐
+  （`adopted_result_failed`，接入 `supervise_adopted` 与补记账；claude/opencode 无 rc 可言，维持既有判定）。
+  ③**`serve` 日志每行两遍**：`get_logger` 给每个模块 logger 各挂一个 StreamHandler，引擎侧又经 `basicConfig`
+  给 root 挂一个——改全进程只装 root 一个 handler（与取 logger 先后无关，子进程对赌）。④会话详情每次 GET 打一条
+  「规划轮档位 'strong' 未映射」WARNING（前端 2s 轮询即刷屏）——展示路径（模型胶囊的 `_resolve`）静音，真下发
+  照旧告警。⑤建号后匿名打开 `/docs` 只回 `{"error":"unauthorized"}`、OpenAPI 没有 securitySchemes（Swagger 无
+  Authorize 按钮，Try it out 全 401）、`info.version` 硬编码 0.1.0——403/401 体带路标、schema 声明
+  `BearerAuth`/`LoadnToken` 两条通道、版本用真实包版本。⑥`init` 三小件：无参不再打印半截的「含 init 参数：
+  provider=?」；`--force` 轮换 token 时明说旧 token 失效；systemd 单元 `User=` 在 `$USER` 未设时回落登录名。
+  ⑦README 中英：Debian/Ubuntu 系统 Python 需先装 `python3-venv`、脚本调 API 的凭证头、`/docs` 的 Authorize。
+  对赌：`tests/test_fresh_install.py` +9、`tests/test_adoption.py` +4、`tests/test_init.py` +3、
+  `tests/test_model_picker.py` +1、`tests/test_providers_retry.py` +1、`test_egress_units` 503 用例加断言；全部修前红。
+  **未能验证**：OpenAI 兼容写法（`/api/paas/v4`）——所用 GLM 账号在该端点回 `429 余额不足或无可用资源包`
+  （账号侧；v0.7.89 修复时曾 8.4s 通）。
+
 - **桌面壳 CI：mac/win 壳 job 每 tag 必红的根因与修复（lockfile 从未入库 → `npm ci` 必败）**（2026-12-14）：
   至少自 v0.7.86 起每个 tag 的「壳 + msi/dmg」步都 exit 1，`release` job 被 skip、GitHub Release 一直零桌面包——
   `desktop/shell/package-lock.json` 从未入库，而该步第一条命令 `npm ci` 无 lockfile 必败（本地复现 EUSAGE）。

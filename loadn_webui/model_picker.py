@@ -136,6 +136,50 @@ def engine_endpoint(engine: str) -> dict:
             "model": model}
 
 
+# ---------------------------------------------------------------- 配置缺口（单一判定）
+# 2026-12-15 PyPI 0.7.94 净室实证（python:{3.11,3.12,3.13,3.14}-slim）：init 后没填
+# 端点就发消息 → 出口代理开启时引擎只认虚拟网关域（claude_runner P5 凭证收回）→
+# 网关 503 no upstream credentials → 引擎按 5xx 退避重试 5 次 → 空转 64~80s，气泡里
+# 是半行截断的 stderr，没有一个字说去哪配；同机 `loadn-web doctor` 判 PASS。
+_NO_ENDPOINT_MARKERS = ("no upstream credentials", "未配置模型端点")
+
+
+def endpoint_hint() -> str:
+    from .config import ROOT
+    return ("未配置模型端点——loadn 引擎不知道该连哪个 LLM。修复：编辑 "
+            f"{ROOT / 'config.yaml'} 的 engines.loadn 段（provider/model/base_url/api_key），"
+            "或运行 loadn-web init --force --base-url <端点> --api-key <密钥>；"
+            "改后重启 loadn-web serve")
+
+
+def endpoint_missing(engine: str) -> str | None:
+    """loadn 引擎「发消息必败」的配置缺口：缺 → 人话指路；不缺/不适用 → None。
+
+    聊天 pre-flight（Engine.submit）、doctor、报错气泡共用的单一判定。口径 =
+    engine_endpoint 的解析结果（与引擎 provider_config 同序）：provider=fake
+    不需要端点；否则 base_url 为空即缺（密钥可缺——本地 vLLM/ollama 无鉴权端点
+    合法，出口网关也只认 base）。只管 loadn 内核：claude 走 CLI 自己的登录态，
+    opencode 自带 provider 配置。返回文本不含密钥。
+    """
+    if engine != "loadn":
+        return None
+    ep = engine_endpoint("loadn")
+    if ep["provider"] == "fake" or ep["base_url"]:
+        return None
+    return endpoint_hint()
+
+
+def friendly_turn_error(detail: str) -> str | None:
+    """引擎 stderr 尾巴命中「未配端点」特征 → 人话指路（None=不是这类错，调用方照旧）。
+
+    端点此刻已配好（失败后用户改了配置）也返回通用指路——用户要的是「去哪看」。
+    """
+    d = detail or ""
+    if not any(m in d for m in _NO_ENDPOINT_MARKERS):
+        return None
+    return endpoint_hint()
+
+
 def _proxy_from_settings() -> str | None:
     """~/.claude/settings.json env 里的 HTTPS 代理（cc-plan 出海方案会给 Claude Code
     配；引擎走它，清单请求也走同一个才到得了同一网关）。进程环境代理由
@@ -349,9 +393,10 @@ def _engine_own_default(engine: str) -> tuple[str | None, str | None, str]:
 
 
 def _resolve(engine: str, raw: str | None, plan_round: bool = False) -> str | None:
-    """与下发同源：engine._turn_model（显式选模 > 规划轮档位 > 引擎默认；认别名）。"""
+    """与下发同源：engine._turn_model（显式选模 > 规划轮档位 > 引擎默认；认别名）。
+    quiet：展示路径不告警（每次会话详情 GET 都打一条未映射 WARNING 的刷屏修法）。"""
     from . import engine as engine_mod
-    return engine_mod._turn_model(engine, raw, plan_round)
+    return engine_mod._turn_model(engine, raw, plan_round, quiet=True)
 
 
 def current(sess: dict, prof) -> dict:

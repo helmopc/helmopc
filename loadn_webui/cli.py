@@ -1143,6 +1143,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{'version:':10s}{h['version'][:60] if h['ok'] else 'FAILED (' + str(h.get('error', 'unavailable')) + ')'}")
             if name == engines_mod.default_engine() and not h["ok"]:
                 ok = False   # 只有默认引擎坏了才翻 FAIL（可选引擎只提示）
+        # 模型端点（2026-12-15 净室实证：没配端点的机器 doctor 判 PASS——最关键的
+        # 前提没检查；判定与发消息 pre-flight 同一真源 model_picker.endpoint_missing）
+        from .model_picker import endpoint_missing
+        _de = engines_mod.default_engine()
+        _ep = endpoint_missing(_de)
+        if _ep:
+            print(f"{'endpoint:':10s}FAIL {_ep}")
+            ok = False
+        else:
+            print(f"{'endpoint:':10s}ok（{_de} 内核端点已配置或可解析）")
         import fastapi  # noqa: F401
         import uvicorn
         print("fastapi:   ok")

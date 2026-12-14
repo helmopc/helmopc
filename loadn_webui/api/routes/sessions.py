@@ -107,7 +107,11 @@ async def create_session(body: dict):
         if prof_name == "auto" and not (body.get("first_message") or "").strip():
             db_mod.kv_set(c, f"profile_auto:{sid}", "1")
     if body.get("first_message"):
-        await ENGINE.submit(sid, body["first_message"])
+        from ...engine import EndpointNotConfigured
+        try:
+            await ENGINE.submit(sid, body["first_message"])
+        except EndpointNotConfigured as e:   # 未配端点秒拒（与 post_message 同口径）
+            raise HTTPException(400, str(e))
     with db_mod.conn() as c:
         sess = db_mod.to_dict(db_mod.get_session(c, sid))
     return {"session": sess}

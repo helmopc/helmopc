@@ -328,6 +328,28 @@ def _spawn_env(spec_env: dict, env_extra: dict) -> dict:
     return out
 
 
+def _err_tail(text: str, n: int = 300) -> str:
+    """stderr 尾巴：末 n 字符；截断时丢掉开头的半行（上一行的残片）。
+
+    2026-12-15 净室实证：报错气泡以 `exit=1 ernal/v1/messages…` 开头——`[-300:]`
+    从行中间切，读者先撞上一截没头没尾的 URL。整段无换行（单行长栈）只保留残片。"""
+    t = (text or "").strip()
+    if len(t) <= n:
+        return t
+    t = t[-n:]
+    nl = t.find("\n")
+    if nl != -1 and nl < n - 1:
+        t = t[nl + 1:]
+    return t.strip()
+
+
+def _read_err_tail(path, n: int = 300) -> str:
+    try:
+        return _err_tail(path.read_text(errors="replace"), n)
+    except OSError:
+        return ""
+
+
 async def run_turn(call: TurnCall, stop: StopHandle | None = None) -> TurnProcResult:
     """跑一次无头会话 turn：子进程 stdout 直写文件，tail 消费 stream-json。
 
@@ -516,11 +538,7 @@ async def run_turn(call: TurnCall, stop: StopHandle | None = None) -> TurnProcRe
     if stopped:
         pass                              # stopped 是正常语义，不算 error
     elif rc != 0:
-        err_tail = ""
-        try:
-            err_tail = err_log.read_text(errors="replace").strip()[-300:]
-        except OSError:
-            pass
+        err_tail = _read_err_tail(err_log)
         err_msg_final = f"exit={rc} {err_tail}".strip()
 
     ok = rc == 0 and not err_msg_final
@@ -550,6 +568,25 @@ class AdoptCall:
     stall_timeout_s: int = 1800
     on_event: Callable[[dict], Awaitable[None]] | None = None
     on_replayed: Callable[[], None] | None = None   # 静默重放完成（切直播）
+
+
+def adopted_result_failed(engine: str, subtype: str) -> bool:
+    """收养/补记账拿不到 rc 时的失败判定（与在线路径对齐）。
+
+    loadn 自家 CLI 的映射是确定的（cli/main.py：subtype != success → exit 1）——
+    在线路径会记 error 的，收养路径不能记 done。2026-12-15 净室实证（PyPI
+    0.7.94）：重启时在跑的 turn 被新 daemon 收养，随后 provider 报错、引擎以
+    result=error_during_execution 退出，落库却是 done/exit=None/err=None——无报错
+    气泡、无 error 状态，失败被吞。claude/opencode 无 rc 可言：维持既有「有
+    result 行即按监督器/成功判定」（known-gap，ATTACK_SURFACE 登记）。"""
+    return engine == "loadn" and bool(subtype) and subtype != "success"
+
+
+def adopted_error_text(subtype: str, err_tail: str) -> str:
+    """收养/补记账失败的错误文本：有 stderr 尾巴带尾巴，否则报 subtype。"""
+    if err_tail:
+        return f"exit=unknown {err_tail}".strip()
+    return f"exit=unknown subtype={subtype or '?'}"
 
 
 async def supervise_adopted(call: AdoptCall, stop: StopHandle) -> TurnProcResult:
@@ -627,22 +664,25 @@ async def supervise_adopted(call: AdoptCall, stop: StopHandle) -> TurnProcResult
                 await sink.feed_raw(raw)
         await sink.feed_raw(tail.flush_pending())
         duration = time.time() - t0
-        err_tail = ""
-        try:
-            err_tail = call.err_log.read_text(errors="replace").strip()[-300:]
-        except OSError:
-            pass
+        err_tail = _read_err_tail(call.err_log)
 
         if stopped:
             return sink.build_result(ok=False, exit_code=None, duration_s=duration,
                                      session_id=call.session_id, stopped=True,
                                      log_out=str(call.out_log), log_err=str(call.err_log))
         if sink.has_result:
-            # result 行是权威（subtype 语义与在线路径一致：error_* + rc=0 也记 done）
-            return sink.build_result(ok=err_msg is None, exit_code=None,
+            # result 行是权威（subtype 语义与在线路径一致）。rc 不可知：loadn 内核
+            # 按 adopted_result_failed 对齐在线路径（error_* 即 error），其余内核
+            # error_* + rc=0 也记 done（维持既有判定）
+            _sub = str(sink.meta.get("subtype") or "")
+            _failed = err_msg is not None or adopted_result_failed(call.engine, _sub)
+            _err = err_msg
+            if _err is None and _failed:
+                _err = adopted_error_text(_sub, err_tail)
+            return sink.build_result(ok=not _failed, exit_code=None,
                                      duration_s=duration,
                                      session_id=sink.meta.get("session_id") or call.session_id,
-                                     error=err_msg,
+                                     error=_err,
                                      log_out=str(call.out_log), log_err=str(call.err_log))
         # 无 result 行：opencode 无 rc 可言——err_log 空且 adapter 无 error 按
         # rc=0 合成（用 sink 的 adapter——带着重放状态，fresh adapter 无从合成）；

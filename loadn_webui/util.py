@@ -23,11 +23,19 @@ def local_ts() -> str:
 
 
 def get_logger(name: str) -> logging.Logger:
+    """进程内只装 root 一个 handler（与 loadn.util.get_logger 同构）。
+
+    2026-12-15 净室实证（PyPI 0.7.94 × 四版本）：此前给每个模块 logger 各挂一个
+    StreamHandler，而引擎侧 get_logger 经 basicConfig 又给 root 挂一个——同一条
+    记录先走自己的 handler 再 propagate 到 root，`loadn-web serve` 的日志每行两遍。
+    root 已有 handler（嵌入方/pytest）时不重复装；logger 级别仍首次钉 INFO
+    （嵌入方把 root 调成 WARNING 时 webui 的 INFO 照常出）。"""
     lg = logging.getLogger(name)
-    if not lg.handlers:
-        h = logging.StreamHandler(sys.stderr)
-        h.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-        lg.addHandler(h)
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=logging.INFO,
+                            format="%(asctime)s %(name)s %(levelname)s %(message)s",
+                            stream=sys.stderr)
+    if lg.level == logging.NOTSET:
         lg.setLevel(logging.INFO)
     return lg
 

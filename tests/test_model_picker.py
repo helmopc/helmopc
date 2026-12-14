@@ -527,3 +527,21 @@ async def test_route_models_and_detail_model_now(client, monkeypatch):
     assert d["current"]["default"]["model"] == "glm-5.4[1m]"
 
     assert (await client.get("/api/sessions/nope-sid/models")).status_code == 404
+
+
+# ---------------------------------------------------------------- 展示路径不刷日志
+def test_resolve_is_quiet_while_turn_time_still_warns(monkeypatch, caplog):
+    """2026-12-15 净室实证（PyPI 0.7.94）：全新安装没有档位映射，前端每 2s 轮询
+    会话详情就打一条「规划轮档位 'strong' 未映射」WARNING。展示路径（_resolve）
+    只读不告警；真下发（engine._turn_model）未映射仍告警。"""
+    import logging
+
+    from loadn_webui import engine as engine_mod
+    monkeypatch.setattr(CONFIG.plan, "model_tier", "strong")
+    assert mt.resolve_model("strong") is None, "前提：本用例环境里 strong 档未映射"
+    with caplog.at_level(logging.WARNING, logger="loadn_webui.engine"):
+        assert mp._resolve("loadn", None, True) is None
+        assert not [r for r in caplog.records if "未映射" in r.getMessage()], caplog.text
+        # 真下发路径照旧告警
+        engine_mod._turn_model("loadn", None, True)
+        assert [r for r in caplog.records if "未映射" in r.getMessage()]

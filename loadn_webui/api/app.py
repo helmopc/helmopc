@@ -31,6 +31,8 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from loadn import __version__ as _VERSION  # 顶层版本号（非引擎内部模块）
+
 from ..claude_runner import reap_orphans
 from ..config import CONFIG, PATHS, admin_token_value, resolve_runtime_token
 from ..engine import ENGINE
@@ -272,7 +274,34 @@ def _admin_read_required(path: str, method: str) -> bool:
             and path.startswith(_ADMIN_READ_PREFIXES))
 
 
-app = FastAPI(title="loadn webui", lifespan=lifespan)
+app = FastAPI(title="loadn webui", version=_VERSION, lifespan=lifespan)
+
+
+def _openapi_with_auth() -> dict:
+    """OpenAPI + 鉴权声明：Swagger UI 出 Authorize 按钮（粘贴 var/server_token）。
+
+    2026-12-15 净室实证：schema 没有 securitySchemes → Swagger 没有填 token 的入口，
+    建号后「Try it out」全部 401；info.version 还硬编码 0.1.0。两条通道与
+    check_auth 同名：Bearer 头 / X-Loadn-Token 头（?token= 是兼容通道，不进 schema）。"""
+    if app.openapi_schema:
+        return app.openapi_schema
+    from fastapi.openapi.utils import get_openapi
+
+    schema = get_openapi(title=app.title, version=app.version,
+                         openapi_version=app.openapi_version, routes=app.routes)
+    schemes = schema.setdefault("components", {}).setdefault("securitySchemes", {})
+    schemes["BearerAuth"] = {
+        "type": "http", "scheme": "bearer",
+        "description": "Authorization: Bearer <token>（token：cat var/server_token）"}
+    schemes["LoadnToken"] = {
+        "type": "apiKey", "in": "header", "name": "X-Loadn-Token",
+        "description": "等价通道：X-Loadn-Token: <token>"}
+    schema["security"] = [{"BearerAuth": []}, {"LoadnToken": []}]
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = _openapi_with_auth  # type: ignore[method-assign]
 
 
 @app.middleware("http")
@@ -317,8 +346,23 @@ async def auth_middleware(request: Request, call_next):
             if _in_grace():
                 _grace_warn(request)
             else:
-                return JSONResponse({"error": "unauthorized"}, status_code=401)
+                return JSONResponse({"error": "unauthorized", **_unauth_hint(path)},
+                                    status_code=401)
     return await call_next(request)
+
+
+def _unauth_hint(path: str) -> dict:
+    """匿名直达文档面的 401 带路标（普通 /api 的体保持 {error} 原样——前端按它判定）。
+
+    2026-12-15 净室实证：建号后打开 README 写的「interactive API docs at /docs」只看到
+    {"error":"unauthorized"}，像服务坏了。"""
+    if not path.startswith(("/docs", "/redoc", "/openapi.json")):
+        return {}
+    from ..config import ROOT
+    return {"hint": "需要凭证：浏览器先在首页登录后刷新；或带 token 打开 "
+            f"{path}?token=<token>（兼容通道）；脚本调 API 用请求头 "
+            "Authorization: Bearer <token>（token：cat "
+            f"{ROOT / 'var' / 'server_token'}）"}
 
 
 @app.get("/api/sse-ticket")

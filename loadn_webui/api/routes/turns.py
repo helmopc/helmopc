@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from ... import db as db_mod
 from ... import profile as profile_mod
 from ... import workspace as ws_mod
-from ...engine import ENGINE
+from ...engine import ENGINE, EndpointNotConfigured
 
 router = APIRouter(prefix="/api")
 
@@ -74,6 +74,8 @@ async def post_message(sid: str, body: dict):
         tid = await ENGINE.submit(sid, text or "（见附件）", mode, attachments=atts)
     except PermissionError as e:      # W6.4 熔断（kill switch/canary 命中）
         raise HTTPException(403, str(e))
+    except EndpointNotConfigured as e:   # 未配端点秒拒：400+人话指路（前端 alert+草稿回填）
+        raise HTTPException(400, str(e))
     with db_mod.conn() as c:
         # 自动续跑计数清零（rev18）：手动消息=用户重新接管，连续续跑链断开
         # （v0.7.88：连同「上一轮回复」对比快照一起清——用户给了新指示）

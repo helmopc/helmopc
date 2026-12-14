@@ -353,8 +353,13 @@ def _plan_round_prompt(base: str, pq: dict) -> str:
 _PLAN_ROUND_DISALLOW = ("Write", "Edit", "MultiEdit", "NotebookEdit", "Task")
 
 
-def _turn_model(engine_name: str, explicit: str | None, plan_round: bool) -> str | None:
+def _turn_model(engine_name: str, explicit: str | None, plan_round: bool,
+                *, quiet: bool = False) -> str | None:
     """本轮下发给引擎的 --model（None=不带，引擎/CLI 用自己的默认）。
+
+    quiet：只读展示路径（model_picker 给会话详情算 model_now）不告警——全新安装
+    没有档位映射是常态，此前前端每 2s 轮询一次会话详情就打一条「规划轮档位
+    'strong' 未映射」WARNING（2026-12-15 净室实证，serve 日志被刷屏）。
 
     解析序（2026-12 档位批，别名名单一真源 loadn/model_tiers.py）：
     1) 会话/角色**显式选模**（属性面板 params.model / profile.model）：认 Claude Code
@@ -372,7 +377,8 @@ def _turn_model(engine_name: str, explicit: str | None, plan_round: bool) -> str
             return None
         m = model_tiers.apply_alias(n)
         if m is None and model_tiers.is_alias(n):
-            log.warning("%s 的档位别名 %r 未映射（沿用原值下发）", what, n)
+            if not quiet:
+                log.warning("%s 的档位别名 %r 未映射（沿用原值下发）", what, n)
             return n
         return m
 
@@ -383,7 +389,8 @@ def _turn_model(engine_name: str, explicit: str | None, plan_round: bool) -> str
     if plan_round and tier and tier.lower() != "off":
         m = _one(tier, "规划轮档位")
         if m and not model_tiers.is_alias(m):
-            log.info("规划轮用模型档位 %s → %s", tier, m)
+            if not quiet:
+                log.info("规划轮用模型档位 %s → %s", tier, m)
             return m
     default = CONFIG.claude.model or getattr(CONFIG.engines, engine_name).model
     return _one(default, "引擎默认模型")
@@ -484,6 +491,29 @@ def _parse_plan_block(content: str) -> dict | None:
     plan["questions"] = [q for q in plan["questions"] if q["q"]]
     return plan
 
+
+class EndpointNotConfigured(RuntimeError):
+    """发消息 pre-flight：loadn 引擎未配模型端点（str(e)=人话指路）。
+
+    路由层转 400（聊天框 alert 出指路、草稿回填）；调度/webhook/频道各自既有的
+    submit 异常处理照常接住。2026-12-15 净室实证：不拦=引擎打虚拟网关 503 →
+    退避重试 5 次空转 64~80s，气泡里只有半行截断的 stderr。
+    """
+
+
+def _endpoint_missing_for(sess) -> str | None:
+    """会话生效内核的端点缺口（None=可发）。引擎口径与 _run_turn 同：会话级覆盖 >
+    profile.engine > 配置默认；判定单一真源 model_picker.endpoint_missing。
+    判定自身出错不挡消息（放行给引擎照旧报错）——门是增强，不是新单点。"""
+    try:
+        from . import profile as _profile
+        from .model_picker import endpoint_missing
+        prof = _profile.get(sess["profile"])
+        spec = engines_mod.resolve(sess["engine_override"] or prof.engine)
+        return endpoint_missing(spec.name)
+    except Exception:                               # noqa: BLE001
+        log.exception("端点配置缺口判定异常（放行）")
+        return None
 
 
 class Engine:
@@ -717,6 +747,11 @@ class Engine:
             qsess = db_mod.get_session(c, sid)
             if not qsess:
                 raise KeyError(f"session not found: {sid}")
+            # 未配端点秒拒（落 turn/消息之前——前端 alert 后把草稿放回输入框，库里
+            # 不留半条）
+            _why = _endpoint_missing_for(qsess)
+            if _why:
+                raise EndpointNotConfigured(_why)
             tid = db_mod.create_turn(c, session_id=sid, status="queued", mode=mode)
             mid = db_mod.add_message(c, session_id=sid, turn_id=tid, role="user",
                                      content=text, blocks_json=blocks_json)
@@ -1664,8 +1699,14 @@ class Engine:
         # 消息，消息流会停在 user 消息上，UI 重拉与巡检 agent 都看不到失败原因
         if status == "error":
             detail = (res.error or "").strip()
-            err = (f"⚠️ **turn 报错退出**（exit={res.exit_code}）"
-                   + (f"：\n\n```\n{detail[:1500]}\n```" if detail else "：无错误详情。"))
+            # 「未配端点」类失败（虚拟网关 503 / 引擎 exit 2）把人话指路放在最前——
+            # 原始 stderr 尾巴照旧附后（排障用）
+            from .model_picker import friendly_turn_error
+            _friendly = friendly_turn_error(detail)
+            if _friendly:
+                detail = f"{_friendly}\n\n---\n{detail}"
+            err = (f"⚠️ **turn 报错退出**（exit={res.exit_code if res.exit_code is not None else '未知'}）"
+                   + (f"：\n\n```\n{detail[:1800]}\n```" if detail else "：无错误详情。"))
             content = f"{content}\n\n---\n{err}" if content else err
         if (content or at.blocks) and not exists:
             with db_mod.conn() as c:
@@ -2044,8 +2085,21 @@ class Engine:
                     return False
                 started = turn["started_at"]
                 t0 = _parse_ts(started)
+                # rc 不可知：loadn 内核按 adopted_result_failed 对齐在线路径——
+                # 停机期间以 error result 收尾的 turn 补记账必须记 error（修前恒
+                # ok=True → done，失败被吞；2026-12-15 净室实证）
+                from .claude_runner import (
+                    _read_err_tail,
+                    adopted_error_text,
+                    adopted_result_failed,
+                )
+                _sub = str(sink.meta.get("subtype") or "")
+                _failed = adopted_result_failed(turn["engine"] or "", _sub)
+                _tail = _read_err_tail(Path(turn["log_err"])) if turn["log_err"] else ""
                 res = sink.build_result(
-                    ok=True, exit_code=None, duration_s=max(0.0, time.time() - t0),
+                    ok=not _failed, exit_code=None,
+                    error=(adopted_error_text(_sub, _tail) if _failed else None),
+                    duration_s=max(0.0, time.time() - t0),
                     session_id=sink.meta.get("session_id") or "",
                     log_out=log_out, log_err=turn["log_err"] or "")
             finally:

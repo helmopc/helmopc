@@ -15,6 +15,7 @@ init 做什么：
 """
 from __future__ import annotations
 
+import getpass
 import os
 import secrets
 import shutil
@@ -198,9 +199,11 @@ def cmd_init(data_root: str = "", *, force: bool = False,
             text = text.replace(_ENGINE_PLACEHOLDER,
                                 _render_engine_block(provider, model, base_url, api_key))
         cfg.write_text(text)
-        desc = f"（含 init 参数：provider={provider or '?'}"
-        desc += f", model={model}" if model else ""
-        desc += "）" if has_params else ""
+        desc = ""
+        if has_params:
+            desc = f"（含 init 参数：provider={provider or '?'}"
+            desc += f", model={model}" if model else ""
+            desc += "）"
         print(f"✓ config.yaml{desc}")
         print(f"  sandbox: {sandbox}" + ("" if has_bwrap else
               "（未检测到 bwrap——引擎直跑，本机文件不隔离；装 bubblewrap 后改回 bwrap）"))
@@ -226,10 +229,17 @@ def cmd_init(data_root: str = "", *, force: bool = False,
     # 3) server_token
     token_file = root / "var" / "server_token"
     if not token_file.exists() or force:
+        rotated = token_file.exists()
         token = secrets.token_urlsafe(32)
         token_file.write_text(token + "\n")
         os.chmod(token_file, 0o600)
-        print("✓ API token 已生成（var/server_token；浏览器提示输入时 cat 它）")
+        if rotated:
+            # README 的补端点写法就是 init --force：顺手换了 token 而用户不知——
+            # 浏览器里存的旧 token / 脚本里的旧 token 当场失效（2026-12-15 净室实证）
+            print("⚠ API token 已轮换——浏览器/脚本里的旧 token 已失效，新值："
+                  "cat var/server_token（只改端点不想换 token：直接编辑 config.yaml）")
+        else:
+            print("✓ API token 已生成（var/server_token；浏览器提示输入时 cat 它）")
     else:
         print("✓ server_token 已存在（跳过）")
 
@@ -263,8 +273,12 @@ def cmd_init(data_root: str = "", *, force: bool = False,
 
     # 5) systemd unit 模板
     python = sys.executable
+    try:
+        user = os.environ.get("USER") or getpass.getuser()
+    except Exception:   # noqa: BLE001 — 无登录名的环境（容器/服务账户）回落占位
+        user = "user"
     unit = SYSTEMD_TEMPLATE.format(
-        user=os.environ.get("USER", "user"),
+        user=user,
         workdir=str(root), python=python,
         path=os.environ.get("PATH", "/usr/bin:/bin"),
         home=str(Path.home()), data_root=root)

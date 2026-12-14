@@ -250,6 +250,10 @@ source ~/.venvs/loadn/bin/activate
 pip install loadn          # 或：pip install git+https://github.com/loadn-ai/loadn
 ```
 
+> Debian/Ubuntu 的系统 Python 不带 `ensurepip`：`python3 -m venv` 会报
+> `ensurepip is not available`，先 `sudo apt install python3-venv`（Ubuntu 24.04 的包名是
+> `python3.12-venv`）。全新安装已在 Python 3.11 / 3.12 / 3.13 / 3.14 上逐一验证。
+
 **2 · 配置端点** —— 无需配置文件；端点按以下顺序解析：
 
 1. `$LOADN_HOME/config.json` —— 用户覆盖（`LOADN_HOME` 默认 `~/.loadn`）
@@ -294,6 +298,16 @@ loadn-web init --force --base-url https://open.bigmodel.cn/api/paas/v4 --model g
 # Anthropic 形态端点——路径含 /anthropic 自动猜 provider: anthropic（也可显式 --provider）
 loadn-web init --force --base-url https://open.bigmodel.cn/api/anthropic --model glm-5.4 --api-key <KEY>
 ```
+
+`--force` 会连同 API token（`var/server_token`）一起重新生成——手里拿旧 token 的脚本要换新值；
+只想改端点就直接编辑 `config.yaml` 的 `engines.loadn` 段再重启。端点还没配好时，首条消息会
+被当场拒绝并给出修法（界面提示「未配置模型端点…」；`loadn-web doctor` 的 `endpoint:` 行是同
+一句话），不会再让 turn 空转。
+
+**脚本调 API / 交互式文档**：建过账号之后 `/api/*` 都要凭证——请求头带
+`Authorization: Bearer $(cat ~/.loadn-data/var/server_token)`（或 `X-Loadn-Token` 头）。
+`/docs` 的交互式文档有 **Authorize** 按钮填同一个 token；先在首页登录再打开 `/docs`
+（或 `/docs?token=<token>`）。
 
 **已经在用 Claude Code？模型档位直接复用**（v0.7.90）：Claude Code 在 `~/.claude/settings.json` 里用
 `ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` 把「档位别名」指到网关模型，loadn 认同一套别名

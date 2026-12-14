@@ -196,3 +196,15 @@ def test_is_retriable_exc():
     assert is_retriable_exc(TimeoutError("t"))
     assert not is_retriable_exc(StreamInterrupted("cut"))    # RuntimeError 子类
     assert not is_retriable_exc(ValueError("x"))
+
+
+def test_gateway_config_error_503_is_not_retriable():
+    """出口网关的「未配上游凭证」503 带配置错标记——配置错重试无益，不重试
+    （2026-12-15 净室实证：引擎把它当普通 5xx 退避重试 5 次，首条消息空转 64s）。"""
+    req = httpx.Request("POST", "http://llm-gw.internal/v1/messages")
+    marked = httpx.Response(503, headers={"x-loadn-config-error": "no-upstream-credentials"},
+                            request=req)
+    plain = httpx.Response(503, request=req)
+    assert is_retriable_status(503), "普通 5xx 照旧可重试"
+    assert is_retriable_exc(httpx.HTTPStatusError("503", request=req, response=plain)) is True
+    assert is_retriable_exc(httpx.HTTPStatusError("503", request=req, response=marked)) is False

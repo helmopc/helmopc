@@ -284,3 +284,111 @@ async def test_opencode_adopt(client, ws_root, monkeypatch):
     assert tid in out["adopted"]
     fin = await _wait_status(tid, {"done", "error"}, timeout_s=30)
     assert fin["status"] == "done", fin.get("error")
+
+
+# ---------------------------------------------------------------- 收养/补记账不得吞掉失败
+# 2026-12-15 净室实证（PyPI 0.7.94）：重启时在跑的 turn 被新 daemon 收养，随后
+# provider 报错、引擎以 result=error_during_execution 退出——落库却是
+# done / exit=None / err=None：无报错气泡、无 error 状态，失败被吞。在线路径
+# 同一结果是 error（loadn CLI：subtype != success → exit 1）。
+def test_adopted_result_failed_parity_with_cli_exit_code():
+    from loadn_webui.claude_runner import adopted_result_failed
+
+    assert adopted_result_failed("loadn", "error_during_execution") is True
+    assert adopted_result_failed("loadn", "error_max_turns") is True
+    assert adopted_result_failed("loadn", "success") is False
+    assert adopted_result_failed("loadn", "") is False
+    # claude/opencode 无 rc 可言：维持既有判定（known-gap）
+    assert adopted_result_failed("claude", "error_during_execution") is False
+    assert adopted_result_failed("opencode", "error_during_execution") is False
+
+
+async def _adopt_synthetic(tmp_path: Path, engine: str):
+    """合成一个「可收养」的引擎进程（sleep，environ 带 LOADN_TURN_ID），日志里
+    稍后落一行 error result；跑 supervise_adopted 看终态判定。"""
+    import os
+    import sys
+    import time
+
+    from loadn_webui.claude_runner import AdoptCall, StopHandle, supervise_adopted
+
+    tid = 4311
+    out_log = tmp_path / f"turn{tid}.out"
+    err_log = tmp_path / f"turn{tid}.err"
+    out_log.write_text('{"type": "system", "subtype": "init", "session_id": "s-adp"}\n')
+    err_log.write_text("2026-01-01 loadn.providers.retry WARNING provider 调用失败\n"
+                       "provider error: fake internal failure\n")
+    env = {**os.environ, "LOADN_TURN_ID": str(tid)}
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import time; time.sleep(30)", env=env,
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    call = AdoptCall(turn_id=tid, pid=proc.pid, engine=engine, out_log=out_log,
+                     err_log=err_log, session_id="s-adp",
+                     started_at=time.time(), timeout_s=60, stall_timeout_s=60)
+    task = asyncio.create_task(supervise_adopted(call, StopHandle()))
+    await asyncio.sleep(0.8)
+    with out_log.open("a") as f:
+        f.write('{"type": "result", "subtype": "error_during_execution", "result": "",'
+                ' "session_id": "s-adp", "num_turns": 0, "duration_ms": 1}\n')
+    proc.kill()
+    await proc.wait()
+    return await asyncio.wait_for(task, 10)
+
+
+async def test_supervise_adopted_loadn_error_result_is_error(tmp_path: Path):
+    res = await _adopt_synthetic(tmp_path, "loadn")
+    assert res.ok is False and res.subtype == "error_during_execution"
+    assert res.error and "exit=unknown" in res.error and "fake internal failure" in res.error
+
+
+async def test_supervise_adopted_claude_keeps_supervisor_verdict(tmp_path: Path):
+    """claude 内核 rc 不可知：有 result 行仍按监督器判定（known-gap，行为不变）。"""
+    res = await _adopt_synthetic(tmp_path, "claude")
+    assert res.ok is True and res.subtype == "error_during_execution"
+
+
+async def test_backfill_loadn_error_result_is_error(client, ws_root, tmp_path, monkeypatch):
+    """停机期间以 error result 收尾的 loadn turn → 补记账记 error + 报错气泡
+    （修前：_replay_and_finish_async 恒 ok=True → done）。"""
+    home = tmp_path / "loadn_home"
+    home.mkdir()
+    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    r = await client.post("/api/sessions", json={"title": "补记账-error"})
+    sid = r.json()["session"]["id"]
+    r = await client.patch(f"/api/sessions/{sid}", json={"engine": "loadn"})
+    assert r.status_code == 200
+    _fake_dir(ws_root, sid, reply="先成功一次")
+    tid = await ENGINE.submit(sid, "跑一轮")
+    fin = await _wait_status(tid, {"done", "error"})
+    assert fin["status"] == "done", dict(fin)
+
+    # 伪造「停机期间以 error 收尾、_finish 没跑」的残留：result 行改 error subtype
+    p = Path(fin["log_out"])
+    lines = []
+    for ln in p.read_text().splitlines():
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            lines.append(ln)
+            continue
+        if isinstance(ev, dict) and ev.get("type") == "result":
+            ev["subtype"] = "error_during_execution"
+            ln = json.dumps(ev, ensure_ascii=False)
+        lines.append(ln)
+    p.write_text("\n".join(lines) + "\n")
+    with db_mod.conn() as c:
+        c.execute("DELETE FROM messages WHERE session_id=? AND turn_id=? AND role='assistant'",
+                  (sid, tid))
+        db_mod.update_turn(c, tid, status="running", pid=fin["pid"],
+                           log_out=fin["log_out"], log_err=fin["log_err"],
+                           finished_at=None)
+    out = ENGINE.recover_after_restart()
+    assert tid in out["finished"] and tid not in out["adopted"], out
+    fin2 = await _wait_status(tid, {"done", "error"})
+    assert fin2["status"] == "error", dict(fin2)
+    with db_mod.conn() as c:
+        msg = c.execute(
+            "SELECT content FROM messages WHERE session_id=? AND turn_id=? AND role='assistant'",
+            (sid, tid)).fetchone()
+    assert msg and "turn 报错退出" in msg["content"]

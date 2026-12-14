@@ -186,10 +186,15 @@ def test_init_engine_block_is_loadable_yaml(tmp_path):
 
 
 # ------------------------------------------------------------ ⑤ 技能挂载噪音
-def test_mount_unknown_skills_is_one_info_not_warnings(tmp_path, caplog):
+def test_mount_unknown_skills_is_one_info_not_warnings(tmp_path, caplog, monkeypatch):
     from loadn_webui import skills as skills_mod
     monkey_home = tmp_path / "ws"
     monkey_home.mkdir()
+    # 全新安装 = 技能库为空：把搜索路径指到空目录，结论不再取决于开发机是否装有这些 skill
+    # （2026-12-15 在装有 doc-export/file-parse/web-hands-on 的机器上本用例假红：mounted 多出 3 项）
+    empty_lib = tmp_path / "empty_skills"
+    empty_lib.mkdir()
+    monkeypatch.setattr(skills_mod, "skills_dirs", lambda: [empty_lib])
     with caplog.at_level(logging.INFO, logger="loadn_webui.skills"):
         mounted = skills_mod.mount(monkey_home, ["doc-export", "file-parse", "web-hands-on"])
     assert mounted == []
@@ -314,3 +319,241 @@ def test_init_template_mentions_extra_hosts_for_remote(tmp_path):
     init_cmd.cmd_init(str(tmp_path))
     cfg = (tmp_path / "config.yaml").read_text(encoding="utf-8")
     assert "extra_hosts" in cfg and "forbidden host" in cfg
+
+
+# ------------------------------------------------------------ ⑨ 未配端点：首条消息必须秒拒并指路
+# 2026-12-15 PyPI 0.7.94 净室实证（python:3.12-slim 四版本复验）：init 后没填端点
+# 就发消息 → 引擎被指到虚拟网关域 → 网关 503 no upstream credentials → 引擎按 5xx
+# 重试 5 次 → 空转 64~80s，气泡里是半行截断的 stderr，没有一个字说去哪配；
+# 同机 `loadn-web doctor` 判 PASS（最关键的前提没检查）。
+_ENDPOINT_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+                  "LOADN_PROVIDER", "LOADN_BASE_URL", "LOADN_API_KEY", "LOADN_MODEL")
+
+
+def _no_endpoint(monkeypatch, tmp_path):
+    """端点三来源全空（进程 env / ~/.claude/settings.json / config.yaml engines.loadn），
+    网关开（出厂态）。"""
+
+    from loadn import model_tiers as mt
+    from loadn_webui.security import egress_proxy
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lhome"))
+    for v in _ENDPOINT_VARS:
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setattr(CONFIG.engines.loadn, "provider", None)
+    monkeypatch.setattr(CONFIG.engines.loadn, "base_url", None)
+    monkeypatch.setattr(CONFIG.engines.loadn, "api_key", None)
+    monkeypatch.setattr(CONFIG.security, "egress_proxy_port", 41000)
+    monkeypatch.setattr(egress_proxy, "_UPSTREAM", ("", ""))
+    mt.reset_cache()
+    return home, mt, egress_proxy
+
+
+def test_endpoint_missing_names_where_to_configure(monkeypatch, tmp_path):
+    """endpoint_missing：未配=报缺并指路；config.yaml / fake / ~/.claude settings 任一
+    可用即不缺；非 loadn 内核不管；返回文本不夹带密钥。"""
+    from pathlib import Path
+
+    from loadn_webui import model_picker as mp
+    home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
+    try:
+        why = mp.endpoint_missing("loadn")
+        assert why, "未配端点必须报缺"
+        assert "未配置模型端点" in why
+        assert "engines.loadn" in why and "loadn-web init --force" in why
+        assert "config.yaml" in why
+
+        # config.yaml 配了端点 → 不缺
+        monkeypatch.setattr(CONFIG.engines.loadn, "base_url", "https://gw.example/api/anthropic")
+        monkeypatch.setattr(CONFIG.engines.loadn, "api_key", "uk77")
+        assert mp.endpoint_missing("loadn") is None
+        # 密钥可缺：本地无鉴权端点（vLLM/ollama）合法，网关也只认 base
+        monkeypatch.setattr(CONFIG.engines.loadn, "api_key", None)
+        assert mp.endpoint_missing("loadn") is None
+
+        # fake provider 不需要端点（测试树/回放通道）
+        monkeypatch.setattr(CONFIG.engines.loadn, "base_url", None)
+        monkeypatch.setattr(CONFIG.engines.loadn, "provider", "fake")
+        assert mp.endpoint_missing("loadn") is None
+
+        # 非 loadn 内核不管（claude 走 CLI 自己的登录态，opencode 自带 provider 配置）
+        monkeypatch.setattr(CONFIG.engines.loadn, "provider", None)
+        assert mp.endpoint_missing("claude") is None
+        assert mp.endpoint_missing("opencode") is None
+
+        # 网关上游来自 ~/.claude/settings.json（复用 Claude CLI 网关配置）→ 不缺
+        claude = Path(home) / ".claude"
+        claude.mkdir()
+        (claude / "settings.json").write_text(json.dumps(
+            {"env": {"ANTHROPIC_BASE_URL": "https://gw.example/api/anthropic",
+                     "ANTHROPIC_AUTH_TOKEN": "uk77"}}))
+        monkeypatch.setattr(egress_proxy, "_UPSTREAM", None)
+        assert mp.endpoint_missing("loadn") is None
+    finally:
+        mt.reset_cache()
+
+
+async def test_message_fails_fast_when_endpoint_unconfigured(client, monkeypatch, tmp_path):
+    """聊天路径 pre-flight：loadn 引擎未配端点 → POST 消息 400 + 指路，库里不留
+    半条（无 turn、无 user 消息——前端 alert 后把草稿放回输入框）。"""
+    home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
+    try:
+        r = await client.post("/api/sessions", json={"title": "未配端点"})
+        sid = r.json()["session"]["id"]
+        r = await client.patch(f"/api/sessions/{sid}", json={"engine": "loadn"})
+        assert r.status_code == 200
+        r = await client.post(f"/api/sessions/{sid}/messages", json={"text": "你好"})
+        assert r.status_code == 400, r.text
+        det = r.json()["detail"]
+        assert "未配置模型端点" in det and "loadn-web init --force" in det
+        d = (await client.get(f"/api/sessions/{sid}")).json()
+        assert d["turns"] == [] and d["messages"] == []
+    finally:
+        mt.reset_cache()
+
+
+async def test_first_message_at_creation_fails_fast_too(client, monkeypatch, tmp_path):
+    """建会话带 first_message 的路径直调 ENGINE.submit（不过 post_message 路由）——
+    门必须在 submit 里：默认引擎=loadn 且未配端点 → 建会话 400。"""
+    home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
+    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
+    try:
+        r = await client.post("/api/sessions", json={"title": "x", "first_message": "hi"})
+        assert r.status_code == 400, r.text
+        assert "未配置模型端点" in r.json()["detail"]
+    finally:
+        mt.reset_cache()
+
+
+def test_doctor_fails_when_endpoint_unconfigured(monkeypatch, tmp_path, capsys):
+    """doctor 必须检查「模型端点配了没」——净室实证：没配端点的机器 doctor 判 PASS。"""
+    home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
+    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
+    from loadn_webui.cli import main
+    try:
+        rc = main(["doctor"])
+    finally:
+        mt.reset_cache()
+    out = capsys.readouterr().out
+    lines = [ln for ln in out.splitlines() if ln.startswith("endpoint:")]
+    assert lines and "未配置模型端点" in lines[0] and "loadn-web init --force" in lines[0], out
+    assert "result: FAIL" in out and rc == 1
+
+
+def test_err_tail_starts_at_line_boundary():
+    """引擎 stderr 尾巴：截断后不得以半行开头（净室气泡实证：`exit=1 ernal/v1/messages…`）。"""
+    from loadn_webui.claude_runner import _err_tail
+
+    text = "line one\nline two\n" + ("x" * 400) + "\nlast line\n"
+    out = _err_tail(text, 300)
+    assert "last line" in out
+    assert not out.startswith("x"), "截断后不得以半行（上一行的残片）开头"
+    assert _err_tail("short text", 300) == "short text"
+    assert _err_tail("", 300) == ""
+    # 整段无换行（单行长栈）→ 只能保留残片，不丢信息
+    assert _err_tail("y" * 500, 300) == "y" * 300
+
+
+def test_friendly_turn_error_maps_unconfigured_endpoint(monkeypatch, tmp_path):
+    """报错气泡：stderr 尾巴命中「未配端点」特征 → 给人话指路；其它错误不碰。"""
+    from loadn_webui import model_picker as mp
+    home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
+    try:
+        raw = ('exit=1 ernal/v1/messages "HTTP/1.1 503 no upstream credentials"')
+        msg = mp.friendly_turn_error(raw)
+        assert msg and "未配置模型端点" in msg and "engines.loadn" in msg
+        assert "no upstream credentials" not in msg, "人话提示不夹带原始网关术语"
+        assert mp.friendly_turn_error(
+            "loadn: 未配置模型端点（base_url）——运行 loadn setup 交互配置") is not None
+        assert mp.friendly_turn_error("exit=1 some other failure") is None
+        assert mp.friendly_turn_error("") is None
+        # 端点此刻已配好（失败后用户改了配置）→ 仍给通用指路（提示去哪看）
+        monkeypatch.setattr(CONFIG.engines.loadn, "base_url", "https://gw.example/api")
+        assert mp.friendly_turn_error(raw) is not None
+    finally:
+        mt.reset_cache()
+
+
+# ------------------------------------------------------------ ⑩ serve 日志每行两遍
+def _emit_in_subprocess(order: str) -> str:
+    """子进程里按指定顺序取 logger（进程内 logging 状态零污染），各发一条再数遍数。"""
+    import subprocess
+    import sys
+
+    code = (
+        "import logging\n"
+        "from loadn_webui.util import get_logger as w\n"
+        "from loadn.util import get_logger as e\n"
+        f"{'w' if order == 'webui-first' else 'e'}('loadn_webui.diag.a')\n"
+        f"{'e' if order == 'webui-first' else 'w'}('loadn.diag.b')\n"
+        "w('loadn_webui.diag.c')\n"
+        "logging.getLogger('loadn_webui.diag.a').info('LINE-A')\n"
+        "logging.getLogger('loadn.diag.b').info('LINE-B')\n"
+        "logging.getLogger('loadn_webui.diag.c').warning('LINE-C')\n"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                       timeout=60, env={"PATH": "/usr/bin:/bin"})
+    return r.stderr
+
+
+def test_serve_log_lines_emitted_once():
+    """净室实证（PyPI 0.7.94 四版本）：`loadn-web serve` 的日志每行都打两遍——
+    webui 的 get_logger 给每个模块 logger 各挂一个 StreamHandler，引擎侧 get_logger
+    又经 basicConfig 给 root 挂一个，记录先走自己的 handler 再 propagate 到 root。
+    修后全进程只有 root 一个 handler，与取 logger 的先后顺序无关。"""
+    for order in ("webui-first", "engine-first"):
+        err = _emit_in_subprocess(order)
+        assert err.count("LINE-A") == 1, (order, err)
+        assert err.count("LINE-B") == 1, (order, err)
+        assert err.count("LINE-C") == 1, (order, err)
+        # 格式不变：时间戳 logger 名 级别 消息
+        assert " loadn_webui.diag.a INFO LINE-A" in err, err
+
+
+# ------------------------------------------------------------ ⑪ 建号之后的 API 面（README 写了 interactive API docs at /docs）
+def _req(path: str):
+    from starlette.requests import Request
+
+    return Request({"type": "http", "method": "GET", "path": path, "headers": [],
+                    "query_string": b"", "scheme": "http", "server": ("127.0.0.1", 8792),
+                    "client": ("127.0.0.1", 1)})
+
+
+async def test_unauthenticated_docs_401_carries_hint(monkeypatch):
+    """净室实证：建号后匿名打开 /docs 只看到 {"error":"unauthorized"}——README 承诺的
+    交互文档像坏了。401 体要带路标（登录 / ?token= / 脚本的 Bearer 头）。普通 /api
+    的 401 体保持原样（前端按 error 字段判定）。"""
+    from loadn_webui.api import app as app_mod
+
+    monkeypatch.setattr(app_mod, "_in_grace", lambda: False)       # 建号后：无宽限
+    monkeypatch.setattr(CONFIG.server, "token", "unit-token-xyz")   # 不依赖服务启动
+
+    async def _noop(_r):
+        raise AssertionError("未认证不应放行")
+
+    resp = await app_mod.auth_middleware(_req("/docs"), _noop)
+    assert resp.status_code == 401
+    body = json.loads(resp.body)
+    assert body["error"] == "unauthorized"
+    assert "登录" in body["hint"] and "Authorization: Bearer" in body["hint"]
+    assert "server_token" in body["hint"]
+    resp = await app_mod.auth_middleware(_req("/openapi.json"), _noop)
+    assert resp.status_code == 401 and "hint" in json.loads(resp.body)
+    resp = await app_mod.auth_middleware(_req("/api/sessions"), _noop)
+    assert resp.status_code == 401 and json.loads(resp.body) == {"error": "unauthorized"}
+
+
+def test_openapi_declares_auth_schemes_and_real_version():
+    """净室实证：schema 没有 securitySchemes → Swagger UI 没有 Authorize 按钮，建号后
+    「Try it out」全部 401；info.version 硬编码 0.1.0（包是 0.7.x）。"""
+    from loadn import __version__
+    from loadn_webui.api.app import app
+    spec = app.openapi()
+    ss = spec["components"]["securitySchemes"]
+    assert ss["BearerAuth"]["type"] == "http" and ss["BearerAuth"]["scheme"] == "bearer"
+    assert ss["LoadnToken"]["in"] == "header" and ss["LoadnToken"]["name"] == "X-Loadn-Token"
+    assert spec["security"] == [{"BearerAuth": []}, {"LoadnToken": []}]
+    assert spec["info"]["version"] == __version__

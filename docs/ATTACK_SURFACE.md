@@ -121,3 +121,11 @@ webui job `--cov=loadn_webui --cov-fail-under=81`（test job
    是放行留痕（exit 0）不弹卡，`block` 才拦；本条修的是「判定与留痕被绕」，任何把
    `warn` 接成 ask 的消费面（`r` 网关 / 后续弹卡接线）同权受益。
    详见 KNOWN-ISSUES「命令级策略（heredoc 喂解释器）」行。
+7. 收养/补记账的失败判定（2026-12-15）：daemon 重启后收养的 turn 与停机期间自然
+   跑完的 turn 都拿不到引擎退出码——此前 `result=error_*` 一律记 `done`（失败被吞：
+   无报错气泡、无 error 状态；PyPI 0.7.94 净室实证）。现已对齐在线路径的只有 loadn
+   内核（`cli/main.py`：`subtype != success → exit 1`，`adopted_result_failed`）；
+   **残余如实**：claude / opencode 内核无 rc 可言，`error_*` result 仍按监督器判定
+   （stop/timeout/stall 才记 error），要关掉这条缺口需要引擎侧把退出码落到宿主可读
+   的位置（如 stderr 末行）——第三方 CLI 不受控，暂记缺口。
+

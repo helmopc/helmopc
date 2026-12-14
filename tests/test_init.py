@@ -106,3 +106,35 @@ def test_engine_env_injects_config_endpoints(tmp_path, monkeypatch):
     env = eng_mod.LoadnSpec().build_env()
     assert env.get("LOADN_BASE_URL") == "https://gw.example/v1"
     assert env.get("LOADN_API_KEY") == "sk-xyz"
+
+
+# ------------------------------------------------ 2026-12-15 净室复验（PyPI 0.7.94 × 多版本）
+def test_init_without_params_does_not_claim_params(tmp_path, capsys):
+    """无端点参数：不得打印半截的「含 init 参数：provider=?」（净室实证）。"""
+    assert init_cmd.cmd_init(str(tmp_path)) == 0
+    out = capsys.readouterr().out
+    assert "含 init 参数" not in out
+    assert "✓ config.yaml" in out
+
+
+def test_init_force_says_token_rotated(tmp_path, capsys):
+    """README 推荐的补端点写法 `init --force --base-url … --api-key …` 会重新生成
+    server_token——输出必须明说「旧 token 失效」（净室实证：只打印「API token 已生成」，
+    用户不知道浏览器/脚本里的旧 token 已作废）。"""
+    init_cmd.cmd_init(str(tmp_path))
+    init_cmd.cmd_init(str(tmp_path), force=True, base_url="https://gw.example/api",
+                      api_key="uk77")
+    out = capsys.readouterr().out
+    assert "轮换" in out and "server_token" in out and "失效" in out
+
+
+def test_init_systemd_user_falls_back_to_login_user(tmp_path, monkeypatch):
+    """$USER 未设（docker exec / sudo -i 等）时 systemd 单元不得落 User=user。"""
+    import getpass
+
+    monkeypatch.delenv("USER", raising=False)
+    init_cmd.cmd_init(str(tmp_path))
+    unit = (tmp_path / "var" / "loadn.service").read_text()
+    user_line = next(ln for ln in unit.splitlines() if ln.startswith("User="))
+    assert user_line == f"User={getpass.getuser()}"
+    assert user_line != "User=user"

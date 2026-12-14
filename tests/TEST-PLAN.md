@@ -273,3 +273,20 @@ resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
 教训（本批）：**审计计数类用例别用 `len(tail(N))`**——共享审计表 ≥N 行即饱和，`test_a1_block_writes_audit`
 在同批别的用例先写入时假红（已改按 `max(id)` 水位）；同批测试**换序也要跑一遍**（a1 在前绿、heredoc 在前红，
 正是台账「窄集固定序绿不代表换序绿」的再实证）。
+
+### 净室复验批对赌登记（2026-12-15，PyPI 0.7.94 × py3.11/3.12/3.13/3.14 + ubuntu:24.04；已进映射）
+
+| 用例（既有文件新增） | 例 | 盯的源码 | 映射到 |
+|---|---|---|---|
+| `tests/test_fresh_install.py`（端点/首跑组） | 6 | `model_picker.endpoint_missing` / `friendly_turn_error`（三来源解析、fake 豁免、非 loadn 不管、不夹带密钥）；`Engine.submit` 秒拒（路由 400、`first_message` 路径同守、库里不留半条）；`doctor` 的 `endpoint:` 行翻 FAIL；`claude_runner._err_tail` 去半行 | model_picker.py / engine.py / cli.py / claude_runner.py |
+| `tests/test_fresh_install.py`（日志/文档面组） | 3 | `webui.util.get_logger` 全进程单 handler（子进程、两种取 logger 顺序）；`api/app.py` `/docs` 401 带路标、OpenAPI `securitySchemes` + 真实版本 | util.py / api/app.py |
+| `tests/test_adoption.py`（收养/补记账组） | 4 | `claude_runner.adopted_result_failed`：loadn 内核 `subtype != success` 即失败——`supervise_adopted`（合成可收养进程）、`_replay_and_finish_async`（改 result 行补记账）；claude 内核维持既有判定 | claude_runner.py / engine.py |
+| `tests/test_init.py` | 3 | `init_cmd`：无参不打印半截「含 init 参数」、`--force` 轮换 token 明示失效、systemd `User=` 回落登录名 | init_cmd.py |
+| `tests/test_model_picker.py` | 1 | `_resolve` 展示路径 `quiet=True`（轮询不刷「未映射」WARNING），`_turn_model` 真下发照旧告警 | model_picker.py / engine.py |
+| `tests/test_providers_retry.py` | 1 | `retry.is_retriable_exc`：带 `x-loadn-config-error` 标记的 5xx 不重试 | providers/retry.py |
+| `tests/test_egress_units.py::test_llm_gateway_no_upstream_503`（加断言） | +2 | 网关 503 带 `X-Loadn-Config-Error` 与人话 hint | egress_proxy.py（既有映射） |
+
+映射补登（防 runner 坑 #4「映射漏文件→假存活」）：`init_cmd.py` / `util.py` / `providers/retry.py` 此前**无映射**，
+已补；`claude_runner.py` 补 `test_adoption.py`；`engine.py` / `model_picker.py` / `cli.py` / `api/app.py` /
+`routes/turns.py` / `routes/sessions.py` 补 `test_fresh_install.py`。教训（本批）：**收养路径的终态判定此前零对赌**
+——在线路径「rc=1 即 error」被当成共识，收养/补记账两条拿不到 rc 的分支各自写了一套「有 result 即成功」。

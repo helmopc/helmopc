@@ -92,6 +92,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/security/test_a3_cli_wiring.py",
         "tests/security/test_a3_approvals.py",
         "tests/test_vault.py",
+        "tests/test_fresh_install.py",        # doctor 的 endpoint 行
     ],
     "loadn/truststore.py": [
         "tests/security/test_b5_trust_gate.py",
@@ -261,6 +262,8 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_agent_attrs.py",
         "tests/test_subtask_tag.py",
         "tests/test_exec_domain_gate.py",
+        "tests/test_adoption.py",            # _replay_and_finish_async 补记账终态
+        "tests/test_fresh_install.py",       # 未配端点秒拒 / 报错气泡指路 / _turn_model quiet
     ],
     # ---- PERF-1：sessions 列表热路径（连接短路/批量函数/owner 下推/续期节流）
     "loadn_webui/db.py": [
@@ -323,6 +326,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/claude_runner.py": [
         "tests/test_w0_security.py",
         "tests/test_runner_units.py",
+        "tests/test_adoption.py",            # 收养路径（supervise_adopted / _err_tail）
     ],
     # ---- M7 平台面批（2026-09-28 起）
     "loadn/mcp/client.py": [
@@ -399,8 +403,10 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_session_eng.py",
         "tests/test_perf_sessions.py",
         "tests/test_owner_visibility.py",      # 分类落位可见性守卫
+        "tests/test_fresh_install.py",         # first_message 路径的未配端点秒拒
     ],
-    "loadn_webui/api/routes/turns.py": ["tests/test_session_eng.py", "tests/test_steer.py"],
+    "loadn_webui/api/routes/turns.py": ["tests/test_session_eng.py", "tests/test_steer.py",
+                                       "tests/test_fresh_install.py"],
     "loadn_webui/api/routes/admin.py": [
         "tests/test_admin.py",
         "tests/test_w0_security.py",
@@ -441,7 +447,11 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_egress_ask.py",
         "tests/test_model_picker.py",
     ],
-    "loadn_webui/model_picker.py": ["tests/test_model_picker.py"],
+    "loadn_webui/model_picker.py": ["tests/test_model_picker.py", "tests/test_fresh_install.py"],
+    # 2026-12-15 净室复验批：init 文案/单元 User/轮换提示、get_logger 单 handler
+    "loadn_webui/init_cmd.py": ["tests/test_init.py", "tests/test_fresh_install.py"],
+    "loadn_webui/util.py": ["tests/test_fresh_install.py"],
+    "loadn/providers/retry.py": ["tests/test_providers_retry.py"],
     "loadn_webui/settings_admin.py": [
         "tests/test_settings_admin.py",
         "tests/test_m7_units.py",
@@ -467,6 +477,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/api/app.py": [
         "tests/test_whitelabel_seams.py",
         "tests/test_w0_security.py",
+        "tests/test_fresh_install.py",        # 401 路标 / OpenAPI securitySchemes
     ],
     "loadn_webui/backup.py": [
         "tests/test_backup.py",

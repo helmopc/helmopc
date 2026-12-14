@@ -277,6 +277,11 @@ source ~/.venvs/loadn/bin/activate
 pip install loadn          # or: pip install git+https://github.com/loadn-ai/loadn
 ```
 
+> Debian/Ubuntu system Python ships `venv` without `ensurepip`: `python3 -m venv` fails
+> with `ensurepip is not available` until you `sudo apt install python3-venv`
+> (Ubuntu 24.04 names it `python3.12-venv`). Clean-install verified on Python
+> 3.11 / 3.12 / 3.13 / 3.14.
+
 **2 · Configure an endpoint** — no config file required; endpoints resolve
 in this order:
 
@@ -324,6 +329,18 @@ loadn-web init --force --base-url https://open.bigmodel.cn/api/paas/v4 --model g
 # Anthropic-shaped endpoint — a path containing /anthropic implies provider: anthropic (or pass --provider)
 loadn-web init --force --base-url https://open.bigmodel.cn/api/anthropic --model glm-5.4 --api-key <KEY>
 ```
+
+`--force` regenerates the API token (`var/server_token`) as well — scripts holding the
+old token need the new one; to change only the endpoint, edit `engines.loadn` in
+`config.yaml` directly and restart. Until an endpoint resolves, the first message is
+rejected on the spot with the exact fix (the UI shows *未配置模型端点…*; `loadn-web doctor`
+prints the same line as `endpoint:`) instead of letting the turn spin.
+
+**Calling the API from scripts / interactive docs**: once the first account exists,
+`/api/*` requires credentials — send `Authorization: Bearer $(cat ~/.loadn-data/var/server_token)`
+(or the `X-Loadn-Token` header). The interactive docs at `/docs` have an **Authorize**
+button for the same token; open `/docs` after logging in on the home page (or
+`/docs?token=<token>`).
 
 **Already on Claude Code? Reuse its model tiers** (v0.7.90): Claude Code maps tier aliases to gateway
 models via `ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` in `~/.claude/settings.json`; loadn understands

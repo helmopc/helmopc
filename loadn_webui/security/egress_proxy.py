@@ -537,8 +537,20 @@ class EgressProxy:
         import httpx as _hx
         base, token = _upstream_creds()
         if not base:
+            # 配置错不是瞬时故障：带标记（引擎重试层见标记不退避重试——2026-12-15
+            # 净室实证：空体 503 被当普通 5xx 重试 5 次，首条消息空转 64s）
+            # + 人话提示（指到 config.yaml 的 engines.loadn 段）
+            import json as _j
+
+            from ..model_picker import endpoint_hint
+            body = _j.dumps({"error": "no upstream credentials",
+                             "hint": endpoint_hint()}, ensure_ascii=False).encode()
             writer.write(b"HTTP/1.1 503 no upstream credentials\r\n"
-                         b"Content-Length: 0\r\n\r\n")
+                         b"Content-Type: application/json\r\n"
+                         b"X-Loadn-Config-Error: no-upstream-credentials\r\n"
+                         b"Connection: close\r\n"
+                         + f"Content-Length: {len(body)}\r\n\r\n".encode()
+                         + body)
             await writer.drain()
             return
         try:
