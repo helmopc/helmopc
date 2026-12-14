@@ -49,6 +49,7 @@ async def test_compactor_dropped_tokens_estimate():
     class _Boom:
         async def chat(self, *a, **kw):                 # 摘要必失败→fallback
             raise RuntimeError("no provider")
+            yield  # pragma: no cover - 使其成为异步生成器：被迭代时才抛（此前是裸协程，compactor 按流迭代时从未 await → RuntimeWarning）
 
     msgs: list[Message] = []
     for i in range(40):                    # 40 轮×~4k chars > 保留预算→有裁切

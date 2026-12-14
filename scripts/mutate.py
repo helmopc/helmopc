@@ -300,6 +300,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_exec_domain_gate.py",
         "tests/test_loop.py",
         "tests/security/test_a6_policy_amend.py",
+        "tests/test_plan_readonly_parity.py",
     ],
     "loadn/tools/base.py": [
         "tests/test_loop.py",
@@ -455,6 +456,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/ops.py": [
         "tests/test_ops.py",
         "tests/test_web_ops.py",
+        "tests/test_ops_release_gate.py",
     ],
     "loadn_webui/config.py": [
         "tests/test_security_knobs.py",

@@ -32,7 +32,9 @@
   ≥3.11、release build 选解释器+wheelhouse 分键、文件编辑器宽度修复）
 - [ ] 上线后复测「批准→执行」延迟基线（p50=64s）
 - [ ] 合并批准（同动作重复发起的收敛）——安全语义待拍板
-- [ ] MCP 写类工具规划轮禁用（需工具只读属性标注）
+- [ ] MCP 写类工具规划轮禁用（需工具只读属性标注；`engine.py` _PLAN_ROUND_DISALLOW
+  只列内建写工具，MCP 面 2026-12-14 复核仍未覆盖——注：`PermissionEngine(mode="plan")`
+  对 MCP 全拒是 CLI permission mode 的行为，不是生产规划轮）
 - [ ] 计划质量门 / 计划文件化 / 模型自主规划工具化
 - [ ] pipeline 一等公民（C 档：blocking/resolve 挂起回调 + `--meta` 结构化
   唤醒 + 与 auto_continue 统一状态机）——已拍板进排期，与第二批
@@ -64,7 +66,8 @@
       已于 2026-09-28 完成；余下文件从未做断言强度验证——欢迎认领，
       方法见 TEST-PLAN §七）
 - [ ] 子进程覆盖盲区（COVERAGE_PROCESS_START）：83→85%+
-- [ ] 性能基准门：启动/turn 延迟/内存的回归防线
+- [x] 性能基准门：启动/turn 延迟/内存的回归防线——已做（C-perf：`tests/test_perf_gate.py`
+  五面宽预算门，CI `perf` job 周一 schedule 跑；2026-12-14 复核勾掉）
 - [x] 「全量才红、单跑绿」的 3 例根治（v0.7.84）：并非时序 flake——
       test_a3_cli_wiring 的 roundtrip e2e 往 session 共享数据根写入，下游
       test_scheduler / test_vault / test_w0_security 读到脏数据；已改为用例

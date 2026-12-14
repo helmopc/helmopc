@@ -95,7 +95,11 @@ def _serve(token: str) -> Response:
 # /share/{token} 之前——否则 /share/assets/mmd-boot.js 被动态段吞掉
 # （token=assets 实测 404）。/share 前缀在分享专域（workdaddy.cc）外层
 # nginx 只转发 /share/* 的现实下两端（预览主域/分享域）都可达。
-@share_router.api_route("/share/assets/{name}", methods=["GET", "HEAD"])
+# GET/HEAD 都要通：微信/Slack 等链接预览器先发 HEAD。分两条注册：HEAD 不进
+# OpenAPI schema——同一条 api_route(methods=[GET,HEAD]) 会让 FastAPI 给两个
+# method 生成同一个自动 operation id（Duplicate Operation ID 警告 ×3，2026-12-14）。
+@share_router.get("/share/assets/{name}")
+@share_router.head("/share/assets/{name}", include_in_schema=False)
 def exporter_assets(name: str, _req: Request = None):
     from pathlib import Path as _P
 
@@ -134,13 +138,15 @@ def exporter_assets(name: str, _req: Request = None):
                headers={"Cache-Control": "no-store"})
 
 
-# GET+HEAD 都要通：微信/Slack 等链接预览器先发 HEAD
-@share_router.api_route("/share/{token}", methods=["GET", "HEAD"])
+# GET+HEAD 都要通：微信/Slack 等链接预览器先发 HEAD（HEAD 不进 schema，见上）
+@share_router.get("/share/{token}")
+@share_router.head("/share/{token}", include_in_schema=False)
 def share_by_token(token: str):
     return _serve(token)
 
 
-@share_router.api_route("/share/{token}/{fname:path}", methods=["GET", "HEAD"])
+@share_router.get("/share/{token}/{fname:path}")
+@share_router.head("/share/{token}/{fname:path}", include_in_schema=False)
 def share_with_name(token: str, fname: str):
     """带文件名的美化 URL（文件名仅装饰，实际文件由 token 决定）。"""
     return _serve(token)

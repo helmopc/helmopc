@@ -285,13 +285,16 @@ def cmd_release_build(tag: str, *, skip_ui: bool = False,
         print(f"✗ tag {tag} 不存在（先 git tag {tag}）", file=sys.stderr)
         return EXIT_PRECONDITION
 
-    # 校验树干净（tag 是发布闸门——脏树意味着发布内容不确定）
-    r = subprocess.run(["git", "status", "--porcelain"], cwd=repo,
-                       capture_output=True, text=True)
+    # 校验树干净（tag 是发布闸门——脏树意味着发布内容不确定）。只看**已跟踪**
+    # 文件的改动：build 内容来自 `git archive <tag>`，未跟踪文件本就不进产物；
+    # 此前 `--porcelain` 全量判把本机工作树里他人留下的未跟踪目录也算脏，
+    # 直接拒发（v0.7.83 发版实证，绕过=stash -u；2026-12-14 根治）。
+    r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                       cwd=repo, capture_output=True, text=True)
     if r.stdout.strip() and not skip_smoke:
         dirty = r.stdout.strip().split("\n")[:3]
-        print(f"✗ 工作树有未提交改动：{dirty}（commit 后再 build，或 --skip-smoke 调试）",
-              file=sys.stderr)
+        print(f"✗ 工作树有未提交改动（已跟踪文件）：{dirty}（commit 后再 build，"
+              f"或 --skip-smoke 调试）", file=sys.stderr)
         return EXIT_PRECONDITION
 
     git_sha = subprocess.run(["git", "rev-parse", tag], cwd=repo,

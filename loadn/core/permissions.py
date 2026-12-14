@@ -133,9 +133,11 @@ class PermissionEngine:
         if self.mode == "bypassPermissions":
             return Decision(True)
         if self.mode == "plan":
-            if _is_read_only("Bash", {"command": cmd}):
+            from loadn.bash_policy import readonly_verdict
+            rv = readonly_verdict(cmd)      # 与 _is_read_only 同尺；拒时带具体原因
+            if rv.decision == "allow":
                 return Decision(True)
-            return Decision(False, "plan 模式只读：禁止非只读工具")
+            return Decision(False, f"plan 模式只读：{rv.reason}")
         if self.bash_rules:
             v = bp.evaluate(self.bash_rules, cmd)
             if v.decision == "allow":
@@ -177,11 +179,14 @@ def _is_read_only(tool: str, args: dict) -> bool:
     if tool in ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "TodoWrite", "Task"):
         return True
     if tool == "Bash":
-        # plan 模式的 Bash 只放行明确只读形态（保守白名单）
-        cmd = str(args.get("command") or "").strip()
-        return cmd.split(" ")[0:1][0] in ("ls", "cat", "head", "tail", "rg", "grep",
-                                          "find", "git", "pwd", "echo", "wc", "stat",
-                                          "diff", "which", "python3", "node")
+        # N1（2026-12-14 盘点）：与 hook 层规划轮只读门同一把尺——
+        # bash_policy.readonly_verdict 子命令级、fail-closed（重定向/命令替换/
+        # 跑脚本一律拒）。此前按首词白名单：`python3 -c`/`node -e`/`find -delete`/
+        # `>` 重定向/`git push` 全放（仅 permission mode 字面为 plan 时生效，
+        # 生产规划轮另有 hook 层兜底，故属口径合一而非堵生产洞）。
+        # 无 bashlex 时 split_subcommands 返回 None → deny（不再降级首词）。
+        from loadn.bash_policy import readonly_verdict
+        return readonly_verdict(str(args.get("command") or "")).decision == "allow"
     return False
 
 

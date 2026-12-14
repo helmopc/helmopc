@@ -266,6 +266,9 @@ resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
 |---|---|---|---|
 | `tests/security/test_heredoc_code.py` | 28 | `loadn_webui/security/policy.py` heredoc 体=代码判定（`_heredoc_bodies` / `_interp_stdin_form` / `_check_heredoc_body` / 2.5 步接线） | policy.py |
 | `tests/test_task_timeout.py` | 4 | `TaskTool.timeout_s`、loop 超时文案 Task 分支、Bash `_foreground` 取消收割 | subagent.py / loop.py / bash.py |
+| `tests/test_plan_readonly_parity.py` | 35 | `permissions.py` plan 模式 Bash 与 `bash_policy.readonly_verdict` 同尺（13 写形态拒 / 18 只读放 / 逐条同判 / 无 bashlex 全拒 / bypass·default 不受影响） | permissions.py |
+| `tests/test_ops_release_gate.py` | 3 | `ops.cmd_release_build` 脏树门禁只看已跟踪文件（假 subprocess 过门禁 / 仍拦 / 真 git 核 flag） | ops.py |
+| `tests/test_share.py::test_openapi_no_duplicate_operation_ids` | 1 | `integrations/share.py` 三条路由 HEAD 不进 schema、GET 仍文档化 | share.py（既有映射） |
 
 教训（本批）：**审计计数类用例别用 `len(tail(N))`**——共享审计表 ≥N 行即饱和，`test_a1_block_writes_audit`
 在同批别的用例先写入时假红（已改按 `max(id)` 水位）；同批测试**换序也要跑一遍**（a1 在前绿、heredoc 在前红，

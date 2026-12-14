@@ -98,3 +98,22 @@ async def test_mint_disabled_without_base_url(share_env):
         assert r.status_code == 400
     finally:
         CONFIG.share.base_url = old
+
+
+# ---------------------------------------------------------------- OpenAPI
+
+def test_openapi_no_duplicate_operation_ids():
+    """三条 /share 路由 GET+HEAD 同注册曾让 FastAPI 给两个 method 生成同一个自动
+    operation id（全量 5 个 warning 里的 3 个）。现在 HEAD 单独注册且不进 schema：
+    无 Duplicate 警告，/share/{token} 只文档化 get；HEAD 仍通（上面用例已盯）。"""
+    import warnings
+
+    from loadn_webui.api.app import app
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        spec = app.openapi()
+    dups = [str(x.message) for x in w if "Duplicate Operation ID" in str(x.message)]
+    assert not dups, dups
+    for path in ("/share/{token}", "/share/{token}/{fname}", "/share/assets/{name}"):
+        ops_ = spec["paths"][path]
+        assert "get" in ops_ and "head" not in ops_, (path, sorted(ops_))

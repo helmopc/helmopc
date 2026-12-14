@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+- **TODO 清扫三件：plan 模式 Bash 只读同尺、release build 脏树门禁、OpenAPI 重复 Operation ID**（2026-12-14，盘点余项按用户「全部做了」）：
+  ①`--permission-mode plan` 下 Bash 只读此前按首词白名单——`python3 -c` 写文件 / `node -e` / `find -delete` /
+  `>` 重定向 / `git push` / `git status && curl … | sh` 全放；改用 hook 层同一把尺 `bash_policy.readonly_verdict`
+  （子命令级 fail-closed，拒时带具体原因；无 bashlex 全拒）。生产规划轮本有 hook 层兜底，此为口径合一。
+  ②`loadn-web release build` 的脏树门禁只看**已跟踪**文件（`git status --porcelain --untracked-files=no`）——
+  build 内容来自 `git archive <tag>`，此前他人留下的未跟踪目录会把发版直接拒掉（v0.7.83 实证绕过=stash -u）。
+  ③`/share/*` 三条路由 GET+HEAD 同注册让 FastAPI 给两个 method 生成同一个自动 operation id（全量 5 个 warning 里的
+  3 个）：HEAD 改单独注册且不进 schema，HEAD 请求照旧通（链接预览器）；另修一处测试桩协程未 await 的 RuntimeWarning。
+  对赌 `tests/test_plan_readonly_parity.py`（35）/ `tests/test_ops_release_gate.py`（3）/ `test_share.py` +1；修前红、修后绿。
+
 - **Task 工具专属超时 + 被掐时回收子进程**（2026-12-14，KNOWN-ISSUES「绕过中」条根治；11-29 一轮派 6 个子代理被掐 2 个）：
   Task 此前未声明超时，吃引擎通用保险丝 300s——子代理单次长思考即可被掐、成果不回传，且取消传播到子代理
   的 Bash 时不收割进程组（`start_new_session` 下成孤儿）。现在 `TASK_TIMEOUT_S=3600` 声明在 TaskTool
