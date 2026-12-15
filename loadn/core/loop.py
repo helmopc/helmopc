@@ -45,6 +45,30 @@ from loadn.util import get_logger
 
 log = get_logger(__name__)
 
+# 完工自检的「工作区内同名文件」兜底不进这些目录：依赖、版本库与缓存里的文件不是本任务的交付物
+_GRIND_SKIP_DIRS = frozenset({".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
+                              ".mypy_cache", ".ruff_cache", ".cache", ".tox", ".eggs"})
+_GRIND_FILE_CAP = 200_000     # 文件数封顶（防把整个数据盘走完）
+
+
+def _workspace_basenames(root: Path) -> set[str]:
+    """工作区内的文件名集合（剪掉依赖 / 版本库 / 缓存目录；不跟随符号链接）。
+
+    完工自检按字面从收尾文字里提取路径；模型常按裸文件名提到自己写在子目录里的脚本
+    （文件实际在 work/ 下），或把目录写错。工作区任何位置有同名文件即视为交付物在——
+    误报会让自检自咬：被判缺失后模型去解释原因，又写出同一个名字，再判缺失
+    （2026-12-15 实跑：研报齐全、门禁五道全过的任务被咬到 101 轮撞顶）。
+    """
+    names: set[str] = set()
+    for _dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames
+                       if d not in _GRIND_SKIP_DIRS and not d.startswith(".git")]
+        names.update(filenames)
+        if len(names) > _GRIND_FILE_CAP:
+            break
+    return names
+
+
 # 对外事件发射器：async def emit(event: dict) -> None
 #   {"type": "assistant", "message": Message}          每轮 assistant 消息（整块）
 #   {"type": "tool_result", "block": ToolResultBlock, "name": str}
@@ -798,6 +822,7 @@ class AgentCore:
                 continue
             cands.add(m.group(0))
         missing = []
+        same_names: set[str] | None = None
         for p in sorted(cands)[:12]:
             if Path(p).exists():
                 continue
@@ -805,6 +830,15 @@ class AgentCore:
                 continue
             if (self.cwd / p.lstrip("/")).exists():
                 continue   # /app/x.py → cwd/app/x.py（容器内绝对路径映射）
+            if not Path(p).is_absolute():
+                # 写法不同的同名文件：模型常按裸文件名提到自己写在子目录里的脚本，或把目录
+                # 写错。工作区任何位置有同名文件即视为交付物在——误报会让自检自咬：被判
+                # 缺失后模型去解释原因，又写出同一个名字，再判缺失（2026-12-15 实跑：研报
+                # 齐全、门禁五道全过的任务被咬到 101 轮撞顶）。
+                if same_names is None:
+                    same_names = _workspace_basenames(self.cwd)
+                if p.rsplit("/", 1)[-1] in same_names:
+                    continue
             # 指令里提到的才算交付物；模型自述里的在 cands 里混入也无妨，
             # 不存在同样说明没产出。
             missing.append(p)
@@ -825,7 +859,10 @@ class AgentCore:
                     + "\n  ".join(missing[:5])
                     + f"\n{budget_line}，远未到收工的时候。"
                       "请继续实际产出这些文件并使其满足指令的验收要求——"
-                      "只描述方案不算完成。" + tag)
+                      "只描述方案不算完成。"
+                      "（自检按字面提取文件名：如果这里有的只是举例、或引用了并不存在的文件名，"
+                      "收尾文字里不要再以文件名的形式写它们；文件在子目录就写完整的相对路径。）"
+                      + tag)
         # v0.7.1 递进强度：第 1 次自查式；第 ≥2 次必须动手验证并贴输出；
         # 第 ≥4 次逐条对验收标准给证据。空口确认不再直接放行。
         # 第 4 次已要过「逐条证据清单」：此后没有缺失产物、且两次自检之间真的执行过工具，

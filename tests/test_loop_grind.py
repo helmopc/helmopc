@@ -106,6 +106,72 @@ async def test_grind_gate_accepts_after_one_evidence_list(tmp_path):
     assert _events(session, "完工自检未通过") == 0
 
 
+# ------------------------------------------------- 写法不同的同名文件（2026-12-15 实跑暴露）
+async def test_grind_gate_resolves_bare_name_anywhere_in_workspace(tmp_path):
+    """按裸文件名提到自己写在子目录里的脚本，不算产物缺失。
+
+    2026-12-15 实跑：ma-signal-warmup 研报齐全、门禁五道全过，收尾写了「独立复核脚本
+    review_check.py」——文件在 work/review_check.py。自检在工作区根下找不到就判缺失；下一轮
+    它解释原因时又写出同一个名字，再判缺失……被咬到 101 轮撞顶。
+    """
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "review_check.py").write_text("print(1)")
+    (tmp_path / "artifacts").mkdir()
+    (tmp_path / "artifacts" / "report.md").write_text("ok")
+    text = "独立复核脚本 review_check.py 已跑过；研报在 artifacts/report.md。"
+    rounds = [H.tool_round(f"tu_{i}", "Echo", {"msg": str(i)}) for i in range(7)] + [H.text_round(text)] * 4
+    core, session = _core(tmp_path, rounds, grind=True)
+    summary = await core.run_turn("写 artifacts/report.md")
+    assert summary.subtype == "success"
+    assert _events(session, "完工自检未通过") == 0, "子目录里有同名文件就不该判缺失"
+    assert _events(session, "完工自检") >= 1, "产物存在仍走软自查"
+
+
+async def test_grind_gate_resolves_miswritten_relative_path(tmp_path):
+    """目录写错但工作区里有同名文件（写成 reports/report.md，实际在 artifacts/）：交付物在，
+    不判缺失——自检是启发式，宁可放过写法差异，也不把交付齐全的任务咬进循环。"""
+    (tmp_path / "artifacts").mkdir()
+    (tmp_path / "artifacts" / "report.md").write_text("ok")
+    rounds = [H.tool_round(f"tu_{i}", "Echo", {"msg": str(i)}) for i in range(7)] \
+        + [H.text_round("研报已写到 reports/report.md。")] * 4
+    core, session = _core(tmp_path, rounds, grind=True)
+    summary = await core.run_turn("写一份研报")
+    assert summary.subtype == "success"
+    assert _events(session, "完工自检未通过") == 0
+
+
+async def test_grind_gate_still_flags_name_absent_from_workspace(tmp_path):
+    """反向：工作区任何位置都没有同名文件 → 照常判缺失（兜底不能把真缺失放过）。"""
+    rounds = [H.tool_round(f"tu_{i}", "Echo", {"msg": str(i)}) for i in range(7)] \
+        + [H.text_round("已产出 ghost_deliverable.step")] * 3
+    core, session = _core(tmp_path, rounds, grind=True)
+    await core.run_turn("生成 ghost_deliverable.step 后结束")
+    assert _events(session, "完工自检未通过") >= 1
+
+
+async def test_grind_gate_ignores_dependency_dirs_for_same_name(tmp_path):
+    """同名文件只出现在依赖目录（node_modules / .venv / .git）里不算交付物——那是别人的文件。"""
+    for d in ("node_modules/pkg", ".venv/lib", ".git/objects"):
+        (tmp_path / d).mkdir(parents=True)
+        (tmp_path / d / "bundle.js").write_text("")
+    rounds = [H.tool_round(f"tu_{i}", "Echo", {"msg": str(i)}) for i in range(7)] \
+        + [H.text_round("已产出 bundle.js")] * 3
+    core, session = _core(tmp_path, rounds, grind=True)
+    await core.run_turn("生成 bundle.js 后结束")
+    assert _events(session, "完工自检未通过") >= 1
+
+
+def test_workspace_basenames_prunes_dependency_dirs(tmp_path):
+    from loadn.core.loop import _workspace_basenames
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "keep.py").write_text("")
+    (tmp_path / "node_modules" / "p").mkdir(parents=True)
+    (tmp_path / "node_modules" / "p" / "drop.js").write_text("")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text("")
+    assert _workspace_basenames(tmp_path) == {"keep.py"}
+
+
 async def test_reflection_checkpoint_fires(tmp_path):
     """反思检查点：每 reflect_every 轮注入总结提示。"""
     rounds = [H.tool_round(f"tu_{i}", "Echo", {}) for i in range(5)]
