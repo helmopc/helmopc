@@ -194,9 +194,10 @@ def test_params_validate_and_effective_sandbox():
     with pytest.raises(ValueError, match="sandbox"):
         pm.validate({"sandbox": "nope"})
     prof = NS(effort="high", model=None, max_turns=None, timeout_s=60,
-              stall_timeout_s=30, rotate_input_tokens=None)
+              stall_timeout_s=30, rotate_input_tokens=None, task_timeout_s=None)
     eff = pm.effective(prof, {})
     assert eff["sandbox"] is None                     # 缺省跟随全局
+    assert eff["task_timeout_s"] is None              # 第四收敛键：未设=引擎缺省
     eff2 = pm.effective(prof, {"sandbox": "off"})
     assert eff2["sandbox"] == "off"
 

@@ -38,12 +38,15 @@ async def build_agent(cwd: Path, *, session_id: str | None = None,
                       no_plan: bool = False,
                       grind: bool = False,
                       budget_minutes: float | None = None,
+                      task_timeout_s: float | None = None,
                       context_window: int | None = None, enable_task: bool = True,
                       enable_mcp: bool = True, cfg: dict | None = None) -> AgentBundle:
     """组装 AgentCore。
 
     session_id 给定 = 用该 id（transcript 已存在即续跑，否则 init 补记新档）；
     未给定 = 生成新会话。disallow：工具黑名单（MCP 动态工具同受约束）。
+    task_timeout_s：Task 子代理单次超时（秒）；None = 环境变量
+    LOADN_TASK_TIMEOUT_S > 常量（解析单点 core.subagent.resolve_task_timeout）。
     """
     cwd = Path(cwd)
     cfg = cfg or provider_config()
@@ -130,6 +133,7 @@ async def build_agent(cwd: Path, *, session_id: str | None = None,
             registry=registry, provider_factory=lambda: build_provider(cfg),
             cwd=cwd, session_id=session.session_id,
             extra_types=load_agent_defs(cwd, loadn_home() / "agents"),
+            task_timeout_s=task_timeout_s,
             model_provider_factory=lambda m: build_provider(
                 {**cfg, "model": _subagent_model(m, cfg.get("model"))}))
         tools["Task"] = TaskTool(mgr)

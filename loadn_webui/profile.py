@@ -29,6 +29,10 @@ class Profile:
     stall_timeout_s: int = 30 * 60
     # 工具调用轮次上限（None=不限制）→ claude --max-turns，收敛闸。
     max_turns: int | None = None
+    # Task 子代理单次超时（秒）→ loadn --task-timeout；None=跟随引擎缺省
+    # （常量 3600 / 环境变量 LOADN_TASK_TIMEOUT_S）。写死的 300s 把长审稿 /
+    # 调研类子代理掐掉、成果不回传（用户多轮反馈「要做成可配」）。
+    task_timeout_s: int | None = None
     # 上下文膨胀轮换阈值（input tokens；None=禁用轮换）。
     rotate_input_tokens: int | None = 400_000
     # 内建工具黑名单（WebSearch/WebFetch/Task 等）→ 会话 .claude/settings.json
@@ -48,9 +52,10 @@ class Profile:
 
 _REGISTRY: dict[str, Profile] | None = None
 
-# 收敛三键的 registry 缺省值（单一真源）：条目缺键/被「恢复默认」弹掉后，
+# 收敛四键的 registry 缺省值（单一真源）：条目缺键/被「恢复默认」弹掉后，
 # load_registry 按这里回落。设置面 get_settings 原样透出给前端做占位/确认文案。
-PROFILE_DEFAULTS = {"timeout_s": 3600, "stall_timeout_s": 1800, "max_turns": None}
+PROFILE_DEFAULTS = {"timeout_s": 3600, "stall_timeout_s": 1800, "max_turns": None,
+                    "task_timeout_s": None}   # None = 跟随引擎缺省（不传旗标）
 
 
 def load_registry() -> dict[str, Profile]:
@@ -86,6 +91,8 @@ def load_registry() -> dict[str, Profile]:
             stall_timeout_s=int(spec.get("stall_timeout_s",
                                          PROFILE_DEFAULTS["stall_timeout_s"])),
             max_turns=(int(spec["max_turns"]) if spec.get("max_turns") else None),
+            task_timeout_s=(int(spec["task_timeout_s"])
+                            if spec.get("task_timeout_s") else None),
             rotate_input_tokens=(int(rotate["input_tokens"])
                                  if isinstance(rotate, dict) and rotate.get("input_tokens")
                                  else 400_000),

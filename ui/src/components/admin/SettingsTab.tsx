@@ -67,8 +67,11 @@ interface ResCfg {
 
 interface ConvRow {
   name: string; timeout_s: number; stall_timeout_s: number; max_turns: number | null;
+  /** Task 子代理单次超时（秒）；null/缺键 = 跟随引擎缺省（不传 --task-timeout） */
+  task_timeout_s?: number | null;
 }
-interface ConvDefaults { timeout_s: number; stall_timeout_s: number; max_turns: number | null }
+interface ConvDefaults { timeout_s: number; stall_timeout_s: number; max_turns: number | null;
+  task_timeout_s?: number | null }
 
 /** 价目表结构化行（字符串态供输入编辑；err=行级校验文案，保存时填充） */
 interface PriceRow { model: string; input: string; cache: string; output: string; err?: string }
@@ -88,7 +91,9 @@ export default function SettingsTab() {
                                    events_retain_days: number } | null>(null);
   const [conv, setConv] = useState<ConvRow[] | null>(null);
   const [convDef, setConvDef] = useState<ConvDefaults>(
-    { timeout_s: 3600, stall_timeout_s: 1800, max_turns: null });
+    { timeout_s: 3600, stall_timeout_s: 1800, max_turns: null, task_timeout_s: null });
+  // 子代理超时留空时的引擎缺省（秒）：只做占位/确认文案（真源在引擎）
+  const [taskDef, setTaskDef] = useState(3600);
   const [convMsg, setConvMsg] = useState<{ t: string; err?: boolean } | null>(null);
   const [eng, setEng] = useState<EnginesCfg | null>(null);
   const [cl, setCl] = useState<ClaudeCfg | null>(null);
@@ -136,11 +141,13 @@ export default function SettingsTab() {
     try {
       const d = await api<{ titlegen: TitleGenCfg; run: NonNullable<typeof run>;
                             convergence: ConvRow[]; convergence_defaults: ConvDefaults;
+                            task_timeout_engine_default_s?: number;
                             resources: ResCfg;
                             engines: EnginesCfg; claude: ClaudeCfg; notify: NotifyCfg;
                             share: ShareCfg; pricing: PricingCfg; server: ServerCfg }>('/api/settings');
       setTg(d.titlegen); setRun(d.run); setConv(d.convergence); setRes(d.resources); setKeyInput('');
       setConvDef(d.convergence_defaults ?? { timeout_s: 3600, stall_timeout_s: 1800, max_turns: null });
+      setTaskDef(d.task_timeout_engine_default_s ?? 3600);
       setEng(d.engines); setCl(d.claude); setNf(d.notify); setNfKeys({});
       setShare(d.share); setPricing(d.pricing);
       setApiRows(rowsFromTable(d.pricing.api, 'cache_read'));
@@ -376,11 +383,12 @@ export default function SettingsTab() {
     setConv(rs => rs?.map(r => r.name === name ? { ...r, ...patch } : r) ?? null);
   }
 
-  /** 恢复默认=弹掉该角色的收敛三键（registry 条目保留，回 PROFILE_DEFAULTS） */
+  /** 恢复默认=弹掉该角色的收敛四键（registry 条目保留，回 PROFILE_DEFAULTS） */
   async function resetConv(name: string) {
     const { timeout_s, stall_timeout_s, max_turns } = convDef;
-    const t = `${Math.round(timeout_s / 60)} 分 / ${Math.round(stall_timeout_s / 60)} 分 / ${max_turns ?? '不限'}`;
-    if (!await askConfirm({ title: `恢复 ${name} 的收敛度默认？（硬超时/静默判死/轮次上限 → ${t}）`, danger: false })) return;
+    const t = `${Math.round(timeout_s / 60)} 分 / ${Math.round(stall_timeout_s / 60)} 分 / ${max_turns ?? '不限'}`
+      + ` / 子代理超时 引擎缺省 ${Math.round(taskDef / 60)} 分`;
+    if (!await askConfirm({ title: `恢复 ${name} 的收敛度默认？（硬超时/静默判死/轮次上限/子代理超时 → ${t}）`, danger: false })) return;
     try {
       const d = await api<{ profiles: ConvRow[] }>('/api/settings/convergence', {
         method: 'PUT', body: JSON.stringify({ reset: [name] }) });
@@ -395,6 +403,7 @@ export default function SettingsTab() {
         method: 'PUT',
         body: JSON.stringify({ profiles: Object.fromEntries(conv.map(r => [r.name, {
           timeout_s: r.timeout_s, stall_timeout_s: r.stall_timeout_s, max_turns: r.max_turns,
+          task_timeout_s: r.task_timeout_s ?? null,     // 空 = 跟随引擎缺省
         }])) }),
       });
       setConv(d.profiles);
@@ -648,9 +657,9 @@ export default function SettingsTab() {
       </div>}
 
       {conv && <div className="setting-card">
-        <h4>收敛度 <span className="muted">（防跑飞三闸，按角色：硬超时 / 静默判死 / 工具轮次上限）</span></h4>
+        <h4>收敛度 <span className="muted">（防跑飞四闸，按角色：硬超时 / 静默判死 / 工具轮次上限 / 子代理超时）</span></h4>
         <div className="tbl-wrap"><table className="mcp-table">
-          <thead><tr><th>角色</th><th>硬超时（分）</th><th>静默判死（分）</th><th>工具轮次上限</th><th>操作</th></tr></thead>
+          <thead><tr><th>角色</th><th>硬超时（分）</th><th>静默判死（分）</th><th>工具轮次上限</th><th>子代理超时（分）</th><th>操作</th></tr></thead>
           <tbody>{conv.map(r => (
             <tr key={r.name}>
               <td>{r.name}</td>
@@ -665,8 +674,13 @@ export default function SettingsTab() {
                 placeholder="不限"
                 onChange={e => updConv(r.name, {
                   max_turns: e.target.value === '' ? null : Number(e.target.value) })}  autoComplete="off"/></td>
+              <td><input type="number" min={1} max={1440} value={r.task_timeout_s ? Math.round(r.task_timeout_s / 60) : ''}
+                placeholder={`引擎缺省 ${Math.round(taskDef / 60)} 分`}
+                title="单个 Task 子代理最长运行；被掐=成果不回传。留空跟随引擎缺省（或环境变量 LOADN_TASK_TIMEOUT_S）"
+                onChange={e => updConv(r.name, {
+                  task_timeout_s: e.target.value === '' ? null : Math.max(1, Math.round(Number(e.target.value)) || 1) * 60 })}  autoComplete="off"/></td>
               <td><button className="mini-btn"
-                title={`弹掉该角色的收敛三键，回默认（${Math.round(convDef.timeout_s / 60)} 分 / ${Math.round(convDef.stall_timeout_s / 60)} 分 / ${convDef.max_turns ?? '不限'}）`}
+                title={`弹掉该角色的收敛四键，回默认（${Math.round(convDef.timeout_s / 60)} 分 / ${Math.round(convDef.stall_timeout_s / 60)} 分 / ${convDef.max_turns ?? '不限'} / 子代理超时 引擎缺省 ${Math.round(taskDef / 60)} 分）`}
                 onClick={() => void resetConv(r.name)}>恢复默认</button></td>
             </tr>
           ))}</tbody>
@@ -676,7 +690,9 @@ export default function SettingsTab() {
           {convMsg && <span className={convMsg.err ? 'admin-msg err' : 'admin-msg'}>{convMsg.t}</span>}
         </div>
         <div className="setting-note muted">硬超时 = turn 最长运行；静默判死 = 事件流 + transcript 双静默超阈值才杀
-          （不误杀长 bash）；轮次上限 = agent 工具调用循环轮数（触顶报 error_max_turns，留空不限）。
+          （不误杀长 bash）；轮次上限 = agent 工具调用循环轮数（触顶报 error_max_turns，留空不限）；
+          子代理超时 = 单个 Task 子代理最长运行（到点被掐、成果不回传；留空 = 引擎缺省
+          {Math.round(taskDef / 60)} 分。agent 派单时可用 Task 的 timeout_s 入参调小）。
           运行中 turn 不受影响，下一 turn 生效。</div>
       </div>}
 

@@ -1063,6 +1063,7 @@ class Engine:
                 resume=resume, effort=eff["effort"], model=turn_model,
                 timeout_s=eff["timeout_s"], stall_timeout_s=eff["stall_timeout_s"],
                 max_turns=eff["max_turns"],
+                task_timeout_s=eff.get("task_timeout_s"),
                 engine=spec.name, rotate_input_tokens=eff["rotate_input_tokens"],
                 sandbox_requested=ov.get("sandbox"),
                 disallowed_tools=(

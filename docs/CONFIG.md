@@ -9,7 +9,7 @@
 
 | 段 | 用途 | 关键键 |
 |---|---|---|
-| `engines` | 可插拔执行引擎 | `default`（claude/loadn/opencode）、`no_compact` |
+| `engines` | 可插拔执行引擎 | `default`（claude/loadn/opencode）、`no_compact`、`loadn.task_timeout_s`（Task 子代理单次超时的部署级缺省，秒；留空=引擎缺省 3600） |
 | `claude` | claude 引擎参数 | `effort`/`model`/`claude_bin` |
 | `run` | 并发与事件 | `max_concurrent_turns`、`replay_max_events`、`events_retain_days`、`done_job_retain_days`（已完成的定时任务保留天数，默认 90；超期由调度扫描自动清理，`0`=不清理——已完成的任务可查看/编辑/再次启用，别设太短） |
 | `server` | 监听与认证 | `host`/`port`/`token`/`admin_token`/`extra_hosts`（非 127.0.0.1 强制 token）。**`token` 留空 ≠ 免认证**：`serve` 启动时机生 token 写 `var/server_token`（0600）并给 14 天宽限——宽限内未认证请求放行+限流告警，到期 401；**宽限只在尚未建账号时有效**：首个管理员账号一建（安装向导 / 存量 setup）匿名请求即 401——判定无状态（`security/userauth.py` token_grace_active：时间窗未到**且** users 表为空），token 文件重新生成重开的时间窗也不会让已建账号的实例再放匿名。人配 `token` 则立即强制认证。查看/轮换：`loadn-web token show`（如实显示宽限剩几天 / 已结束）/ `token rotate`（重启生效）。管理面写操作始终要求 admin 头（`admin_token` 留空=复用 `token`），**无宽限**；`extra_hosts` 为 Host 白名单追加（反代域名）；`frontend_dist`：前端构建产物目录覆盖（白标发行版换 UI，**绝对路径**，相对路径拒绝启动；env `LOADN_WEBUI_FRONTEND_DIST` 同义且优先）——显式指定后**不回落上游 UI**，目录缺 `index.html` 即 api-only；留空=代码根 `ui/dist` → 包内 `frontend/dist` 回落（见 [EXTENDING §1c](EXTENDING.md)） |
@@ -148,6 +148,7 @@ github.com / arxiv.org / 2captcha.com / opencode.ai / llm-gw.internal 等
 | `LOADN_HOME` | 引擎数据根（sessions/transcript/memory） |
 | `LOADN_SKILLS_EXTRA` | skill overlay 目录（私有 skill） |
 | `LOADN_PROVIDER` | 引擎侧 provider 选择（`fake`=零 token 测试） |
+| `LOADN_TASK_TIMEOUT_S` | Task 子代理单次超时的进程级缺省（秒；控制面经 `engines.loadn.task_timeout_s` 注入，或部署环境自带）——优先级低于档案 / 会话参数的 `--task-timeout`，坏值告警后回引擎缺省 |
 | `LOADN_CLAUDE_BIN` | claude CLI 路径覆盖 |
 | `LOADN_STEER_FILE` | 运行中插话队列文件（宿主写入，引擎轮询） |
 | `LOADN_API_BASE` | `loadn-web` CLI 访问本机 API 的基址（缺省 `http://127.0.0.1:<server.port>`；CLI 侧审批/kill-all 等命令用） |
@@ -157,11 +158,19 @@ github.com / arxiv.org / 2captcha.com / opencode.ai / llm-gw.internal 等
 ## 会话级参数覆盖（params）
 
 `params.egress`（off/warn/enforce）、`params.sandbox`（off/bwrap/…）等
-八个键支持**会话级覆盖**（PATCH `/api/sessions/{sid}` 的 `params` 段；
+九个键支持**会话级覆盖**（PATCH `/api/sessions/{sid}` 的 `params` 段；
 键集= model / effort / max_turns / timeout_s / stall_timeout_s /
-rotate_input_tokens / egress / sandbox，缺省或 null=跟随 profile/全局），
-优先级高于 `config.yaml` 全局值——用于单任务放开/收紧而不动全局；下一轮
-生效，进行中 turn 不受影响。
+task_timeout_s / rotate_input_tokens / egress / sandbox，缺省或 null=跟随
+profile/全局），优先级高于 `config.yaml` 全局值——用于单任务放开/收紧而不动
+全局；下一轮生效，进行中 turn 不受影响。
+
+`task_timeout_s`（Task 子代理单次超时，秒，30-86400）的整条取值链，高→低：
+Task 调用的 `timeout_s` 入参（只能调小）> 会话 `params.task_timeout_s` >
+档案 `task_timeout_s`（管理面「收敛度」第四键）> 环境变量
+`LOADN_TASK_TIMEOUT_S`（进程级缺省；控制面环境白名单放行 `LOADN_` 前缀）
+> 引擎缺省 3600。写死的 300s 把长审稿/调研类子代理掐掉且成果不回传——
+这是把它做成可配的那一处（引擎真源 `loadn/core/subagent.py`
+`resolve_task_timeout`）。
 
 ### 宿主接管配方（运维任务 / 跨项目资源访问）
 

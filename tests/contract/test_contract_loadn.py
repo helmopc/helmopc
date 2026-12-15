@@ -79,6 +79,46 @@ def test_protocol_argv_contract():
     assert "--disallowedTools" not in cmd
 
 
+def test_protocol_task_timeout_contract(tmp_path):
+    """§1：`--task-timeout SECONDS`（Task 子代理单次超时）双侧对赌。
+
+    webui 侧：TurnCall.task_timeout_s 设了才传、位于 `--` 之前；未设/None 不传
+    （控制面可指到不认该旗标的旧引擎——缺省路径必须零漂移）。
+    引擎侧：真 CLI 认该旗标（fake provider 一轮跑通）；坏值 exit 2 且不带病起会话。
+    """
+    from loadn_webui.claude_runner import TurnCall
+    from loadn_webui.engines.loadn import LoadnSpec
+
+    def _call(**kw):
+        base = dict(session_id="11111111-2222-3333-4444-555555555555", prompt="P",
+                    cwd=Path("/tmp/ws"), sid="s1", engine="loadn")
+        base.update(kw)
+        return TurnCall(**base)
+
+    cmd, _ = LoadnSpec().build_argv(_call(task_timeout_s=1800))
+    assert cmd[cmd.index("--task-timeout") + 1] == "1800"
+    assert cmd.index("--task-timeout") < cmd.index("--") and cmd[-1] == "P"
+    for unset in (None, 0):
+        assert "--task-timeout" not in LoadnSpec().build_argv(_call(task_timeout_s=unset))[0]
+
+    sid = str(uuid.uuid4())
+    rc, events, err = _run_engine(tmp_path, sid, "hi")
+    assert rc == 0 and any(e.get("type") == "system" for e in events)
+    # 引擎侧真认旗标：直接拉起带 --task-timeout 的一轮
+    import subprocess as _sp
+    argv = [_loadn_bin(), "-p", "--output-format", "stream-json",
+            "--dangerously-skip-permissions", "--permission-mode", "bypassPermissions",
+            "--task-timeout", "900", "--session-id", str(uuid.uuid4()), "--", "hi"]
+    env = {**os.environ, "LOADN_PROVIDER": "fake", "LOADN_HOME": str(tmp_path)}
+    ok = _sp.run(argv, capture_output=True, text=True, timeout=60, env=env, cwd=str(tmp_path))
+    assert ok.returncode == 0, ok.stderr
+    assert any(json.loads(l).get("type") == "system"
+               for l in ok.stdout.splitlines() if l.strip())
+    bad = _sp.run(argv[:7] + ["--task-timeout", "0"] + argv[9:],
+                  capture_output=True, text=True, timeout=60, env=env, cwd=str(tmp_path))
+    assert bad.returncode == 2 and "--task-timeout" in bad.stderr
+
+
 def test_protocol_disallowed_tools_contract():
     """§1：--disallowedTools 方言（claude CLI 同名同义，可重复，条目支持
     fnmatch 通配=类级门禁）——off 档执行域门直通引擎四层拒（面/索引/物化/

@@ -261,7 +261,9 @@ L0 红线/AST 出口域），由平台写进会话 settings，可叠加自己的
 `description` / `profile`（md 文件名）/ `match_keywords`（自动匹配）/
 `skills`（默认挂载）/ `effort` / `model` / `engine`（claude|loadn|opencode，
 缺省继承 config.yaml `engines.default`）/ `timeout_s` / `stall_timeout_s` /
-`max_turns` / `rotate.input_tokens`（上下文膨胀轮换阈值）/ `tools`
+`max_turns` / `task_timeout_s`（Task 子代理单次超时，秒；留空=引擎缺省 3600
+或环境变量 `LOADN_TASK_TIMEOUT_S`，管理面「收敛度」第四键可改）/
+`rotate.input_tokens`（上下文膨胀轮换阈值）/ `tools`
 （allow|deny|ask 三态矩阵）/ `disallowed_tools`（按角色禁用内建
 WebSearch/WebFetch/Task——落会话 `.claude/settings.json`
 `permissions.disallow`，管理中心 Tools tab 可视化编辑并写回 registry.yaml）。

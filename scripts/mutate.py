@@ -264,6 +264,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_plan.py",
         "tests/test_task_registry.py",
         "tests/test_task_timeout.py",
+        "tests/test_task_timeout_config.py",
     ],
     "loadn_webui/engine.py": [
         "tests/test_w0_security.py",
@@ -273,6 +274,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_subtask_tag.py",
         "tests/test_exec_domain_gate.py",
         "tests/test_adoption.py",            # _replay_and_finish_async 补记账终态
+        "tests/test_task_timeout_config_webui.py",   # 收敛第四键 task_timeout_s → argv
         "tests/test_fresh_install.py",       # 未配端点秒拒 / 报错气泡指路 / _turn_model quiet
     ],
     # ---- PERF-1：sessions 列表热路径（连接短路/批量函数/owner 下推/续期节流）
@@ -307,6 +309,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn/cli/main.py": [
         "tests/test_cli_main_units.py",
         "tests/contract/test_contract_loadn.py",
+        "tests/test_task_timeout_config.py",
     ],
     "loadn/core/permissions.py": [
         "tests/test_permissions_context.py",
@@ -317,6 +320,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     ],
     "loadn/tools/base.py": [
         "tests/test_loop.py",
+        "tests/test_task_timeout_config.py",
         "tests/test_mcp_lazy.py",
         "tests/test_file_mutex.py",
     ],
@@ -324,6 +328,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_engines.py",
         "tests/contract/test_contract_loadn.py",
         "tests/test_exec_domain_gate.py",
+        "tests/test_task_timeout_config_webui.py",
     ],
     "loadn_webui/engines/claude.py": [
         "tests/test_engines.py",
@@ -333,9 +338,14 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/integrations/subtask.py": [
         "tests/test_subtask_tag.py",
     ],
+    "loadn_webui/profile.py": [
+        "tests/test_task_timeout_config_webui.py",   # 收敛四键读取/缺省（此前映射缺席）
+        "tests/test_admin.py",
+    ],
     "loadn_webui/claude_runner.py": [
         "tests/test_w0_security.py",
         "tests/test_runner_units.py",
+        "tests/test_task_timeout_config.py",
         "tests/test_adoption.py",            # 收养路径（supervise_adopted / _err_tail）
     ],
     # ---- M7 平台面批（2026-09-28 起）
@@ -351,6 +361,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn/core/build.py": [
         "tests/test_mcp_lazy.py",
         "tests/test_ext.py",
+        "tests/test_task_timeout_config.py",
     ],
     "loadn_webui/integrations/lsp_host.py": [
         "tests/test_lsp_host.py",
@@ -456,6 +467,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_params.py",
         "tests/test_egress_ask.py",
         "tests/test_model_picker.py",
+        "tests/test_task_timeout_config_webui.py",
     ],
     "loadn_webui/model_picker.py": ["tests/test_model_picker.py", "tests/test_fresh_install.py"],
     # 2026-12-15 净室复验批：init 文案/单元 User/轮换提示、get_logger 单 handler
@@ -465,6 +477,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/settings_admin.py": [
         "tests/test_settings_admin.py",
         "tests/test_m7_units.py",
+        "tests/test_task_timeout_config_webui.py",
     ],
     "loadn_webui/workspace.py": [
         "tests/test_egress_align.py",
@@ -505,6 +518,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_loop_grind.py",
         "tests/test_loop_units.py",
         "tests/test_task_timeout.py",
+        "tests/test_task_timeout_config.py",
         "tests/test_cache_warmer.py",
         "tests/test_t8_units.py",
     ],

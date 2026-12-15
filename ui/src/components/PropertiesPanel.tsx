@@ -10,7 +10,7 @@ import { api, fmtTokens, fmtTime } from '../api/client';
 import { ChevronDown, ChevronRight, ChevronUpDown, Pencil } from './icons';
 import { toast } from '../stores/toasts';
 
-/** 模型参数六键（与后端 params.ALLOWED 对齐；kind 只影响输入控件） */
+/** 模型参数（与后端 params.ALLOWED 的数值/文本键对齐；kind 只影响输入控件） */
 const PARAM_ROWS: { key: keyof ParamsMap | string; label: string;
                     kind: 'text' | 'select' | 'num'; hint?: string }[] = [
   { key: 'model', label: '模型', kind: 'text',
@@ -19,6 +19,8 @@ const PARAM_ROWS: { key: keyof ParamsMap | string; label: string;
   { key: 'max_turns', label: '轮次上限', kind: 'num', hint: '0=不限制' },
   { key: 'timeout_s', label: '超时（秒）', kind: 'num' },
   { key: 'stall_timeout_s', label: '静默超时（秒）', kind: 'num' },
+  { key: 'task_timeout_s', label: '子代理超时（秒）', kind: 'num',
+    hint: '单个 Task 子代理最长运行；到点被掐、成果不回传。留空跟随 profile（profile 也未设 = 引擎缺省）' },
   { key: 'rotate_input_tokens', label: '轮换阈值（input tokens）', kind: 'num', hint: '0=禁用轮换' },
 ];
 
@@ -43,7 +45,8 @@ function loadTierHints(): Promise<string[]> {
 function fmtVal(k: string, v: unknown): string {
   if (v == null) {
     return k === 'max_turns' ? '不限制'
-         : k === 'rotate_input_tokens' ? '禁用' : '未设';
+         : k === 'rotate_input_tokens' ? '禁用'
+         : k === 'task_timeout_s' ? '引擎缺省' : '未设';
   }
   return String(v);
 }

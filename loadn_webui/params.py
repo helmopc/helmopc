@@ -16,7 +16,8 @@ from .util import get_logger
 log = get_logger(__name__)
 
 ALLOWED = ("model", "effort", "max_turns", "timeout_s", "stall_timeout_s",
-           "rotate_input_tokens", "egress", "sandbox")
+           "rotate_input_tokens", "egress", "sandbox",
+           "task_timeout_s")   # Task 子代理单次超时（秒）→ loadn --task-timeout
 
 _EFFORTS = ("low", "medium", "high")
 # 会话级外联档位（null/缺省=跟随全局 config；egress 代理判定链见 egress_proxy）
@@ -66,6 +67,12 @@ def validate(body_value) -> str | None:
         elif k in ("timeout_s", "stall_timeout_s"):
             if not isinstance(v, int) or isinstance(v, bool) or not 30 <= v <= 86400:
                 raise ValueError(f"{k} 需为 30-86400 的整数（秒）")
+            out[k] = v
+        elif k == "task_timeout_s":
+            # 与管理面 put_convergence / 引擎 resolve_task_timeout 取值域对齐；
+            # null = 跟随 profile（profile 也未设 = 引擎缺省）
+            if not isinstance(v, int) or isinstance(v, bool) or not 30 <= v <= 86400:
+                raise ValueError("task_timeout_s 需为 30-86400 的整数（秒）")
             out[k] = v
         else:                            # rotate_input_tokens
             # 0 = 禁用轮换（生效 None）

@@ -71,6 +71,10 @@ class PerEngineConfig:
     # 此前模板引导用户填 yaml 却无生效路径（填了个寂寞）。
     base_url: str | None = None
     api_key: str | None = None
+    # Task 子代理单次超时的部署级缺省（秒）：spawn 时经 build_env 注入
+    # LOADN_TASK_TIMEOUT_S（引擎 resolve_task_timeout 的环境变量层）。被档案 /
+    # 会话参数的 --task-timeout 覆盖（显式旗标优先于环境变量）；留空=引擎缺省 3600
+    task_timeout_s: int | None = None
 
 
 @dataclass

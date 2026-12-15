@@ -157,6 +157,9 @@ class TurnCall:
     timeout_s: int = 3600      # 硬超时
     stall_timeout_s: int = 1800   # 双信号判死阈值
     max_turns: int | None = None  # 工具调用轮次上限（None=不限制）→ claude/loadn --max-turns
+    # Task 子代理单次超时（秒）→ loadn --task-timeout；None=不传（引擎缺省）。
+    # 只在显式配置时传：指到旧引擎（不认该旗标）的部署缺省路径零影响
+    task_timeout_s: int | None = None
     turn_id: int = 0
     sid: str = ""           # 会话 id（steer 文件按会话分段等）
     engine: str = "claude"     # 执行引擎（engines/ 注册名）

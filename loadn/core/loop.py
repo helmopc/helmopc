@@ -30,6 +30,7 @@ from loadn.constants import (
     MAX_TURNS_DEFAULT,
     REFLECT_EVERY_TURNS,
     STREAM_RETRY_MAX,
+    TASK_TIMEOUT_HINT,
     TOOL_RESULT_INLINE_MAX,
     TOOL_TIMEOUT_DEFAULT_S,
 )
@@ -940,7 +941,13 @@ class AgentCore:
             else:
                 args = pre.input_override or tu.input
                 try:
-                    timeout = tool.timeout_s or TOOL_TIMEOUT_DEFAULT_S
+                    # 逐次预算：工具可按入参给本次上限（Tool.timeout_for——Task
+                    # 的 timeout_s，只能调小）；缺省回落类级 timeout_s → 通用
+                    # 保险丝。注册表里可能有未继承 Tool 的鸭子工具（测试桩）
+                    # ——按属性探测，不假设基类方法在场
+                    _per_call = getattr(tool, "timeout_for", None)
+                    timeout = ((_per_call(args) if _per_call is not None
+                                else tool.timeout_s) or TOOL_TIMEOUT_DEFAULT_S)
                     raw = await asyncio.wait_for(tool.execute(args, self.ctx),
                                                  timeout=timeout)
                     post = await self.hooks.fire("PostToolUse",
@@ -958,9 +965,7 @@ class AgentCore:
                     if name == "Task":
                         # 子代理被掐=成果不回传（KNOWN-ISSUES「绕过中」条）：给改道
                         # 路标；在跑的命令已由 Bash 取消路径回收进程组
-                        content += ("——子代理未完成、成果不回传。把子任务拆小（自包含、"
-                                    "明确轮次预算），或让子代理把长步骤落成后台脚本再轮询；"
-                                    "子代理 transcript 里有已做的部分可按路径捡回")
+                        content += ("——子代理未完成、成果不回传。" + TASK_TIMEOUT_HINT)
                     is_error = True
                 except Exception as e:  # noqa: BLE001 — 工具异常回填不炸循环
                     content, is_error = f"工具内部异常: {e!r}", True

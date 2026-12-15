@@ -162,8 +162,8 @@ fail-closed（探测不到组件就降级到更严的一档并审计）。
   `R_GATED_COMMANDS` 注册表为单一真源，CLI 子命令漏接审批参数即 fail-fast
   拒绝并审计（v0.7.82）。
 - **会话级参数** `params.py`：model / effort / max_turns / timeout_s /
-  stall_timeout_s / rotate_input_tokens / egress / sandbox 八键，会话覆盖 >
-  profile > 全局 config，下一轮生效。
+  stall_timeout_s / task_timeout_s / rotate_input_tokens / egress / sandbox
+  九键，会话覆盖 > profile > 全局 config，下一轮生效。
 - **数字员工** `org.py`：部门与具名员工各是一份 agent 定义，热注入子代理
   注册表，`Task(subagent_type=<name>)` 点名派发；输入框 `@` 提及选择器
   （v0.7.83）。临时工池按最久未出勤 FIFO 取名并注入档案人设（宿主在 Task

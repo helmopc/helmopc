@@ -11,6 +11,7 @@ planner（core/plan.py）仍只产内建三类型——自定义类型不经并�
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from pathlib import Path
 
@@ -19,10 +20,15 @@ from loadn.constants import (
     AGENT_NAME_POOL,
     SUBAGENT_CONCURRENCY,
     TASK_OUTPUT_MAX_CHARS,
+    TASK_TIMEOUT_ENV,
+    TASK_TIMEOUT_MAX_S,
     TASK_TIMEOUT_S,
 )
 from loadn.core.loop import AgentCore, LoopSettings
 from loadn.tools.base import Tool, ToolContext, ToolError
+from loadn.util import get_logger
+
+log = get_logger(__name__)
 
 # 子代理思考低频转发（2026-10-12）：thinking 不再全吞——聚合成块、
 # 时间/字数双阈值节流外发，收尾兜底冲刷。主控端看到的是「子N 思考中…
@@ -70,21 +76,57 @@ SUBAGENT_TYPES = {
 }
 
 
+def check_task_timeout(value, src: str) -> float:
+    """取值校验：正数且 ≤ TASK_TIMEOUT_MAX_S；坏值抛 ValueError（带来源名）。"""
+    if isinstance(value, bool):
+        raise ValueError(f"{src} 需为数字（收到 {value!r}）")
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{src} 需为数字（收到 {value!r}）") from None
+    if not 0 < v <= TASK_TIMEOUT_MAX_S:
+        raise ValueError(f"{src} 需在 0-{TASK_TIMEOUT_MAX_S} 秒（收到 {value!r}）")
+    return v
+
+
+def resolve_task_timeout(explicit: float | None = None) -> float:
+    """Task 子代理单次超时（秒）的生效值——全部配置面的单一解析点。
+
+    优先级高→低：explicit（`--task-timeout` / 档案 task_timeout_s——调用方
+    写错该当场知道，抛 ValueError）> 环境变量 LOADN_TASK_TIMEOUT_S（进程级
+    缺省；坏值告警后回常量——环境变量写错不该让所有会话起不来）>
+    常量 TASK_TIMEOUT_S。返回值既是缺省预算也是单次调用（Task 入参
+    timeout_s）的封顶。
+    """
+    if explicit is not None:
+        return check_task_timeout(explicit, "task_timeout_s")
+    raw = os.environ.get(TASK_TIMEOUT_ENV)
+    if raw not in (None, ""):
+        try:
+            return check_task_timeout(raw.strip(), TASK_TIMEOUT_ENV)
+        except ValueError as e:
+            log.warning("%s 忽略（%s）——回缺省 %ss", TASK_TIMEOUT_ENV, e, TASK_TIMEOUT_S)
+    return float(TASK_TIMEOUT_S)
+
+
 class SubagentManager:
     def __init__(self, *, registry, provider_factory, cwd: Path,
                  session_id: str, home: Path | None = None,
                  extra_types: dict | None = None,
-                 model_provider_factory=None) -> None:
+                 model_provider_factory=None,
+                 task_timeout_s: float | None = None) -> None:
         # registry：loadn.tools.ToolRegistry（拿工具实例）
         # provider_factory：() -> Provider（子代理独立 provider 连接）
         # extra_types：自定义类型（.claude/agents/*.md，项目级覆盖同名内建）
         # model_provider_factory：(model: str) -> Provider（frontmatter 带
         #   model 的自定义类型用；None = 回落 provider_factory）
+        # task_timeout_s：Task 单次超时（秒）；None = 按环境变量 / 常量解析
         self.registry = registry
         self.provider_factory = provider_factory
         self.cwd = Path(cwd)
         self.session_id = session_id
         self.home = home
+        self.task_timeout_s = resolve_task_timeout(task_timeout_s)
         self.types = {**SUBAGENT_TYPES, **(extra_types or {})}
         # 自定义类型键集（org 数字员工 def 等）：点名派发时人卡合一的判据
         self.custom_types = set(extra_types or {})
@@ -501,17 +543,46 @@ class TaskTool(Tool):
     """Task 工具本体（由 AgentCore 装配时注册；tools/task.py 的占位不进注册表）。"""
 
     name = "Task"
-    description = ("派子代理独立完成子任务（独立上下文，只回传最终结果）。"
-                   "搜索/调研/方案设计优先用它，避免污染主上下文。")
-    # 专属预算（KNOWN-ISSUES「绕过中」条根治）：此前未声明 → 吃 loop 层通用
-    # 300s 保险丝，子代理单次长思考即被掐、成果不回传。3600s 封顶；被掐时
-    # 在跑的命令由 Bash 取消路径回收进程组（tools/bash.py `_foreground`）。
-    timeout_s = TASK_TIMEOUT_S
 
     def __init__(self, manager: SubagentManager) -> None:
         self.manager = manager
+        # 预算（秒）= 配置的子代理单次上限（未配置时 = TASK_TIMEOUT_S）。
+        # 两层都用它：loop 层保险丝（类级 timeout_s 语义）+ 单次入参的封顶。
+        # 此前是写死的类属性常量——先吃 loop 通用保险丝 300s（单次长思考即被
+        # 掐、成果不回传），改成 3600 后仍是常量：部署没法按角色/任务调。
+        budget = manager.task_timeout_s
+        self.timeout_s = budget
+        self.description = (
+            "派子代理独立完成子任务（独立上下文，只回传最终结果）。"
+            "搜索/调研/方案设计优先用它，避免污染主上下文。"
+            f"单个子代理最多跑 {budget:g}s（超时即被掐、成果不回传）；"
+            "预计更久的子任务要拆小，或让子代理把长步骤落成后台脚本再轮询。")
         # DW-11：schema 动态化——enum 不再装配时快照，每次访问按指纹
         # 脏检查热刷新（新增 org 员工对存量会话下一轮即枚举可见）。
+
+    def timeout_for(self, args: dict) -> float:
+        """本次调用的上限：入参 timeout_s 只能调小（封顶 = 配置预算）。
+
+        调大直接拒（ToolError 回填）而不是悄悄夹到预算——模型以为还有
+        7200s 实际 3600s 就被掐，比当场被告知上限更糟。
+        """
+        budget = self.manager.task_timeout_s
+        raw = (args or {}).get("timeout_s")
+        if raw is None or raw == "":
+            return budget
+        if isinstance(raw, bool):
+            raise ToolError(f"timeout_s 需为数字（收到 {raw!r}）")
+        try:
+            per = float(raw)
+        except (TypeError, ValueError):
+            raise ToolError(f"timeout_s 需为数字（收到 {raw!r}）") from None
+        if not 0 < per <= budget:
+            raise ToolError(
+                f"timeout_s 需在 0-{budget:g} 秒（收到 {raw!r}）。{budget:g}s 是本次"
+                "部署给单个子代理的上限，入参只能调小——要更长请把子任务拆小，"
+                "或由运维调高（loadn --task-timeout / 档案 task_timeout_s / "
+                f"{TASK_TIMEOUT_ENV}）")
+        return per
 
     @property
     def input_schema(self) -> dict:
@@ -526,6 +597,11 @@ class TaskTool(Tool):
                     "type": "string", "enum": sorted(types),
                     "description": self._type_help(types)},
                 "description": {"type": "string", "description": "3-5 词用途标签"},
+                "timeout_s": {
+                    "type": "number",
+                    "description": ("本次子代理的超时秒数，只能比上限小（缺省用满"
+                                    f"上限 {self.manager.task_timeout_s:g}s）；"
+                                    "短任务显式写小可早点拿到超时回填去改道")},
             },
             "required": ["prompt"],
         }

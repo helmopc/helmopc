@@ -16,7 +16,7 @@ loadn -p --verbose --output-format stream-json \
   --dangerously-skip-permissions --permission-mode bypassPermissions \
   --effort E \
   [--session-id <uuid4> | --resume <uuid4>] \
-  [--model M] [--max-turns N] [--no-compact] \
+  [--model M] [--max-turns N] [--no-compact] [--task-timeout SECONDS] \
   [--disallowedTools T]... \
   -- PROMPT
 ```
@@ -40,6 +40,13 @@ loadn -p --verbose --output-format stream-json \
 - `--no-compact`：双重压缩协调——webui 侧外层轮换（profile
   `rotate_input_tokens`）已设时传，禁引擎内压；`engines.no_compact` 显式
   覆盖两头。**loadn 特有**，claude CLI 无此旗标。
+- `--task-timeout SECONDS`（可选，v1 纯增量，2026-12-15）：Task 子代理单次超时。
+  webui 侧真源 `TurnCall.task_timeout_s`（档案 `task_timeout_s` / 会话
+  `params.task_timeout_s` 合流）；**未配置不传**——缺省路径零漂移，控制面经
+  `engines.loadn.bin` / `LOADN_ENGINE_BIN` 指到不认该旗标的旧引擎也不受影响。
+  引擎侧优先级：Task 入参 `timeout_s`（只能调小）> 本旗标 > 环境变量
+  `LOADN_TASK_TIMEOUT_S` > 缺省 3600。**loadn 特有**；双侧对赌
+  `tests/contract/test_contract_loadn.py::test_protocol_task_timeout_contract`。
 - `--disallowedTools <name>`（可重复，claude CLI 同名同义）：工具黑名单
   四层同拒——内建/MCP 工具面不注入、ToolSearch 延迟索引不广告、物化即拒
   （带改道路标）、调用时权限 deny 兜底（bypass 不豁免）。条目支持 fnmatch
@@ -109,6 +116,7 @@ effort_flag` 是 webui `engines/base.py` 的适配器知识。PROTOCOL 附表：
 | `--effort` | ✓ | ✓（别名 `--variant`） | `--variant`（白名单档位） |
 | `--max-turns` | ✓ | ✓ | ✗（降级省略+警告） |
 | `--no-compact` | ✗ | ✓ | ✗ |
+| `--task-timeout` | ✗ | ✓（未配置不传） | ✗ |
 | `--disallowedTools` | ✓ | ✓ | ✗（env 通道注入 OPENCODE 配置） |
 | transcript 判死 | `~/.claude/projects/*/<uuid>.jsonl` glob | `~/.loadn/sessions/<id>/transcript.jsonl`（`LOADN_HOME` 可覆盖） | ✗（仅 stdout+硬超时） |
 

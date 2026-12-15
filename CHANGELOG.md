@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+- **Task 子代理超时做成可配**（2026-12-15，用户多轮反馈「300 秒超时要做成可配」）：
+  v0.7.94 之后把通用保险丝 300s 换成了常量 `TASK_TIMEOUT_S=3600`——仍是写死的：部署不能按
+  角色/任务调，调用方也不能给短任务调小；钉着旧提交的产品（QuantMan 研究任务）照样吃 300s，
+  两个研究任务的独立复核子代理连派 6 次全被掐、成果不回传。现在一条优先级链（高→低）：
+  **Task 入参 `timeout_s`（只能调小；调大直接报错，不悄悄夹到预算）> `loadn --task-timeout SECONDS`
+  / 档案 `task_timeout_s` / 会话 `params.task_timeout_s` > 环境变量 `LOADN_TASK_TIMEOUT_S` > 缺省 3600**。
+  ①引擎：解析单点 `core.subagent.resolve_task_timeout`（显式值写错抛错、环境变量写坏告警回缺省——
+  不让所有会话起不来）；`Tool.timeout_for()` 新增逐次预算入口，loop 只认它——超时仍走同一条路径
+  （wait_for 取消 → Bash 收割进程组 → 带改道提示的回填）；Task 工具说明与入参描述写明当前预算。
+  ②平台：档案 `task_timeout_s`（留空=跟随引擎）、会话参数第九键、管理面「收敛度」三键变四键
+  （写回/重置/取值 30-86400 秒）、设置页第四列 + 属性面板参数行；`TurnCall.task_timeout_s` →
+  `--task-timeout`，**仅显式配置才传**（缺省路径零漂移）。
+  ③协议：PROTOCOL §1 增量旗标 + 双侧契约对赌。测试：`tests/test_task_timeout_config.py`（解析链 /
+  预算落到工具 / 单次入参 / loop 接线含鸭子工具与拒绝不执行 / 真 TaskTool 被掐 / 装配与命令行，57 例
+  含新旧）、`tests/test_task_timeout_config_webui.py`（档案·管理面·API·会话参数·引擎 argv·假旧引擎
+  缺省路径不受影响）、契约 +1；两份新用例文件登记进 `scripts/mutate.py` 映射（`profile.py` 此前映射
+  缺席，一并补上）。
 - **净室复验批：PyPI 真包 × 多 Python/Ubuntu 系统 Python 的首跑体验（未配端点、收养吞失败、日志两遍、API 文档鉴权）**（2026-12-15）：
   用 PyPI 0.7.94 在 `python:{3.11,3.12,3.13,3.14}-slim` 与 `ubuntu:24.04`（系统 Python）五个干净容器里严格按
   README 走「安装 → 配置 → 使用」：安装、CLI 首跑（exit 2+提示 / pty 向导）、`init`、`serve`、首启建号全通；

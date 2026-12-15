@@ -76,6 +76,10 @@ def build_parser() -> argparse.ArgumentParser:
                          "未过自动续战；配 --budget-minutes 告知剩余时间")
     ap.add_argument("--budget-minutes", type=float, default=None,
                     help="任务总预算（分钟），死磕模式用于剩余时间告知")
+    ap.add_argument("--task-timeout", type=float, default=None, metavar="SECONDS",
+                    help="Task 子代理单次超时（秒；缺省 3600，环境变量 "
+                         "LOADN_TASK_TIMEOUT_S 同义，本旗标优先）。单次调用可用 "
+                         "Task 的 timeout_s 入参调小；要更长在这里调高")
     ap.add_argument("--no-plan", action="store_true",
                     help="禁用并行拆分调度（接到任务不评估拆分，直跑）")
     ap.add_argument("--protocol", default="v1", choices=["v1", "v2"],
@@ -150,6 +154,17 @@ def main(argv: list[str] | None = None) -> int:
         cfg["model"] = _model
     if args.effort:
         cfg.setdefault("extra", {})["effort"] = args.effort
+    # --task-timeout 取值当场校验（正数且 ≤ 上限）：坏值在起会话前说清，
+    # 不带病进 SubagentManager 的 ValueError 炸法
+    task_timeout = args.task_timeout
+    if task_timeout is not None:
+        from loadn.core.subagent import check_task_timeout
+        try:
+            # 归一后的值写回 args：build_agent 的调用点在 _run 里，经 args 透传
+            args.task_timeout = check_task_timeout(task_timeout, "--task-timeout")
+        except ValueError as e:
+            print(f"loadn: {e}", file=sys.stderr)
+            return 2
 
     rc = asyncio.run(_run(args, prompt, cwd, cfg, mode))
     _kill_my_children()   # 兜底：杀掉自己派生、未被治理收尾的进程组
@@ -233,7 +248,8 @@ async def _run(args, prompt: str | None, cwd: Path, cfg: dict, mode: str) -> int
                                        no_compact=args.no_compact,
                                        no_plan=args.no_plan,
                                        grind=args.grind,
-                                       budget_minutes=args.budget_minutes)
+                                       budget_minutes=args.budget_minutes,
+                                       task_timeout_s=args.task_timeout)
         else:
             bundle = await build_agent(
                 cwd, session_id=sid, cfg=cfg, permission_mode=mode,
@@ -241,7 +257,8 @@ async def _run(args, prompt: str | None, cwd: Path, cfg: dict, mode: str) -> int
                 max_turns=args.max_turns, no_compact=args.no_compact,
                 no_plan=args.no_plan,
                 grind=args.grind,
-                budget_minutes=args.budget_minutes)
+                budget_minutes=args.budget_minutes,
+                task_timeout_s=args.task_timeout)
         core, sess = bundle.core, bundle.session
 
         if args.append_system_prompt:

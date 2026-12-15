@@ -107,9 +107,11 @@ def get_settings() -> dict:
         # 规划段：默认档 + 规划轮模型档（档位解析结果无密钥，设置页展示用）
         "plan": {**plan_view()},
         "convergence": convergence_snapshot(),
-        # 收敛三键 registry 缺省（profile.PROFILE_DEFAULTS 单一真源）：
-        # 「恢复默认」确认文案与占位符用
+        # 收敛四键 registry 缺省（profile.PROFILE_DEFAULTS 单一真源）：
+        # 「恢复默认」确认文案与占位符用。task_timeout_s 缺省 None=跟随引擎，
+        # 引擎缺省值另给一个键给前端做占位（「留空 = 引擎缺省 60 分」）
         "convergence_defaults": dict(PROFILE_DEFAULTS),
+        "task_timeout_engine_default_s": TASK_TIMEOUT_ENGINE_DEFAULT_S,
         "resources": res,
         "notify": {
             "provider": nf.provider,
@@ -131,21 +133,31 @@ def get_settings() -> dict:
     }
 
 
-# ---------------- 收敛度（按角色：超时 / 静默判死 / 工具轮次上限） ----------------
+# ---------------- 收敛度（按角色：超时 / 静默判死 / 工具轮次上限 / 子代理超时） ----------------
+
+# Task 子代理超时留空时的引擎缺省（秒）= loadn.constants.TASK_TIMEOUT_S。
+# 平台不 import 引擎内部（架构铁律）——数值在此复写，
+# tests/test_task_timeout_config_webui.py 对赌两边相等。
+TASK_TIMEOUT_ENGINE_DEFAULT_S = 3600
+# 收敛度写回时随 reset 一起弹掉的键（回 PROFILE_DEFAULTS）
+CONVERGE_RESET_KEYS = ("timeout_s", "stall_timeout_s", "max_turns", "task_timeout_s")
+
 
 def convergence_snapshot() -> list[dict]:
     from . import profile as profile_mod
     return [{"name": p.name, "timeout_s": p.timeout_s,
-             "stall_timeout_s": p.stall_timeout_s, "max_turns": p.max_turns}
+             "stall_timeout_s": p.stall_timeout_s, "max_turns": p.max_turns,
+             "task_timeout_s": p.task_timeout_s}
             for p in profile_mod.load_registry().values()]
 
 
 def put_convergence(body: dict) -> dict:
     """批量写角色收敛度 → registry.yaml（round-trip + 备份），下一 turn 生效。
 
-    body 键：profiles={name:{三键}} 写值；reset=[name…] 恢复默认（pop 三键，
+    body 键：profiles={name:{四键}} 写值；reset=[name…] 恢复默认（pop 四键，
     条目弹空保留空 dict——数据根 registry 遮蔽仓库层，删条目=删角色，红线）。
-    两键可并存，reset 先应用。
+    两键可并存，reset 先应用。task_timeout_s（Task 子代理单次超时，秒）
+    留空/null/0 = 跟随引擎缺省（不传 --task-timeout）。
     """
     from . import profile as profile_mod
     reg = profile_mod.load_registry()
@@ -167,7 +179,7 @@ def put_convergence(body: dict) -> dict:
         if entry is None:            # 数据根无该条（纯默认）→ 占位空条目即可
             raw[name] = {}
             continue
-        for k in ("timeout_s", "stall_timeout_s", "max_turns"):
+        for k in CONVERGE_RESET_KEYS:
             entry.pop(k, None)       # 弹空保留 entry 本体（防删角色）
     for name, spec in updates.items():
         if name not in reg:
@@ -195,6 +207,17 @@ def put_convergence(body: dict) -> dict:
                 entry.pop("max_turns", None)
             else:
                 entry["max_turns"] = n
+        if "task_timeout_s" in spec:
+            # 空/null/0 = 跟随引擎缺省（键移除）；与引擎取值域对齐
+            # （resolve_task_timeout：0 < v ≤ 86400）
+            v = spec["task_timeout_s"]
+            n = int(v) if v not in (None, "") else 0
+            if n != 0 and not 30 <= n <= 86400:
+                raise ValueError(f"{name}.task_timeout_s 需在 30-86400 秒，留空=跟随引擎缺省")
+            if n == 0:
+                entry.pop("task_timeout_s", None)
+            else:
+                entry["task_timeout_s"] = n
     _dump_yaml_conf(path, data)
     profile_mod.reset_cache()
     log.info("设置更新收敛度: %s reset=%s", {k: v for k, v in updates.items()}, resets)

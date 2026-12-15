@@ -16,6 +16,8 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from loadn.constants import TASK_TIMEOUT_ENV
+
 from ..config import CONFIG
 from .base import EngineSpec, summarize_transcript_tail
 from .claude import _uuid_or_new
@@ -62,6 +64,10 @@ class LoadnSpec(EngineSpec):
             env["LOADN_BASE_URL"] = e.base_url
         if e.api_key:
             env["LOADN_API_KEY"] = e.api_key
+        # Task 子代理单次超时的部署级缺省：档案/会话参数配置时另传 --task-timeout
+        # （显式旗标优先于环境变量，见 build_argv）
+        if getattr(e, "task_timeout_s", None):
+            env[TASK_TIMEOUT_ENV] = str(int(e.task_timeout_s))
         return env
 
     def build_argv(self, call: TurnCall) -> tuple[list[str], dict]:
@@ -81,6 +87,10 @@ class LoadnSpec(EngineSpec):
             cmd += ["--model", model]
         if call.max_turns:
             cmd += ["--max-turns", str(call.max_turns)]
+        # Task 子代理单次超时：档案/会话显式配置才传（缺省 None=引擎自己的
+        # 缺省或 LOADN_TASK_TIMEOUT_S；也保证指到不认该旗标的旧引擎时零影响）
+        if getattr(call, "task_timeout_s", None):
+            cmd += ["--task-timeout", str(call.task_timeout_s)]
         # 双重压缩协调：外层轮换（rotate_input_tokens）已设 → 禁 loadn 内压；
         # engines.no_compact 显式覆盖两头（True 恒禁 / False 恒放行）。
         no_compact = CONFIG.engines.no_compact

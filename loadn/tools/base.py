@@ -122,6 +122,15 @@ class Tool:
     async def execute(self, args: dict, ctx: ToolContext) -> str | list[dict]:
         raise NotImplementedError
 
+    def timeout_for(self, args: dict) -> int | float | None:
+        """本次调用的执行上限（秒）；缺省 = 类级 timeout_s（loop 层保险丝）。
+
+        逐次可调的工具覆写（Task 的 timeout_s 入参）：loop 只认这里，所以
+        超时路径仍走同一条——wait_for 取消 → Bash 取消态收割进程组 →
+        loop 的超时文案。自己管超时的工具（Bash）不必覆写。
+        """
+        return self.timeout_s
+
     def def_(self) -> ToolDef:
         return ToolDef(name=self.name, description=self.description,
                        input_schema=self.input_schema, timeout_s=self.timeout_s)
