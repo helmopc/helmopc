@@ -241,6 +241,16 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_grep_capability.py",
         "tests/test_m6d_units.py",
     ],
+    # 2026-12-15 体检：这两个模块此前无映射（探针：webfetch 11/24、channels_admin 3/19），
+    # 补 rigor 套件后 24/24、19/19——映射进真仓，后续变异审计可直接扫到。
+    "loadn/tools/webfetch.py": [
+        "tests/test_webfetch_rigor.py",
+        "tests/test_tools_search.py",
+    ],
+    "loadn_webui/api/routes/channels_admin.py": [
+        "tests/test_channels_admin_rigor.py",
+        "tests/test_channels.py",
+    ],
     "loadn/tools/read.py": [
         "tests/test_tools_files.py",
         "tests/test_m6d_units.py",
