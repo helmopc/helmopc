@@ -34,6 +34,17 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+async def patchable_sleep(delay: float) -> None:
+    """退避/挂起睡眠的**单点可替换别名**——测试只换这一处，不动全局 asyncio.sleep。
+
+    2026-12-15 CI(615de48) 实证：两个 test job 各挂 >300s（pytest-timeout）。测试夹具把
+    全局 asyncio.sleep 换成「不让出」的假函数后，同一事件循环上别的遗留任务（引擎面的
+    心跳/调度/看门狗循环）下一次 sleep 拿到假函数即空转、永不 yield，整个事件循环被饿死
+    ——正在跑的那条用例等多久都不会结束（复现：workspace work/cleanroom2/starve_demo.py，
+    0.2s 的定时器 8s 都等不到）。"""
+    await asyncio.sleep(delay)
+
+
 class StreamInterrupted(RuntimeError):
     """流中断：已产出至少一个内容 chunk 后连接断开/流未正常终结。
 
@@ -182,4 +193,4 @@ async def retry_call(
                 "provider 调用失败（第 %d/%d 次，%.1fs 后重试）：%r",
                 attempt, tries, delay, exc,
             )
-            await asyncio.sleep(delay)
+            await patchable_sleep(delay)

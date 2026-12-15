@@ -6,13 +6,13 @@ StreamInterrupted、空流可重试、非流式、JsonAccumulator 边界。
 """
 from __future__ import annotations
 
-import asyncio
 import json
 
 import httpx
 import pytest
 
 from loadn.providers import Chunk
+from loadn.providers import retry as retry_mod
 from loadn.providers.anthropic import AnthropicProvider, JsonAccumulator
 from loadn.providers.retry import StreamInterrupted
 from loadn.types import Message, TextBlock, ToolDef
@@ -192,7 +192,7 @@ async def test_429_retry_then_success(monkeypatch):
     async def fake_sleep(delay):
         sleeps.append(delay)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(retry_mod, "patchable_sleep", fake_sleep)
     ok_stream = sse("message_start", {"message": {"id": "m", "usage": {
         "input_tokens": 1}}}) + \
         sse("content_block_delta", {"delta": {"type": "text_delta", "text": "ok"}}) + \
@@ -235,7 +235,7 @@ async def test_http_500_exhausted_retriable_error_chunk(monkeypatch):
     async def fake_sleep(delay):
         sleeps.append(delay)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(retry_mod, "patchable_sleep", fake_sleep)
     provider, _ = make_provider(
         lambda req: httpx.Response(500, text="boom"))
     chunks = await collect(provider.chat(
@@ -278,7 +278,7 @@ async def test_empty_stream_becomes_retriable_error_chunk(monkeypatch):
     async def no_sleep(_delay):
         pass
 
-    monkeypatch.setattr(asyncio, "sleep", no_sleep)   # 不真等退避
+    monkeypatch.setattr(retry_mod, "patchable_sleep", no_sleep)   # 不真等退避
     provider, _ = make_provider(
         lambda req: httpx.Response(200, content=b"", headers=SSE_HEADERS))
     chunks = await collect(provider.chat(

@@ -18,7 +18,6 @@
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -26,6 +25,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 from loadn.providers import Chunk
+from loadn.providers.retry import patchable_sleep
 from loadn.types import Message, TextBlock, ToolDef, ToolResultBlock
 
 logger = logging.getLogger(__name__)
@@ -96,7 +96,7 @@ class FakeProvider:
                         retriable=False)
             return
         if has("hang"):
-            await asyncio.sleep(300)   # 上层 stall/stop 逻辑的靶子
+            await patchable_sleep(300)   # 上层 stall/stop 逻辑的靶子（测试单点替换，不动全局 sleep）
             yield Chunk(kind="text_delta", text="(fake done)")
             yield _stop_chunk(usage, "end_turn", model)
             return

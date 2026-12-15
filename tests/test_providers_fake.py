@@ -1,12 +1,12 @@
 """FakeProvider 单测：script 模式精确回放 + .fake 控制文件全分支（零 token）。"""
 from __future__ import annotations
 
-import asyncio
 import json
 
 import pytest
 
 from loadn.providers import Chunk
+from loadn.providers import fake as fake_mod
 from loadn.providers.fake import FakeProvider
 from loadn.types import Message, TextBlock, ToolResultBlock
 
@@ -146,7 +146,7 @@ async def test_hang_sleeps_300(fake_dir, monkeypatch):
     async def fake_sleep(delay):
         slept.append(delay)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(fake_mod, "patchable_sleep", fake_sleep)
     chunks = await collect(FakeProvider(), [USER()])
     assert slept == [300]
     assert chunks[-1].kind == "stop"

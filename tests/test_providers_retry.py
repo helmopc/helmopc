@@ -40,7 +40,10 @@ def sleeps(monkeypatch):
     async def fake_sleep(delay):
         recorded.append(delay)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    # 只换 retry 的单点别名，不动全局 asyncio.sleep——改全局会让同事件循环上的遗留
+    # 任务空转饿死循环（CI(615de48) 两个 test job 各挂 >300s 的根因）
+    from loadn.providers import retry as retry_mod
+    monkeypatch.setattr(retry_mod, "patchable_sleep", fake_sleep)
     return recorded
 
 
@@ -106,6 +109,9 @@ async def test_no_retry_after_chunk_produced(sleeps):
 # fixture sleeps 把 asyncio.sleep 打成即时——挂死场景需要真 sleep（由
 # wait_for/cancel 砍掉，不会真等满），module 级保存原函数
 REAL_SLEEP = asyncio.sleep
+from loadn.providers import retry as retry_mod  # noqa: E402 — 夹具与新用例共用
+
+_ORIG_PS = retry_mod.patchable_sleep
 
 
 async def test_first_token_timeout_retries(sleeps):
@@ -208,3 +214,9 @@ def test_gateway_config_error_503_is_not_retriable():
     assert is_retriable_status(503), "普通 5xx 照旧可重试"
     assert is_retriable_exc(httpx.HTTPStatusError("503", request=req, response=plain)) is True
     assert is_retriable_exc(httpx.HTTPStatusError("503", request=req, response=marked)) is False
+
+
+async def test_sleep_patch_is_local_not_global(sleeps):
+    """夹具只换 retry.patchable_sleep：全局 asyncio.sleep 必须原样（改全局=饿死事件循环）。"""
+    assert asyncio.sleep is REAL_SLEEP                      # 全局没被动
+    assert retry_mod.patchable_sleep is not _ORIG_PS        # 换的是单点别名

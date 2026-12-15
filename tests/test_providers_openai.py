@@ -6,12 +6,12 @@ usage 映射与 include_usage、role=tool / 降级 user、流内 error 帧、非
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 
 import httpx
 
+from loadn.providers import retry as retry_mod
 from loadn.providers.anthropic import JsonAccumulator
 from loadn.providers.openai_compat import OpenAICompatProvider
 from loadn.types import Message, TextBlock, ThinkingBlock, ToolDef, ToolResultBlock, ToolUseBlock
@@ -242,7 +242,7 @@ async def test_429_retry_then_success(monkeypatch):
     async def fake_sleep(delay):
         sleeps.append(delay)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(retry_mod, "patchable_sleep", fake_sleep)
     state = {"n": 0}
 
     def handler(req):
