@@ -5,6 +5,33 @@
 
 ## [Unreleased]
 
+- **24 岗岗位主 Skill 重写：专业内容逐条留源**（2026-12-16，用户：「绑定的岗位 skill 都太粗糙……是不是还是你编的」——
+  是：上一版调研只到架构层（拓扑/MAST/Agent Skills 规范 + 用户附件），逐岗的市面 skill 零调研，SOP/质量门/输出口径为自拟，
+  `research-basis.md` 只回链附件与写作法）。本版按统一工作包（14 组研究子任务）重做：每岗 ≥3 个**独立外部源**，分三类——
+  市面现成 skill / agent 模板（anthropics 官方 frontend-design·canvas-design·brand-guidelines·knowledge-work-plugins、
+  vercel web-interface-guidelines、trailofbits differential-review、superpowers TDD/verification、coreyhaines marketingskills、
+  borghei Claude-Skills、sandbaseai skill-security-audit、mukul975 Privacy-Data-Protection-Skills 等）、领域方法论与权威标准
+  （MEDDICC 官方、Gainsight/ChurnZero、UpLead 记分卡、dbt tests/contracts、Monte Carlo、OWASP LLM/Agentic Top 10、
+  NIST/ISTQB/PIT、Fowler ParallelChange、Conventional Commits、Google SRE 章节、Ewaschuk 告警哲学、Argo Rollouts、
+  NN/g 启发式/UT101、DTCG 设计令牌、Core Web Vitals、Reuters 标准、市监总局《广告绝对化用语执法指南》、国信办《AI 生成合成内容标识办法》
+  与《生成式人工智能服务管理暂行办法》全文、Stripe 幂等、ITIL 优先级矩阵、EOS L10、Amazon working backwards 等）、
+  国内生态（飞书模板、腾讯云开发者社区、金蝶、正保会计网校、百度开发者中心、woshipm 等——多为社区/解读级，已在表中标注）。
+  **只有真正抓到的快照才算来源**（145 份落工作区），SOP/质量门/输出契约逐条 `[S#]` 指向 research-basis 对照表，无源条目
+  `[自拟·待审]`；每岗 research-basis 含采纳/改造/拒绝决策日志与冲突取舍。合计 147 个唯一 URL、909 处 `[S#]` 引用、
+  72 处自拟标记、27 处「待核」（条款编号/文号等原文不可达者不编）。
+  专业变化举例：秦拓 BANT→MEDDPICC 八元素 + 0/1/2 证据等级、预测四桶与上期 diff；许安禾健康分先映射同一量表再加权、
+  权重须用真实续约回测才上线；袁守一账龄双口径 + DSO/CEI/ADD + 13 周直接法 + 五阶段催收阶梯；郑明衡复盘前 SRM 硬门 +
+  五格决策表 + 序贯/多重检验；唐守拙先排假异动再归因、乘法看相对/加法看绝对贡献；周砚文件分级/爆炸半径/变异口径
+  KILLED/SURVIVED/NO_COVERAGE；陈默线上库 DDL 四项必填 + expand→migrate→contract；贺聿岩告警五问 + 动作边界七项 +
+  「告警消除≠恢复」；霍谨言 13 项能力清单只读审计 + ClawHavoc 供应链信号；方维正立场先行 + 红旗快扫 + 原文引文；
+  顾聆 DPIA 四块 + AI 标识四项证据；林知夏机会/方案两层 + Torres 检验 + RICE 硬门槛；江晓页面五态×组件状态矩阵 +
+  Core Web Vitals 门；高远实验卡预注册 + SRM/新奇效应；罗小满内容卡五态 + 《标识办法》逐项；温悦 RACI 一个 A 规则 +
+  角色状态五枚举；齐乐天触发评测 + tune/holdout 划分；陆知远 Stripe 幂等四规则 + ITIL 影响×紧迫；顾长风四选一决策草案 +
+  决策日志 11 字段 + EOS 周会议程。
+  **结构不动**：十节顺序、工具白名单、R0–R4 审批点、交接契约五节与通用纪律逐字不变（平台硬约束）。
+  验证：`work/check_rewrite.py --strict` 24/24（frontmatter/十节/≤150 行/`[S#]` 可解析/快照存在/三节逐字一致）；
+  `test_opc_bootstrap` 8 passed；ruff 净。空白如实：官方原文多不可达（民法典、WCAG、ITIL/AXELOS、PMI、TC260、
+  Google eng-practices 等），以权威二手页替代并在表中标「待核」；飞书模板页 JS 渲染只抓到简介。
 - **desktop CI：产件门红时把证据抬进 annotations**（2026-12-15，v0.7.97 tag 实证 mac/win 产件门双双真红——
   `tauri build --bundles dmg/msi` 退出 0 却零产件；annotations 只有「exit code 1」，job 日志需 admin 才能看，
   根因无从下手）：`tauri build` 加 `--verbose` 落 `build.log`；产件门失败时把 `ls bundle/`、`find *.dmg/*.msi/*.app`、
