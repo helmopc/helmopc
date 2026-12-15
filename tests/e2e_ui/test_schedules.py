@@ -86,9 +86,13 @@ async def test_rail_entry_and_done_job_reactivate(server_url, client, logged_con
                         }
                     }).observe(document.body, { childList: true, subtree: true });
                 }""")
-                rail = page.locator(".rail-spaces .rail-btn")
-                titles = [await rail.nth(i).get_attribute("title")
-                          for i in range(await rail.count())]
+                # titles 必须一次 evaluate 原子读：此前 `count()` 后逐个 `nth(i).get_attribute`
+                # 是多次往返——CI(10fd21c/b43f9db) 实证红在这里：count()=6 之后分类异步
+                # 加载完（「c的分类」插进列表），按下标 0..5 读新 DOM 正好截掉末位
+                # 「定时任务」。RAIL_DIAG 为证：t2 列表 7 项含入口、观察器零 removed 事件。
+                titles = await page.evaluate(
+                    "() => [...document.querySelectorAll('.rail-spaces .rail-btn')]"
+                    ".map(b => b.getAttribute('title'))")
                 if "归档" not in titles or "定时任务" not in titles:
                     diag = await page.evaluate("""async () => {
                         const scripts = [...document.scripts].map(s => s.src).filter(Boolean);
