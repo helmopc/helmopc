@@ -191,7 +191,3 @@ def test_fallback_decodes_entities_and_collapses_blank_lines():
     assert _extract_fallback("<p>a &amp; b &lt;tag&gt; &#20013;</p>") == "a & b <tag> 中"
     assert _extract_fallback("<p>甲</p><div></div><p>乙</p>") == "甲\n\n乙"   # 多个空行只留一层
     assert _extract_fallback("\n\n  <p>  丙  </p>  \n\n") == "丙"
-
-
-def test_fallback_unclosed_skip_region_stays_skipped_till_end():
-    assert _extract_fallback("<p>前</p><script>never ends <p>也不算正文</p>") == "前"

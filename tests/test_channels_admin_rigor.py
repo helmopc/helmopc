@@ -13,12 +13,12 @@ import uuid
 import pytest
 
 from loadn_webui import db as db_mod
+from loadn_webui import settings_admin
 from loadn_webui.config import CONFIG
 from loadn_webui.integrations.channels import VAULT_KEY, TelegramAPI
 from loadn_webui.security import audit as audit_mod
 from loadn_webui.security import userauth as ua
 from loadn_webui.security import vault
-from loadn_webui import settings_admin
 
 
 @pytest.fixture
