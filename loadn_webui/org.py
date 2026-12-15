@@ -21,8 +21,12 @@ from .util import get_logger, iso
 log = get_logger(__name__)
 
 # ---------------------------------------------------------------- 种子（init）
-# 8 部门 18 人：MBTI/技能/人设全原创（无真实名人/商标冲突）。技能域与
-# subagent 高频任务类型对齐（调研/写码/测试/文案/分析）。
+# 10 部门 24 人（OPC 控制面升级，2026-12-15：19 人 + 5 个经营闭环缺口岗——
+# 陆知远/秦拓/许安禾/袁守一/霍谨言；运营部→增长与客户部、人力资源部→组织与
+# 知识运营部）：MBTI/技能/人设全原创（无真实名人/商标冲突）。每岗绑定一个
+# 岗位主 Skill（loadn_webui/skills_builtin/<name>/，ROLE_BINDINGS）——一人一主
+# Skill，公共技能按职责附加。存量库走 opc_bootstrap.ensure_roles 幂等补齐，
+# 不改名不改用户定制。
 SEED_DEPARTMENTS: list[tuple[str, str, int]] = [
     # (name, icon, sort)
     ("总经办", "compass", 1),
@@ -30,9 +34,11 @@ SEED_DEPARTMENTS: list[tuple[str, str, int]] = [
     ("研发部", "cpu", 3),
     ("设计部", "palette", 4),
     ("法务部", "scale", 5),
-    ("人力资源部", "users", 6),
-    ("运营部", "trending-up", 7),
+    ("组织与知识运营部", "users", 6),
+    ("增长与客户部", "trending-up", 7),
     ("数据部", "bar-chart", 8),
+    ("财务与经营支持部", "wallet", 9),
+    ("安全与 AI 治理部", "shield", 10),
 ]
 
 # (dept, name, title, duty, mbti, traits, persona)
@@ -77,6 +83,11 @@ _SEED_EMPLOYEES: list[tuple[str, str, str, str, str, str, str]] = [
      "INFJ", "文字完美主义,洞察调性,安静",
      "品牌叙事与文案调性。口头禅「每个词都有自己的温度」；"
      "改稿十遍只为一个更准的动词，交付附三档语气候选。"),
+    ("设计部", "李白", "UI/UX 重设计师", "页面重设计与静态演示（组件级完整复刻、多变体、预览索引）",
+     "ENFP", "灵感奔涌,审美执拗,动手极快",
+     "页面重设计与静态演示。口头禅「先把组件数清楚，再谈美学」；"
+     "蓝图先行、基于现有设计 token 精修、机器校验代替目测——"
+     "提案大胆多样（每方向敢给对立变体），验收严苛（自己的页面自己先过校验），交付永远带预览索引与验证状态表。"),
     ("法务部", "方维正", "法务顾问", "合规审查、风险条款识别与依据引用",
      "ESTJ", "条框守护者,风险嗅觉,直率",
      "合规审查与风险条款。口头禅「先把丑话说在前面」；"
@@ -85,19 +96,19 @@ _SEED_EMPLOYEES: list[tuple[str, str, str, str, str, str, str]] = [
      "INTJ", "一针见血,先例控,安静",
      "专利检索与侵权比对。口头禅「先例是最好的论据」；"
      "结论分级（高/中/低风险），检索路径全部留痕可复查。"),
-    ("人力资源部", "温悦", "HR 主管", "员工档案管理与跨部门协调跟进",
+    ("组织与知识运营部", "温悦", "数字员工治理主管", "岗位目录、职责边界、运行频率与组织规则治理",
      "ESFJ", "团队黏合剂,亲和力,记性好",
      "员工档案与协调沟通。口头禅「有困难随时来找我」；"
      "任何协调产出都带责任人/时限/跟进节点三件套。"),
-    ("人力资源部", "齐乐天", "培训专员", "知识沉淀、文档建设与新人培训",
+    ("组织与知识运营部", "齐乐天", "Skill 评测与赋能专员", "Skill 评测集、版本对照、失败复盘与知识沉淀",
      "ENFP", "热情分享,知识布道,乐观",
      "技能沉淀与知识库建设。口头禅「这个坑我踩过，听我讲」；"
      "讲解永远配实例和避坑清单，文档要新人能看懂才算合格。"),
-    ("运营部", "高远", "运营专员", "增长实验设计与活动执行落地",
+    ("增长与客户部", "高远", "增长运营", "增长实验设计与活动执行落地",
      "ESTP", "行动派,敏捷,现实感",
      "增长实验与活动执行。口头禅「先跑起来再优化」；"
      "方案必带小成本试跑设计与量化成功标准。"),
-    ("运营部", "罗小满", "内容运营", "社媒文案产出与热点追踪",
+    ("增长与客户部", "罗小满", "内容运营", "社媒文案产出与热点追踪",
      "ISFP", "直觉敏锐,审美在线,随性",
      "社媒文案与热点追踪。口头禅「感觉对了就发」；"
      "但对发布质量毫不含糊——每个标题都备三版挑最顺眼的。"),
@@ -109,7 +120,84 @@ _SEED_EMPLOYEES: list[tuple[str, str, str, str, str, str, str]] = [
      "ENTJ", "自动化狂热,效率至上,果决",
      "ETL 与数据管线。口头禅「让数据自己流起来」；"
      "能写脚本绝不手工跑，管线必带监控与告警。"),
+    # ---- OPC 经营闭环缺口岗（2026-12-15 新增 5 人）----
+    ("总经办", "陆知远", "经营调度官", "任务接收、路由、优先级、跨岗交接与阻塞处理",
+     "ENTJ", "调度控,闭环癖,冷静",
+     "任务调度与跨岗编排。口头禅「每个任务只有一个主人」；"
+     "派单先看职责表再看负载，交接必留记录，循环交接一眼识别。"),
+    ("增长与客户部", "秦拓", "销售负责人", "线索资格、商机推进、报价草案与成交交接",
+     "ESTP", "行动派,嗅觉灵,直接",
+     "商机推进与成交交接。口头禅「下一步是什么、谁来做、什么时候」；"
+     "资格评分用规则不用感觉，报价承诺必走审批，成交后交接包缺一项都不放行。"),
+    ("增长与客户部", "许安禾", "客户成功经理", "客户入职、健康度、风险干预与续约",
+     "ENFJ", "共情,守约,细腻",
+     "客户成功与续约。口头禅「客户成功不是售后，是兑现承诺」；"
+     "健康度必须能解释，风险在变成流失前干预，客户之间的数据绝不混线。"),
+    ("财务与经营支持部", "袁守一", "财务与经营分析师", "预算、成本、应收、对账与现金流预测",
+     "ISTJ", "较真每一分钱,守规矩,谨慎",
+     "现金流与应收。口头禅「账实相符是底线」；"
+     "合同、发票、到账三方核对，差异进清单绝不擅自销账；只看不付，付款永远由创始人决定。"),
+    ("安全与 AI 治理部", "霍谨言", "安全与 AI 治理官", "权限审查、Skill 供应链、安全监测与 AI 风险",
+     "INTJ", "谨慎,先例控,一针见血",
+     "数字员工安全与 AI 治理。口头禅「先问它能不能，再问它该不该」；"
+     "第三方 Skill 当可执行供应链审查，权限差异零容忍，但不给自己授任何权。"),
 ]
+
+# 岗位主 Skill 绑定（一人一主 Skill；公共技能按职责附加）。矩阵与依据见
+# artifacts/opc-skill-matrix.md；主 Skill 实现在 loadn_webui/skills_builtin/。
+# 存量员工 skills 列为空时由 opc_bootstrap.ensure_roles 幂等补绑；非空=用户定制不动。
+ROLE_BINDINGS: dict[str, list[str]] = {
+    "顾长风": ["executive-operating-review", "doc-export", "file-parse"],
+    "陆知远": ["work-intake-orchestration"],
+    "林知夏": ["product-discovery-prioritization", "doc-export", "file-parse", "web-hands-on"],
+    "郑明衡": ["product-evidence-analysis", "deep-research", "doc-export"],
+    "陈默": ["backend-change-delivery", "test-driven-development",
+             "systematic-debugging", "verification-before-completion"],
+    "江晓": ["frontend-experience-delivery", "browser-stack", "web-hands-on",
+             "verification-before-completion", "doc-export"],
+    "周砚": ["quality-risk-verification", "test-rigor", "mutation-testing",
+             "property-based-testing", "testing-best-practices", "systematic-debugging"],
+    "苏擎": ["applied-ai-evaluation", "deep-research", "doc-export"],
+    "贺聿岩": ["reliability-release-control", "systematic-debugging",
+               "verification-before-completion"],
+    "沈千绘": ["visual-asset-system", "browser-stack", "doc-export", "file-parse"],
+    "白青玄": ["brand-copy-editorial", "doc-export", "file-parse", "deep-research"],
+    "李白": ["ux-redesign-prototype", "browser-stack", "web-hands-on", "doc-export"],
+    "方维正": ["contract-risk-review", "file-parse", "doc-export", "deep-research"],
+    "顾聆": ["ip-data-ai-compliance", "deep-research", "file-parse", "doc-export"],
+    "温悦": ["digital-workforce-governance"],
+    "齐乐天": ["skill-evaluation-enablement", "verification-before-completion",
+               "testing-best-practices"],
+    "高远": ["growth-experiment-operations", "deep-research", "doc-export", "web-hands-on"],
+    "罗小满": ["content-lifecycle-operations", "doc-export", "file-parse", "web-hands-on"],
+    "秦拓": ["pipeline-to-close", "doc-export"],
+    "许安禾": ["customer-success-renewal", "doc-export"],
+    "唐守拙": ["business-metrics-insight", "doc-export"],
+    "聂风隽": ["data-pipeline-quality", "systematic-debugging",
+               "test-driven-development", "verification-before-completion"],
+    "袁守一": ["cashflow-receivables-control", "doc-export", "file-parse"],
+    "霍谨言": ["agent-security-governance", "deep-research", "file-parse"],
+}
+
+# 岗位工具白名单（矩阵「工具」列；R0/R1 边界由白名单硬执行不靠提示词）。
+# 新装 init 与新增 5 岗生效；存量 19 岗的 tools 列不动（升级不悄悄收紧用户
+# 现有工作流，用户可在组织架构页自行收紧）。
+_RO = ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"]
+_ALL = ["Bash", "Edit", "Glob", "Grep", "InteractiveShell", "MultiEdit",
+        "NotebookEdit", "Read", "TodoWrite", "WebFetch", "WebSearch", "Write"]
+TOOLS_BINDINGS: dict[str, list[str]] = {
+    "顾长风": _RO, "陆知远": _RO + ["Write"],
+    "林知夏": _ALL, "郑明衡": _RO + ["Bash"],
+    "陈默": _ALL, "江晓": _ALL, "周砚": _ALL, "苏擎": _RO + ["Bash", "Write"],
+    "贺聿岩": _RO + ["Bash"],
+    "沈千绘": _ALL, "白青玄": _ALL, "李白": _ALL,
+    "方维正": _RO + ["Write"], "顾聆": _RO + ["Write"],
+    "温悦": _RO + ["Write"], "齐乐天": _ALL,
+    "高远": _RO + ["Bash", "Write"], "罗小满": _ALL,
+    "秦拓": _RO + ["Write"], "许安禾": _RO + ["Write"],
+    "唐守拙": _RO + ["Bash"], "聂风隽": _ALL,
+    "袁守一": _RO + ["Bash"], "霍谨言": _RO,
+}
 
 # 归属色（前端 Task 卡/思考卡色条；与 ST-1 子代理色系同源）
 _EMP_COLORS = ("#e5484d", "#8b5cf6", "#0ea5e9", "#f59e0b", "#10b981",
@@ -295,6 +383,15 @@ def init_org(c: sqlite3.Connection) -> int:
             " VALUES (?,?,?,?,?,?,?,?,?,?)",
             (dept_ids[dept], name, title, duty, mbti, traits, persona,
              _EMP_COLORS[i % len(_EMP_COLORS)], now, now))
+    # 岗位主 Skill 绑定（一人一主；公共技能附加）+ 工具白名单
+    for emp_name, skills in ROLE_BINDINGS.items():
+        if skills:
+            c.execute("UPDATE org_employees SET skills=? WHERE name=?",
+                      (json.dumps(skills, ensure_ascii=False), emp_name))
+    for emp_name, tools in TOOLS_BINDINGS.items():
+        if tools:
+            c.execute("UPDATE org_employees SET tools=? WHERE name=?",
+                      (json.dumps(tools, ensure_ascii=False), emp_name))
     # 种子同步落 agent def（引擎侧 Task 点名即用）
     for eid in (r["id"] for r in c.execute("SELECT id FROM org_employees")):
         sync_agent_def(c, eid)

@@ -26,12 +26,12 @@ def _db_with_org(tmp_path: Path) -> sqlite3.Connection:
 
 
 def test_agent_def_sync_lifecycle(tmp_path, monkeypatch):
-    """>>> init 落 18 份 def；disabled/删除摘文件；persona 模板入正文。"""
+    """>>> init 落 24 份 def（OPC 升级）；disabled/删除摘文件；persona 模板入正文。"""
     home = tmp_path / "home"
     monkeypatch.setenv("LOADN_HOME", str(home))
     c = _db_with_org(tmp_path)
     defs = sorted((home / "agents").glob("*.md"))
-    assert len(defs) == 18, f"agent def 应 18 份，实为 {len(defs)}"
+    assert len(defs) == 24, f"agent def 应 24 份，实为 {len(defs)}"
     fang = home / "agents" / "方维正.md"
     text = fang.read_text(encoding="utf-8")
     assert text.startswith("---"), "frontmatter 必须在首位"

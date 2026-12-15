@@ -170,6 +170,22 @@ async def lifespan(app: FastAPI):
     except OSError:
         log.warning("serve.lock 已被持有（已有实例在跑），本实例直接退出")
         os._exit(0)
+    # OPC 控制面（2026-12-15）：内置岗位主 Skill 同步到引擎可见根 + 24 岗角色
+    # 幂等补齐/主 Skill 绑定（锁后执行：败者实例已退出，不会双写；测试树
+    # LOADN_TEST_NO_OPC_SYNC 禁——同步目标是共用引擎根，会污染技能发现类用例）
+    if not os.environ.get("LOADN_TEST_NO_OPC_SYNC"):
+        try:
+            from .. import opc_bootstrap
+            _ob = opc_bootstrap.bootstrap()
+            _sk = _ob.get("skills") or {}
+            _ro = _ob.get("roles") or {}
+            if (_sk.get("copied") or _sk.get("refreshed") or _sk.get("kept_customized")
+                    or _ro.get("roles_added") or _ro.get("bound") or _ro.get("departments_added")):
+                log.info("[OPC] 岗位技能：新 %s 刷新 %s 保留定制 %s；角色：部门 %s 新增 %s 绑定 %s",
+                         _sk.get("copied"), _sk.get("refreshed"), _sk.get("kept_customized"),
+                         _ro.get("departments_added"), _ro.get("roles_added"), _ro.get("bound"))
+        except Exception:                                  # noqa: BLE001
+            log.exception("[OPC] 启动引导失败（不阻断启动）")
     # 顺序关键：先恢复收养（claimed pids）再清孤儿——否则幸存 worker 被误杀
     recovered = ENGINE.recover_after_restart()
     reaped = reap_orphans(skip=recovered["claimed_pids"])

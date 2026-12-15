@@ -121,19 +121,26 @@ async def test_org_tasks_endpoint(client):
 
 
 def test_init_seed_shape_and_guard(tmp_path):
-    """>>> init 一键 18 人 + 再 init 幂等护栏（ValueError）。"""
+    """>>> init 一键 24 人（OPC 升级：19+5）+ 再 init 幂等护栏（ValueError）。"""
     from loadn_webui import org as org_mod
     c = _fresh_db(tmp_path)
     n = org_mod.init_org(c)
-    assert n == 18, f"种子员工数 {n} != 18"
+    assert n == 24, f"种子员工数 {n} != 24"
     depts = c.execute("SELECT * FROM org_departments ORDER BY sort").fetchall()
     assert [d["name"] for d in depts] == [
         "总经办", "产品部", "研发部", "设计部", "法务部",
-        "人力资源部", "运营部", "数据部"], "部门序/名与设计 §6 不符"
+        "组织与知识运营部", "增长与客户部", "数据部",
+        "财务与经营支持部", "安全与 AI 治理部"], "部门序/名与 OPC 矩阵不符"
     emps = c.execute("SELECT * FROM org_employees").fetchall()
-    assert len({e["name"] for e in emps}) == 18, "员工名必须唯一"
+    assert len({e["name"] for e in emps}) == 24, "员工名必须唯一"
     for e in emps:
         assert e["mbti"] in org_mod.MBTI_TYPES, f"{e['name']} MBTI 非法: {e['mbti']}"
+    # OPC：一人一主 Skill + 工具白名单全员落库
+    import json as _json
+    for e in emps:
+        sk = _json.loads(e["skills"] or "[]")
+        assert sk and sk[0] in org_mod.ROLE_BINDINGS[e["name"]], f"{e['name']} 缺主 Skill"
+        assert _json.loads(e["tools"] or "[]"), f"{e['name']} 缺工具白名单"
         assert e["persona"] and e["traits"], f"{e['name']} 人设/性格缺失"
         assert e["color"], f"{e['name']} 归属色缺失"
     # 幂等护栏：已有数据再 init 拒绝

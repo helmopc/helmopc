@@ -946,7 +946,10 @@ def behavior_dirs(name: str) -> list[Path]:
 def skills_dirs() -> list[Path]:
     """skill 搜索路径（overlay 双轨，v1.1 §4.3 R2）：repo skills/（公开/脱敏）
     在前，$LOADN_HOME/skills（部署机私有 overlay）在后；同名以先者为准。
-    旧仓 skills 目录经 LOADN_SKILLS_EXTRA 追加（迁移过渡）。"""
+    旧仓 skills 目录经 LOADN_SKILLS_EXTRA 追加（迁移过渡）。
+
+    OPC 控制面（2026-12-15）：包内置岗位主 Skill 目录 loadn_webui/skills_builtin
+    排**最后**（最低优先级：用户 overlay 同名覆盖内置；只读，不作可写根）。"""
     dirs = [PATHS["skills"]]
     extra = os.environ.get("LOADN_SKILLS_EXTRA")
     if extra:
@@ -954,7 +957,13 @@ def skills_dirs() -> list[Path]:
     home_skills = Path(os.environ.get("LOADN_HOME") or Path.home() / ".loadn") / "skills"
     if home_skills not in dirs:
         dirs.append(home_skills)
+    if BUILTIN_SKILLS_DIR not in dirs:
+        dirs.append(BUILTIN_SKILLS_DIR)
     return [d for d in dirs if d.exists()]
+
+
+# 包内置岗位主 Skill（一人一主 Skill；opc_bootstrap 首启同步到引擎可见根）
+BUILTIN_SKILLS_DIR = Path(__file__).resolve().parent / "skills_builtin"
 
 
 def migrate_legacy_db() -> Path | None:

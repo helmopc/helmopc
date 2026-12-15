@@ -413,6 +413,12 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/skills.py": [
         "tests/test_admin.py",
         "tests/security/test_b6_skills_lock.py",
+        "tests/test_opc_bootstrap.py",        # _writable_root 排除内置目录 + available() 列内置
+    ],
+    "loadn_webui/opc_bootstrap.py": ["tests/test_opc_bootstrap.py"],   # OPC 技能同步/角色补齐
+    "loadn_webui/org.py": [                   # 此前无映射（盲区）：种子/绑定/def 同步
+        "tests/test_org.py", "tests/test_dw_engine.py", "tests/test_dw_bind.py",
+        "tests/test_opc_bootstrap.py",
     ],
     "loadn_webui/api/routes/tools.py": ["tests/test_admin.py"],
     "loadn_webui/api/routes/settings.py": ["tests/test_settings.py", "tests/test_settings_admin.py"],

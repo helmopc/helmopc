@@ -126,6 +126,9 @@ def test_discover_skills_dedup_priority(tmp_path: Path, monkeypatch):
     fake_home = tmp_path / "fakehome"
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
+    # 引擎根也隔离：skill_bases 含 loadn_home()/skills（LOADN_HOME），共用 HOME 的
+    # 全量里可能已被灌入其他技能（OPC 岗位技能同步实证）
+    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "engine_home"))
     _mk_skill(tmp_path / ".claude" / "skills", "deploy", "项目版", "项目正文")
     _mk_skill(tmp_path / ".agent" / "skills", "deploy", "agent 版", "x")
     _mk_skill(tmp_path / ".agent" / "skills", "audit", "审计", "审计正文")

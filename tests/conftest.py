@@ -39,6 +39,11 @@ _HOME = Path(tempfile.mkdtemp(prefix="loadn_webui_test_home_"))
 # 测试树禁服务端调度循环（fire_once 类 flaky 的根因——服务端 20s 扫描
 # 与测试 tick 的竞态；测试全部显式 tick）
 os.environ.setdefault("LOADN_TEST_NO_SCHEDULER", "1")
+# OPC 控制面（2026-12-15）：测试树禁 lifespan 的内置岗位技能同步——同步目标是
+# 引擎根 $LOADN_HOME/skills，全量共用一个 HOME 时会把 24 个岗位技能灌进去，
+# 污染引擎侧技能发现类用例（test_context_memory dedup_priority 实证）。
+# 同步逻辑本身由 tests/test_opc_bootstrap.py 直调覆盖。
+os.environ.setdefault("LOADN_TEST_NO_OPC_SYNC", "1")
 # mermaid 服务端预渲染（v0.7.88）测试树默认关：单测走注入的假渲染器；真渲染
 # 集成用例另需 LOADN_MERMAID_REAL_RENDER=1 显式开启（本机手动跑）——CI 的 webui
 # job 有 node_modules+Chromium，真起 Chrome 会把整个 job 拖到超时（72e2cb7 实证）。

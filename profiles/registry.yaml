@@ -101,3 +101,29 @@ profiles:
     - MultiEdit
     - NotebookEdit
     - TodoWrite
+
+  team:
+    description: 智能体团队负责人——拆解任务单、按职责点名数字员工协作交付、校验交接契约、独立评审门、综合交付
+    profile: team.md
+    match_keywords:
+    - 团队
+    - 组队
+    - 多人协作
+    - 分工协作
+    - 智能体团队
+    skills:
+    - doc-export
+    - file-parse
+    - web-hands-on
+    - mobile-sms
+    - email-inbox
+    - pay-hands-on
+    - wechat-send
+    effort: high
+    timeout_s: 86400
+    stall_timeout_s: 86400
+    rotate:
+      input_tokens: 500000
+    disallowed_tools:
+    - WebSearch
+    - WebFetch

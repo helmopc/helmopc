@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+- **OPC 控制面：24 岗岗位主 Skill + 数字员工组织升级 + 新增「团队」任务类型**（2026-12-15，用户：「将项目打造成一人公司 OPC 控制台，每个任务由数字员工协作交付，各自绑定专业 skill；后续增加团队任务类型」）：
+  ①**调研先行**（`artifacts/opc-multi-agent-research.md`，tavily/zhipu/官方文档三方交叉）：五种协作拓扑（fan-out/pipeline/debate/supervisor/swarm）与各自失败模式、MAST 失败三分类（规格 41.8%/协作失配 36.9%/验证 21.3%）、Claude Code Agent Teams 与子代理的分工边界、OpenAI as-tools vs handoffs、Agent Skills 开放规范与 skill-creator 写作法；映射到本平台的缺口=任务单/共享任务清单/结构化交接/独立评审门。
+  ②**24 岗岗位主 Skill**（`loadn_webui/skills_builtin/<name>/`，一人一主 Skill，矩阵 `artifacts/opc-skill-matrix.md`）：每岗 `SKILL.md`（使命/触发/输入缺失处理/SOP/输出契约/工具边界/审批点/质量门/升级条件/交接契约）+ `references/deliverable-templates.md`（交付物字段）+ `references/research-basis.md`（调研依据回链）+ `scripts/check_handoff.py`（交接契约确定性校验：五节齐、交付物路径真实存在、「阻塞」只在首行、状态不混写）。全员统一**交接契约**（结论/交付物/证据/未完成与原因/建议下一步）与 R0–R4 风险分级——对应 MAST「协作失配」与「验证太浅」两类失败的根治点。
+  ③**组织升级**：种子 10 部门 24 人（运营部→增长与客户部、人力资源部→组织与知识运营部；新增陆知远/秦拓/许安禾/袁守一/霍谨言五个经营闭环缺口岗；李白入种子）；`ROLE_BINDINGS`（一人一主 Skill + 公共技能）与 `TOOLS_BINDINGS`（R0/R1 边界由白名单硬执行）；存量库由 `opc_bootstrap.ensure_roles` 幂等补齐（按名判存、非空 skills 不动、存量 19 岗 tools 不收紧）。
+  ④**技能接入**：包内 `skills_builtin` 排 `skills_dirs()` 末位（用户 overlay 同名覆盖）且永不作可写根；`sync_builtin_skills` 把 24 个主 Skill 同步到**引擎可见根** `$LOADN_HOME/skills`（引擎 `discover_skills` 与 webui `available()` 两边可见——此前引擎根与 webui overlay 不重叠是既有缺口）；判定与 `refresh_default_assets` 同口径（缺失拷入/相同不动/等于历史 release 原版则刷新/用户定制保留），随 wheel 以 package-data 发布。
+  ⑤**「团队」任务类型**（`profiles/team.md` + registry `team`）：会话即团队 lead（supervisor 模式）——任务单先行（`work/team/TASKS.md` 固定表头、粒度下限=可独立验收）、按职责点名员工（Task 一层深）、交接按契约校验（缺节退回 ≤2 轮）、**独立评审门必过**（周砚默认，涉合规/发布/数据口径加签；只给需求+验收+产物不给过程）、综合交付（`artifacts/` + `REPORT.md`）；迭代上限与 MAST 对策写进纪律；关键词仅「团队/组队/多人协作/分工协作/智能体团队」，普通任务不被劫持；其他任务类型保持现状。数据根 registry 为用户定制层时由 `ensure_team_profile` 加性追加 team 条目（原文不动、先备份），代码根副本永不改。
+  测试：`tests/test_opc_bootstrap.py` 9 例（24 Skill 结构 / 校验脚本正反例 / 同步三态+幂等 / 存量库补齐 / 可写根排除 / 团队 profile 登记与定制数据根追加）；既有 18 人断言改 24；突变映射补 `opc_bootstrap.py`/`org.py`（此前无映射盲区）。测试卫生三修：测试树禁 OPC 启动同步（`LOADN_TEST_NO_OPC_SYNC`，防污染共用引擎根）、upgrade 单测改用 tmp 锁（不碰生产 `ops.lock`——并行会话真实 `upgrade --wait-idle` 持锁期间 10 例全红实证）、技能去重用例隔离 `LOADN_HOME`。
+
 ## [0.7.96] - 2026-12-15
 
 - **完工自检不再被「写法不同的同名文件」咬住**（2026-12-15 实跑暴露，QuantMan 的 `ma-signal-warmup`）：

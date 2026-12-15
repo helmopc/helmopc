@@ -155,8 +155,12 @@ def skill_dir(name: str) -> Path | None:
 
 
 def _writable_root() -> Path:
-    """安装/新建目标：搜索路径第一个（repo skills/，部署态可写）。"""
-    dirs = skills_dirs()
+    """安装/新建目标：搜索路径第一个可写目录（repo skills/，部署态可写）。
+
+    包内置目录（BUILTIN_SKILLS_DIR）只读、永不可写——用户新建/安装的技能
+    不得落进包目录（否则升级即丢、且同名遮蔽内置）。"""
+    from .config import BUILTIN_SKILLS_DIR
+    dirs = [d for d in skills_dirs() if d.resolve() != BUILTIN_SKILLS_DIR.resolve()]
     return dirs[0] if dirs else PATHS["skills"]
 
 

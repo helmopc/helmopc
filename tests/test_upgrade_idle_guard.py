@@ -25,6 +25,16 @@ def _patch_stubs(monkeypatch, *, active: list[dict]) -> None:
     monkeypatch.setattr(ops_mod, "_active_turns", lambda: active)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_ops_lock(tmp_path, monkeypatch):
+    """单测不得碰生产 ops.lock：OPS_LOCK/STATE_DIR 是模块常量，默认指向
+    /opt/loadn/state——并行会话的真实 upgrade（--wait-idle 3600）持锁期间
+    10 例 flock 全红（2026-12-15 v0.7.96 实证）。锁与状态目录都指到 tmp。"""
+    state = tmp_path / "state"
+    monkeypatch.setattr(ops_mod, "STATE_DIR", state)
+    monkeypatch.setattr(ops_mod, "OPS_LOCK", state / "ops.lock")
+
+
 def test_require_idle_rejects_before_any_side_effect(monkeypatch, capsys):
     """>>> 有活跃 turn：EXIT_PRECONDITION 且未动 DB 备份/资产。"""
     _patch_stubs(monkeypatch, active=[{"id": 42, "session_id": "s-x"}])
