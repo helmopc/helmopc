@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.7.97] - 2026-12-15
+
 - **OPC 控制面：24 岗岗位主 Skill + 数字员工组织升级 + 新增「团队」任务类型**（2026-12-15，用户：「将项目打造成一人公司 OPC 控制台，每个任务由数字员工协作交付，各自绑定专业 skill；后续增加团队任务类型」）：
   ①**调研先行**（`artifacts/opc-multi-agent-research.md`，tavily/zhipu/官方文档三方交叉）：五种协作拓扑（fan-out/pipeline/debate/supervisor/swarm）与各自失败模式、MAST 失败三分类（规格 41.8%/协作失配 36.9%/验证 21.3%）、Claude Code Agent Teams 与子代理的分工边界、OpenAI as-tools vs handoffs、Agent Skills 开放规范与 skill-creator 写作法；映射到本平台的缺口=任务单/共享任务清单/结构化交接/独立评审门。
   ②**24 岗岗位主 Skill**（`loadn_webui/skills_builtin/<name>/`，一人一主 Skill，矩阵 `artifacts/opc-skill-matrix.md`）：每岗 `SKILL.md`（使命/触发/输入缺失处理/SOP/输出契约/工具边界/审批点/质量门/升级条件/交接契约）+ `references/deliverable-templates.md`（交付物字段）+ `references/research-basis.md`（调研依据回链）+ `scripts/check_handoff.py`（交接契约确定性校验：五节齐、交付物路径真实存在、「阻塞」只在首行、状态不混写）。全员统一**交接契约**（结论/交付物/证据/未完成与原因/建议下一步）与 R0–R4 风险分级——对应 MAST「协作失配」与「验证太浅」两类失败的根治点。
