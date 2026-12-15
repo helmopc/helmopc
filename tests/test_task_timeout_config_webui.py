@@ -159,6 +159,21 @@ def test_params_validate_task_timeout():
     assert params_mod.validate({"task_timeout_s": None}) is None
 
 
+@pytest.mark.parametrize("key", ["task_timeout_s", "timeout_s", "stall_timeout_s"])
+@pytest.mark.parametrize("edge", [30, 86400])
+def test_params_timeout_keys_accept_both_boundaries(key, edge):
+    """取值域两端必须真能存进去（下界 30 尤其：突变 30→31 时没有任何用例会红）。"""
+    from loadn_webui import params as params_mod
+    assert json.loads(params_mod.validate({key: edge})) == {key: edge}
+
+
+@pytest.mark.parametrize("key", ["task_timeout_s", "timeout_s", "stall_timeout_s"])
+def test_params_timeout_keys_reject_just_below_lower_bound(key):
+    from loadn_webui import params as params_mod
+    with pytest.raises(ValueError, match="30-86400"):
+        params_mod.validate({key: 29})
+
+
 def test_params_effective_chain():
     from loadn_webui import params as params_mod
     from loadn_webui import profile as profile_mod
