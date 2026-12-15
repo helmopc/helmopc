@@ -73,16 +73,25 @@ jobs:
         working-directory: desktop/shell
         run: |
           npm ci
+          # --verbose 落 build.log：产件门红时把 bundle/skip 相关行抬进 annotations（job 日志需 admin 才能看）
           npx tauri build --target aarch64-apple-darwin \
             --config '{"bundle":{"targets":["dmg"],"resources":{"../../image/dist-platform/":"vm-assets/"}}}' \
-            --bundles dmg
+            --bundles dmg --verbose 2>&1 | tee build.log
       - name: 产件门（dmg 必须在位，不在位带 find 证据红）
         run: |
           DMG_DIR=desktop/shell/src-tauri/target/aarch64-apple-darwin/release/bundle
           ls -la "$DMG_DIR" 2>/dev/null || true
           if ! compgen -G "$DMG_DIR/dmg/*.dmg" > /dev/null; then
-            echo "NO_DMG：bundle/dmg 下无 *.dmg，find 证据："
-            find desktop/shell/src-tauri/target -name '*.dmg' -o -name '*.app' | head -20
+            {
+              echo "NO_DMG：bundle/dmg 下无 *.dmg"
+              echo "--- ls bundle/ ---"; ls -la "$DMG_DIR" 2>&1 | head -15
+              echo "--- find *.dmg / *.app ---"; find desktop/shell/src-tauri/target -name '*.dmg' -o -name '*.app' | head -20
+              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|error' desktop/shell/build.log | tail -25 | cut -c1-300
+              echo "--- build.log 尾 ---"; tail -15 desktop/shell/build.log | cut -c1-300
+            } > /tmp/gate.txt
+            # 证据抬进 annotations（匿名 API 可读）：每行一条 ::error::
+            while IFS= read -r line; do echo "::error title=NO_DMG::$line"; done < /tmp/gate.txt
+            cat /tmp/gate.txt
             exit 1
           fi
       - uses: actions/upload-artifact@v4
@@ -118,17 +127,26 @@ jobs:
         shell: bash
         run: |
           npm ci
+          # --verbose 落 build.log：产件门红时把 bundle/skip 相关行抬进 annotations（job 日志需 admin 才能看）
           npx tauri build --target x86_64-pc-windows-msvc \
             --config '{"bundle":{"targets":["msi"],"resources":{"../../image/dist-platform/":"vm-assets/"}}}' \
-            --bundles msi
+            --bundles msi --verbose 2>&1 | tee build.log
       - name: 产件门（msi 必须在位，不在位带 find 证据红）
         shell: bash
         run: |
           MSI_DIR=desktop/shell/src-tauri/target/x86_64-pc-windows-msvc/release/bundle
           ls -la "$MSI_DIR" 2>/dev/null || true
           if ! compgen -G "$MSI_DIR/msi/*.msi" > /dev/null; then
-            echo "NO_MSI：bundle/msi 下无 *.msi，find 证据："
-            find desktop/shell/src-tauri/target -name '*.msi' | head -20
+            {
+              echo "NO_MSI：bundle/msi 下无 *.msi"
+              echo "--- ls bundle/ ---"; ls -la "$MSI_DIR" 2>&1 | head -15
+              echo "--- find *.msi ---"; find desktop/shell/src-tauri/target -name '*.msi' | head -20
+              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|error' desktop/shell/build.log | tail -25 | cut -c1-300
+              echo "--- build.log 尾 ---"; tail -15 desktop/shell/build.log | cut -c1-300
+            } > /tmp/gate.txt
+            # 证据抬进 annotations（匿名 API 可读）：每行一条 ::error::
+            while IFS= read -r line; do echo "::error title=NO_MSI::$line"; done < /tmp/gate.txt
+            cat /tmp/gate.txt
             exit 1
           fi
       - uses: actions/upload-artifact@v4

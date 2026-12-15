@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+- **desktop CI：产件门红时把证据抬进 annotations**（2026-12-15，v0.7.97 tag 实证 mac/win 产件门双双真红——
+  `tauri build --bundles dmg/msi` 退出 0 却零产件；annotations 只有「exit code 1」，job 日志需 admin 才能看，
+  根因无从下手）：`tauri build` 加 `--verbose` 落 `build.log`；产件门失败时把 `ls bundle/`、`find *.dmg/*.msi/*.app`、
+  build.log 里 bundle/skip/warn/error 行与尾 15 行逐行发 `::error::`——匿名 check-runs annotations 即可读。
+  行为不变（零产件仍红、有产件仍绿），本地干跑两态验证。
+
 ## [0.7.97] - 2026-12-15
 
 - **OPC 控制面：24 岗岗位主 Skill + 数字员工组织升级 + 新增「团队」任务类型**（2026-12-15，用户：「将项目打造成一人公司 OPC 控制台，每个任务由数字员工协作交付，各自绑定专业 skill；后续增加团队任务类型」）：
