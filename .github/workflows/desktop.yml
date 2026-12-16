@@ -58,7 +58,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: desktop/shell/package-lock.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: vm-assets, path: desktop/image/dist }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-apple-darwin }
@@ -110,7 +110,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: desktop/shell/package-lock.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: vm-assets, path: desktop/image/dist }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: x86_64-pc-windows-msvc }
@@ -162,7 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: loadn-*
           merge-multiple: true
