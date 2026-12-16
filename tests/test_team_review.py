@@ -653,18 +653,20 @@ async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, mon
     (tmp_path / "artifacts").mkdir()
     (tmp_path / "artifacts" / "r.md").write_text("x", encoding="utf-8")   # GOOD_HANDOFF 的交付物路径
     good = GOOD_HANDOFF.format(root=tmp_path)
-    # 三次派发依次：林知夏（过）→ 林知夏第二版（过）→ 周砚（阻塞）
-    prov = H.ScriptedProvider([H.text_round(good), H.text_round(good),
-                               H.text_round("阻塞：缺数据，无法评审\n## 结论\n未完成\n## 建议下一步\n无")])
-    mgr = SubagentManager(registry=_Registry({}), provider_factory=lambda: prov, cwd=tmp_path,
-                          session_id="sess", home=tmp_path, extra_types=extra)
+    # 每次派发独立 provider（ScriptedProvider 的轮次会被子会话后台 titlegen 偷吃一轮
+    # ——CI 3.11 实测 timing 相关；按次隔离后断言与轮次解耦）
+    def _mgr(rounds):
+        return SubagentManager(registry=_Registry({}), provider_factory=lambda: H.ScriptedProvider(rounds),
+                               cwd=tmp_path, session_id="sess", home=tmp_path, extra_types=extra)
+    blocked_doc = "阻塞：缺数据，无法评审\n## 结论\n未完成\n## 建议下一步\n无"
+    mgr = _mgr([H.text_round(good), H.text_round(good)])
     events, emit = await _emit_collector()
     await mgr.task("写 PRD", subagent_type="林知夏", emit=emit, team_task="T1")
     t1 = load_tasks(tmp_path)[0]
     assert t1["status"] == "review", f"成功+契约过 → review（待评审）: {t1}"
     assert t1["dispatches"][0]["agent"] == "林知夏" and t1["dispatches"][0]["result"] == "success"
     assert [e for e in events if e.get("type") == "subagent_end"][0]["team_task"] == "T1"
-    # 第二次派同一员工：名字仍是「林知夏」（无 ·2）
+    # 第二次派同一员工（同一 manager、同轮计数）：名字仍是「林知夏」（无 ·2）
     events2, emit2 = await _emit_collector()
     await mgr.task("写 PRD 第二版", subagent_type="林知夏", emit=emit2, team_task="T1")
     start_cards = [b for e in events2 if e.get("type") == "assistant"
@@ -672,7 +674,8 @@ async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, mon
     assert start_cards[0].input["agent_name"] == "林知夏"
     # 回传阻塞 → blocked + note
     events3, emit3 = await _emit_collector()
-    await mgr.task("评审", subagent_type="周砚", emit=emit3, team_task="T2")
+    await _mgr([H.text_round(blocked_doc), H.text_round(blocked_doc)]).task(
+        "评审", subagent_type="周砚", emit=emit3, team_task="T2")
     t2 = next(t for t in load_tasks(tmp_path) if t["id"] == "T2")
     assert t2["status"] == "blocked" and "阻塞" in t2["note"]
     # 派单失败（超时）→ 状态不动、note 记失败
@@ -682,7 +685,7 @@ async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, mon
     assert _tt.first_line_blocked("[handoff ok]\n## 结论\n阻塞：缺数据") is False
     assert _tt.first_line_blocked("【部分成果｜超时】\n阻塞：被卡") is True
     assert _tt.on_dispatch(tmp_path, "T9", "x") is None, "不存在的任务 no-op"
-    assert mgr.budget.used_dispatch == 3
+    assert mgr.budget.used_dispatch == 2 and mgr.dispatch_log[0]["name"] == "林知夏"
 
 
 async def test_timeline_and_calendar_routes(client):

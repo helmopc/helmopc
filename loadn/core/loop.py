@@ -1152,6 +1152,8 @@ class AgentCore:
         import os as _os
         if _os.environ.get("LOADN_SESSION_ID"):
             return                          # 平台托管（webui titlegen 通道）
+        if getattr(self, "_skip_titlegen", False):
+            return                          # 子代理会话：标题=派发 description，不再起小模型
         if not first_user_text.strip() or len(first_user_text) < 6:
             return
         from loadn.persistence import db as db_mod

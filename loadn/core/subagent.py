@@ -584,6 +584,7 @@ class SubagentManager:
                 if block:
                     extra = block + "\n\n" + extra
             core.assembler = _PatchedAssembler(core.assembler, extra)
+            core._skip_titlegen = True       # 子会话标题=description；后台 titlegen 会偷吃 provider 轮次
 
             # 归属转发（子N· 工具/thinking/text → 主 emit）
             fwd_emit = None
