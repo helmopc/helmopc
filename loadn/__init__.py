@@ -12,7 +12,7 @@ import os
 import shutil
 from pathlib import Path
 
-__version__ = "0.7.100"
+__version__ = "0.7.101"
 
 
 def loadn_home() -> Path:

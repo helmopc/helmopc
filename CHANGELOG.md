@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+## [0.7.101] - 2026-12-17
+
+> 随版生效：团队多任务流程修复批（评审 P1×6/P2×10）、团队预算熔断可配+缺省上调（schema rev28：agent_runs 幂等键含子会话，升级时自动重建表）、改进清单 P0 批（后台任务持引用 / canary·admit 不再静默 / dependabot 10 PR 合入 + npm audit 门 / 突变脚本加固）。
+
 - **团队多任务流程与逻辑修复（2026-12-16，用户「全面测试多任务的流程和逻辑，看整体和细节设计是否合理」→ 评审 P1×6/P2×10 →「全部修复」）**：
   - **派发账幂等键含子会话（schema rev28，旧库重建 `agent_runs` 表，列不变）**：`UNIQUE(session_id, turn_id, prompt_hash, sub_session_id)`
     ——同一 turn 同 prompt 的不同派单（双评审同 prompt / 失败后同 prompt 重试）此前被合并成一行（参与者「不全」、用量少记、关联派单丢）；
