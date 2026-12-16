@@ -137,6 +137,8 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
         working-directory: ui
+      - run: npm audit --audit-level=high    # 2026-12-17 改进清单 P0-4：依赖安全门（high/critical 即红；修法通常是 npm audit fix）
+        working-directory: ui
       - run: npm run build
         working-directory: ui
 
@@ -174,6 +176,8 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
+        working-directory: ui
+      - run: npm audit --audit-level=high    # 2026-12-17 改进清单 P0-4：依赖安全门（high/critical 即红；修法通常是 npm audit fix）
         working-directory: ui
       - run: npm run build
         working-directory: ui
