@@ -52,7 +52,8 @@ from .config import PATHS
 # rev26：团队控制面（2026-12-16 复查）——agent_runs（子代理派发账：幂等键/
 #        usage/时长/交接契约状态；员工「出勤中」与成本面板的真源）+
 #        org_employees.max_turns/bash_mode/risk_tier（执行面三键）
-SCHEMA_REV = 26
+# rev27：协作展示批（2026-12-16）——agent_runs.team_task（派单↔任务单联动键）
+SCHEMA_REV = 27
 from .util import iso
 
 # PERF-1：已完成 executescript+_migrate 的库路径（进程内短路，见 conn()）
@@ -339,6 +340,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (         -- rev26：子代理派发账（
   usage_json TEXT,                    -- {input_tokens,output_tokens,cache_*}
   error TEXT,
   started_at TEXT, ended_at TEXT,
+  team_task TEXT,                    -- rev27：关联的任务单 id（Task(team_task=…)）
   UNIQUE(session_id, turn_id, prompt_hash)
 );
 CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id, id);
@@ -595,6 +597,10 @@ def _migrate(c: sqlite3.Connection) -> None:
         if ocols and col not in ocols:
             c.execute(f"ALTER TABLE org_employees ADD COLUMN {col} {ddl}")
 
+    # rev27（协作展示）：agent_runs.team_task（旧库补列；新表走 SCHEMA）
+    rcols = {r["name"] for r in c.execute("PRAGMA table_info(agent_runs)")}
+    if rcols and "team_task" not in rcols:
+        c.execute("ALTER TABLE agent_runs ADD COLUMN team_task TEXT")
     # rev23（EX）：scheduled_jobs.exempt_dormant 值守豁免列（旧库补列；新表走
     # SCHEMA）。生产实证 c5cb 虚拟币 7×24 轻值守：无行情短回复是正常形态，
     # dormant 门（v0.7.72 宁可误暂停）对它就是误伤——每 5 轮停一次、用户手动

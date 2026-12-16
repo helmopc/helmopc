@@ -284,7 +284,10 @@ interface Store {
   theme: 'dark' | 'light';
   /** 属性面板（右面板第一 tab）：detail 附加字段 + tab/面板开合 + egress 刷新信号 */
   sessionExtras: SessionExtras | null;
-  rightTab: 'properties' | 'artifacts' | 'files' | 'team';
+  rightTab: 'properties' | 'artifacts' | 'files' | 'team' | 'calendar';
+  /** 日历/看板跳转：定位到该 turn 的首条消息（ChatStream 滚动+高亮；null=清除） */
+  focusTurnId: number | null;
+  setFocusTurnId: (id: number | null) => void;
   panelOpen: boolean;
   egressTick: number;
   /** 主区活动 tab：'chat' | 's:<subtaskId>' | 'a:<agentKey>' | 'f:<path>' */
@@ -393,6 +396,7 @@ export const useStore = create<Store>((set, get) => ({
   sessionExtras: null,
   modelMenu: null,
   rightTab: 'artifacts',
+  focusTurnId: null,
   // 桌面默认开右面板；窄屏它是遮盖式抽屉，默认收起（原 SessionView 本地态）
   panelOpen: typeof window !== 'undefined' && window.innerWidth > 900,
   egressTick: 0,
@@ -403,6 +407,7 @@ export const useStore = create<Store>((set, get) => ({
   composeReq: null,
 
   setRightTab(t) { set({ rightTab: t }); },
+  setFocusTurnId(id) { set({ focusTurnId: id }); },
   setPanelOpen(v) { set({ panelOpen: v }); },
   setMainTab(t) { set({ mainTab: t }); },
   setAgentFilter(key) { set({ agentFilter: key }); },

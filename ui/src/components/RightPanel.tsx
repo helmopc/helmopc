@@ -4,6 +4,7 @@ import type { ArtifactInfo, TurnInfo } from '../stores/sessions';
 import { api, withToken, MAX_UPLOAD_BYTES, fmtBytes } from '../api/client';
 import PropertiesPanel from './PropertiesPanel';
 import TeamBoard from './TeamBoard';
+import CalendarTab from './CalendarTab';
 import { Folder, FileDoc, ChevronDown, ChevronRight, Download, Pin } from './icons';
 import { toast } from '../stores/toasts';
 import { askConfirm } from '../stores/confirm';
@@ -21,7 +22,7 @@ function fmtArtTime(ms: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
 }
 
-type Tab = 'properties' | 'artifacts' | 'files' | 'team';
+type Tab = 'properties' | 'artifacts' | 'files' | 'team' | 'calendar';
 
 /** 交付物/产出物联动筛选条件（store.artifactScope） */
 type ArtScope = number | 'global' | null;
@@ -109,13 +110,14 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
   return (
     <aside className="right-panel">
       <div className="panel-tabs">
-        {(['properties', 'artifacts', 'files', 'team'] as Tab[]).map(t => (
+        {(['properties', 'artifacts', 'files', 'team', 'calendar'] as Tab[]).map(t => (
           <button key={t} className={`tab ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)}>
             {t === 'properties' ? '属性'
               : t === 'artifacts'
                 ? scope == null ? `产物 (${artifacts.length})`
                   : `产物 (${scopeArtifacts(artifacts, turns, scope).length}/${artifacts.length})`
                 : t === 'team' ? `团队${teamOpen != null ? ` (${teamOpen})` : ''}`
+                : t === 'calendar' ? '日历'
                 : '工作区'}
           </button>
         ))}
@@ -127,6 +129,9 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
         {tab === 'files' && <WorkspaceTab tree={tree} onOpenFile={onOpenFile} refresh={refreshTree} />}
         {tab === 'team' && (currentSid
           ? <TeamBoard sid={currentSid} profile={sessInfo?.profile || ''} />
+          : <div className="tb-empty">选择一个会话</div>)}
+        {tab === 'calendar' && (currentSid
+          ? <CalendarTab sid={currentSid} onOpenFile={onOpenFile} />
           : <div className="tb-empty">选择一个会话</div>)}
       </div>
     </aside>

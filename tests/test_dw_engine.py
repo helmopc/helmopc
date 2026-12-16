@@ -112,9 +112,10 @@ def test_pick_name_forced_employee_identity(tmp_path):
     # 点名员工：名字=员工名（不吃池）
     assert mgr._pick_name(forced="郑明衡") == "郑明衡"
     assert mgr._pick_name(forced="林知夏") == "林知夏"
-    # 同名并发：防撞 ·N
+    # 同一员工一轮内再次派发：仍是员工名（不加 ·N——身份唯一键是 (turn, sub_N)；
+    # 后缀会让宿主/Agent 视图把「郑明衡·3」当成另一个人，2026-12-16 协作展示批）
     mgr._n = 3
-    assert mgr._pick_name(forced="郑明衡") == "郑明衡·3"
+    assert mgr._pick_name(forced="郑明衡") == "郑明衡"
     # 未 forced：池取名不变（回归）
     assert mgr._pick_name() in {"陈沐阳", "林晓悦"}
     # task() 派发链：custom_types 判据——点名员工的 Task 卡 agent_name=员工名

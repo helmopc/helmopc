@@ -1339,7 +1339,7 @@ class Engine:
                 row = {k: ev.get(k) for k in (
                     "prompt_hash", "sub_session_id", "agent_name", "subagent_type",
                     "status", "usage", "num_turns", "duration_ms", "error",
-                    "handoff_ok", "handoff_missing", "started_at")}
+                    "handoff_ok", "handoff_missing", "started_at", "team_task")}
                 row["session_id"] = sid
                 row["turn_id"] = tid
                 if not row.get("agent_name") and cid in at.agent_names:

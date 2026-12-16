@@ -58,8 +58,8 @@ def team_tasks(sid: str = ""):
     with db_mod.conn() as c:
         runs = [db_mod.to_dict(r) for r in c.execute(
             "SELECT agent_name, subagent_type, status, duration_ms, handoff_ok,"
-            " ended_at FROM agent_runs WHERE session_id=? ORDER BY id DESC LIMIT 200",
-            (sid,))]
+            " ended_at, team_task, started_at FROM agent_runs WHERE session_id=?"
+            " ORDER BY id DESC LIMIT 200", (sid,))]
     by_owner: dict[str, dict] = {}
     for r in runs:
         nm = r["agent_name"] or r["subagent_type"] or ""
@@ -69,8 +69,13 @@ def team_tasks(sid: str = ""):
             s["running"] += 1
         if r["ended_at"] and (s["last"] is None or r["ended_at"] > s["last"]["ended_at"]):
             s["last"] = r
+    linked: dict[str, list] = {}
+    for r in runs:
+        if r.get("team_task"):
+            linked.setdefault(str(r["team_task"]), []).append(r)
     for t in tasks:
         t["agent"] = by_owner.get(t.get("owner") or "", {"running": 0, "runs": 0, "last": None})
+        t["linked_runs"] = linked.get(str(t.get("id")), [])[:6]
     report = ws / "work" / "team" / "REPORT.md"
     return {"sid": sid, "source": source, "tasks": tasks,
             "report_ok": report.is_file() and "评审结论" in report.read_text(
@@ -88,3 +93,103 @@ def team_runs(sid: str = "", limit: int = 100):
             " started_at, ended_at FROM agent_runs WHERE session_id=? ORDER BY id DESC LIMIT ?",
             (sid, max(1, min(500, limit))))]
     return {"sid": sid, "runs": rows}
+
+
+@router.get("/team/timeline")
+def team_timeline(sid: str = "", limit: int = 300):
+    """协作时间线数据：turns（id/status/起止）+ agent_runs（含 team_task/子会话 id）。
+    前端画甘特条：同一 turn 内重叠的 run 条=真实并发；按 agent_name 分泳道。"""
+    _get_session_or_404(sid)
+    with db_mod.conn() as c:
+        turns = [db_mod.to_dict(r) for r in c.execute(
+            "SELECT id, status, started_at, finished_at, duration_s FROM turns"
+            " WHERE session_id=? ORDER BY id DESC LIMIT ?", (sid, max(1, min(500, limit))))]
+        runs = [db_mod.to_dict(r) for r in c.execute(
+            "SELECT id, turn_id, sub_session_id, agent_name, subagent_type, status,"
+            " handoff_ok, duration_ms, started_at, ended_at, team_task, usage_json"
+            " FROM agent_runs WHERE session_id=? ORDER BY id", (sid,))]
+    for r in runs:
+        r.pop("usage_json", None)
+    return {"sid": sid, "turns": turns[::-1], "runs": runs}
+
+
+@router.get("/team/calendar")
+def team_calendar(sid: str = "", frm: str = "", to: str = ""):
+    """日历（超长任务按天回看）：from/to=YYYY-MM-DD（缺省=会话最近 42 天）。
+    按天聚合 turns / agent runs / artifacts / 消息数 + 当天条目（可跳转：
+    turn→对话定位，run→agent 视角，artifact→文件）。"""
+    import datetime as _dt
+
+    sess = _get_session_or_404(sid)
+    with db_mod.conn() as c:
+        row = c.execute("SELECT MIN(created_at) a, MAX(created_at) b FROM messages"
+                        " WHERE session_id=?", (sid,)).fetchone()
+    lo = (frm or (row["a"] or "")[:10] if (row and row["a"]) else frm) or None
+    hi = to or None
+    if not lo or not hi:
+        end = _dt.date.fromisoformat(hi) if hi else _dt.date.today()
+        start = _dt.date.fromisoformat(lo) if lo else end - _dt.timedelta(days=41)
+        if (end - start).days > 370:
+            start = end - _dt.timedelta(days=370)
+        lo, hi = start.isoformat(), end.isoformat()
+    lo_ts, hi_ts = f"{lo}T00:00:00", f"{hi}T23:59:59"
+    days: dict[str, dict] = {}
+    d0 = _dt.date.fromisoformat(lo)
+    d1 = _dt.date.fromisoformat(hi)
+    while d0 <= d1:
+        days[d0.isoformat()] = {"turns": 0, "runs": 0, "artifacts": 0, "msgs": 0,
+                                "agents": set(), "titles": []}
+        d0 += _dt.timedelta(days=1)
+    entries: list[dict] = []
+    with db_mod.conn() as c:
+        for r in c.execute("SELECT id, status, started_at, finished_at, duration_s FROM turns"
+                           " WHERE session_id=? AND started_at>=? AND started_at<=? ORDER BY id",
+                           (sid, lo_ts, hi_ts)):
+            day = (r["started_at"] or "")[:10]
+            if day in days:
+                days[day]["turns"] += 1
+            entries.append({"kind": "turn", "day": day, "ts": r["started_at"], "id": r["id"],
+                            "status": r["status"], "dur": r["duration_s"],
+                            "title": _turn_title(c, sid, r["id"])})
+        for r in c.execute("SELECT id, turn_id, agent_name, subagent_type, status, started_at,"
+                           " ended_at, duration_ms, team_task, handoff_ok FROM agent_runs"
+                           " WHERE session_id=? AND started_at>=? AND started_at<=? ORDER BY id",
+                           (sid, lo_ts, hi_ts)):
+            day = (r["started_at"] or "")[:10]
+            if day in days:
+                days[day]["runs"] += 1
+                if r["agent_name"]:
+                    days[day]["agents"].add(r["agent_name"])
+            entries.append({"kind": "run", "day": day, "ts": r["started_at"], "id": r["id"],
+                            "turn_id": r["turn_id"], "agent": r["agent_name"], "type": r["subagent_type"], "status": r["status"],
+                            "dur": (r["duration_ms"] or 0) / 1000.0, "task": r["team_task"],
+                            "handoff": r["handoff_ok"]})
+        for r in c.execute("SELECT id, path, title, agent_name, created_at FROM artifacts"
+                           " WHERE session_id=? AND created_at>=? AND created_at<=? ORDER BY id",
+                           (sid, lo_ts, hi_ts)):
+            day = (r["created_at"] or "")[:10]
+            if day in days:
+                days[day]["artifacts"] += 1
+                if r["title"]:
+                    days[day]["titles"].append(r["title"][:40])
+            entries.append({"kind": "artifact", "day": day, "ts": r["created_at"], "id": r["id"],
+                            "path": r["path"], "title": r["title"], "agent": r["agent_name"]})
+        for r in c.execute("SELECT substr(created_at,1,10) d, COUNT(*) n FROM messages"
+                           " WHERE session_id=? AND created_at>=? AND created_at<=? GROUP BY d",
+                           (sid, lo_ts, hi_ts)):
+            if r["d"] in days:
+                days[r["d"]]["msgs"] = int(r["n"])
+    out_days = []
+    for k in sorted(days):
+        v = days[k]
+        v["agents"] = sorted(v["agents"])
+        v["titles"] = v["titles"][:3]
+        out_days.append({"day": k, **v, "activity": v["turns"] * 3 + v["runs"] * 2 + v["artifacts"]})
+    _ = sess
+    return {"sid": sid, "from": lo, "to": hi, "days": out_days, "entries": entries}
+
+
+def _turn_title(c, sid: str, tid: int) -> str:
+    r = c.execute("SELECT content FROM messages WHERE session_id=? AND turn_id=?"
+                  " AND role='user' ORDER BY id LIMIT 1", (sid, tid)).fetchone()
+    return (r["content"] or "")[:60] if r else ""

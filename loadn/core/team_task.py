@@ -162,3 +162,76 @@ class TeamTaskTool(Tool):
             return (f"已更新 {tid}：{t.get('owner')}｜{t.get('title')} → {t.get('status')}"
                     f"（retries={t.get('retries', 0)}）")
         raise ToolError(f"action 需为 create/update/list（收到 {action!r}）")
+
+
+# ---------------------------------------------------------------- 派单联动（任务分配机制）
+# Task(team_task="T1") 派单时自动 todo/blocked→doing；回传后按结果自动落状态：
+#   success + 首行「阻塞：」→ blocked（note 记阻塞原因）
+#   success + 契约未过        → doing（note 记缺节，等 lead 退回重做）
+#   success + 契约过/未校验   → review（待评审）
+#   error/timeout/stopped     → 状态不动，note 记「派单失败：<status>」
+# lead 仍可用 update 显式改状态；自动转移只前进不后退（review→done 由评审/lead 决定）。
+def _ts() -> str:
+    import datetime as _dt
+    return _dt.datetime.now().strftime("%m-%d %H:%M")
+
+
+def _find(tasks: list[dict], task_id: str) -> dict | None:
+    return next((t for t in tasks if str(t.get("id")) == task_id), None)
+
+
+def on_dispatch(cwd: Path, task_id: str, agent_name: str) -> str | None:
+    """派单即登记：任务存在且未终态 → doing（历史记派单人与时刻）。返回新状态或 None。"""
+    tasks = load_tasks(cwd)
+    t = _find(tasks, task_id)
+    if t is None or t.get("status") in ("done", "failed"):
+        return None
+    prev = str(t.get("status") or "todo")
+    if prev != "doing":
+        t["status"] = "doing"
+    t.setdefault("history", []).append(f"{_ts()} 派单→{agent_name}（{prev}→doing）")
+    t.setdefault("dispatches", []).append({"agent": agent_name, "at": _ts()})
+    save_tasks(cwd, tasks)
+    return "doing"
+
+
+def on_result(cwd: Path, task_id: str, status: str, handoff_ok: bool | None,
+              blocked: bool, agent_name: str = "") -> str | None:
+    """回传后自动落状态（见模块说明）。返回新状态或 None（任务不存在/终态）。"""
+    tasks = load_tasks(cwd)
+    t = _find(tasks, task_id)
+    if t is None or t.get("status") in ("done", "failed"):
+        return None
+    prev = str(t.get("status") or "todo")
+    new, note = prev, ""
+    if status == "success":
+        if blocked:
+            new, note = "blocked", f"{agent_name} 回传阻塞（首行「阻塞：」）"
+        elif handoff_ok is False:
+            new, note = "doing", f"{agent_name} 交接契约未过，待退回重做"
+        else:
+            new, note = "review", f"{agent_name} 已交付，待评审"
+    else:
+        note = f"派单失败：{status}"
+    if new != prev:
+        t["status"] = new
+    if note:
+        t["note"] = note[:400]
+    t.setdefault("history", []).append(f"{_ts()} 回传 {status}（{prev}→{t.get('status')}）")
+    if t.get("dispatches"):
+        for d in reversed(t["dispatches"]):
+            if not d.get("result"):
+                d["result"] = status
+                break
+    save_tasks(cwd, tasks)
+    return str(t.get("status")) if new != prev else None
+
+
+def first_line_blocked(text: str) -> bool:
+    """引擎回传正文是否以「阻塞：」开头（剥离引擎前置的机器头/部分成果/预算行）。"""
+    for ln in (text or "").splitlines():
+        s = ln.strip()
+        if not s or s.startswith(("[handoff ", "【部分成果", "[团队预算]", "（子代理未正常结束")):
+            continue
+        return s.startswith("阻塞：")
+    return False

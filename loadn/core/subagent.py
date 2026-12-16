@@ -321,6 +321,11 @@ class SubagentManager:
         只读零竞态。此前是 random.sample 随机取样（设计稿写的是 FIFO，
         且 used_at 从未被写——两头都不成立）。"""
         if forced:
+            # 点名员工（自定义类型）不加「·N」后缀：身份唯一键是 (turn, sub_N)，
+            # 同一员工一轮内多次派发仍是同一个人——后缀会让宿主/Agent 视图把
+            # 「周砚·2」当成另一个人（2026-12-16 协作展示批）；池名仍按原规则防撞
+            if forced in self.custom_types:
+                return forced
             name = forced if forced not in self._used_names \
                 else f"{forced}·{self._n}"
             self._used_names.add(name)
@@ -458,7 +463,8 @@ class SubagentManager:
                    description: str = "", emit=None, *,
                    timeout_s: float | None = None,
                    max_turns: int | None = None,
-                   handoff: str | None = None) -> str:
+                   handoff: str | None = None,
+                   team_task: str | None = None) -> str:
         """跑一个子代理。emit 非空时外发 claude 形 Task 卡片事件（开始/结束）
         ——宿主 UI 渲染成工具卡，并行扇出期不再黑屏（2026-09-18：调研任务拆
         3 子代理跑 7 分钟零反馈的实况归因）。
@@ -508,6 +514,12 @@ class SubagentManager:
             # 人卡合一：subagent_type 命中自定义类型时 agent_name 用员工名
             agent_name = self._pick_name(
                 forced=stype if stype in self.custom_types else None)
+            if team_task:
+                try:                                   # 任务单联动：派单即 doing
+                    from loadn.core import team_task as _tt
+                    _tt.on_dispatch(self.cwd, str(team_task)[:16], agent_name)
+                except Exception as e:                 # noqa: BLE001 联动失败不伤派单
+                    log.warning("team_task on_dispatch 失败：%s", e)
             if emit is not None:
                 from loadn.types import Message as _Msg
                 from loadn.types import ToolUseBlock as _TUB
@@ -663,6 +675,7 @@ class SubagentManager:
             "type": stype, "name": agent_name, "t": started_iso,
             "status": "timeout" if timed_out else summary.subtype,
             "duration_ms": int((time.time() - t0) * 1000)})
+        run_status = "timeout" if timed_out else summary.subtype
         # ---- 五节交接契约确定性校验（B1）
         hres = None
         if hmode == "five_section":
@@ -680,10 +693,21 @@ class SubagentManager:
             text = self.budget.note() + "（已达 80%，请收束）\n" + text
         if len(text) > TASK_OUTPUT_MAX_CHARS:
             text = text[:TASK_OUTPUT_MAX_CHARS] + "…[截断]"
+        if team_task:
+            try:                                   # 任务单联动：按结果自动落状态
+                from loadn.core import team_task as _tt
+                _tt.on_result(self.cwd, str(team_task)[:16], run_status,
+                              None if hres is None else bool(hres.ok),
+                              _tt.first_line_blocked(text)
+                              or bool(hres is not None and hres.blocked_not_first),
+                              agent_name)
+            except Exception as e:                 # noqa: BLE001
+                log.warning("team_task on_result 失败：%s", e)
         run_info = {
             "prompt_hash": phash, "sub_session_id": sub_sid,
             "agent_name": agent_name, "subagent_type": stype,
-            "status": "timeout" if timed_out else summary.subtype,
+            "team_task": (str(team_task)[:16] if team_task else None),
+            "status": run_status,
             "usage": summary.usage or {}, "num_turns": summary.num_turns,
             "duration_ms": int((time.time() - t0) * 1000),
             "error": summary.error if (summary.subtype != "success"
@@ -821,6 +845,10 @@ class TaskTool(Tool):
                     "type": "integer",
                     "description": ("本次子代理的工具轮次上限，只能比该类型缺省小"
                                     "（员工可在组织架构页设 max_turns）")},
+                "team_task": {
+                    "type": "string",
+                    "description": ("关联的团队任务单 id（TeamTask 登记的 T1/T2…）：派单即把该任务置 doing，"
+                                    "回传后按结果自动落 review/blocked；看板据此把派单与任务对上")},
                 "handoff": {
                     "type": "string", "enum": ["five_section", "free"],
                     "description": ("回传契约：five_section=要求五节交接并对结果做"
@@ -886,7 +914,9 @@ class TaskTool(Tool):
             prompt, subagent_type=str(args.get("subagent_type") or "general"),
             description=str(args.get("description") or ""),
             emit=(ctx.extras.get("emit") if ctx is not None else None),
-            timeout_s=self.timeout_for(args), max_turns=mt, handoff=hmode or None)
+            timeout_s=self.timeout_for(args), max_turns=mt, handoff=hmode or None,
+            team_task=(str(args["team_task"]).strip()[:16]
+                       if args.get("team_task") not in (None, "") else None))
 
 
 def _iso_now() -> str:

@@ -7,6 +7,22 @@
 
 ## [Unreleased]
 
+- **多智能体协作展示与执行机制（2026-12-16，用户：「team 模式对数字员工可视化很差……不能清晰感知谁参与、做了什么；
+  Task 调用的 Agent 不全；要日历；产物 tab 折行」）**：
+  - **根因两处**：AgentChips 只渲染焦点轮的 agent（跨轮参与者消失）→「不全」；`.tab { flex:1 }` 无 nowrap →「产物 (3/97)」折行。
+  - **派单↔任务单联动机制**：`Task` 新增 `team_task` 参数——派单即把任务置 doing，回传按结果自动落 review（成功+契约过）/
+    blocked（首行「阻塞：」或阻塞不在首行）/ doing（契约未过，待退回）/ note 记「派单失败：<status>」；`subagent_end` 与
+    `agent_runs.team_task`（schema rev27）带任务 id；`profiles/team.md` 改为「TeamTask 登记 + Task 必传 team_task」。
+  - **员工身份修正**：点名员工同轮再次派发不再加「·N」后缀（身份唯一键本就是 turn+sub_N；后缀把「周砚·2」拆成另一个人）。
+  - **团队 tab 重做为协作总览**：① 参与者（agent_runs 真源 ∪ 任务单负责人：派单数/成败/累计耗时/出勤中/契约未过/最近任务，点→agent 视角）；
+    ② 协作时间线（turn×参与者甘特条，重叠=真实并发）；③ 任务单六列 + 每卡关联派单 + 退回次数 + 依赖；④ 接力顺序（按依赖列）。
+    新 API：`GET /api/team/timeline`。
+  - **日历 tab**：`GET /api/team/calendar?sid=&from=&to=`（按天聚合轮次/派单/产物/消息 + 条目）；月格热力 + 前后翻月；
+    点条目跳转：轮次→对话定位（`focusTurnId` 滚动高亮 `data-turn`）、派单→该 agent 视角、产物→文件。
+  - **AgentChips**：跨轮参与者收进「往轮参与者 N」入口 + 「协作总览」直达团队 tab。
+  - **CSS**：`.tab` nowrap/可横滚/字号降档，五个 tab（属性/产物/工作区/团队/日历）不再折行。
+  - 对赌 +2（联动/无后缀/时间线/日历路由），API 面快照 +2 端点；`tsc -b` 零错误。
+
 - **团队功能复查五批改进（2026-12-16，用户「全部改进」）**：只读复查 `artifacts/team-feature-review.md`（5 P0/11 P1/12 P2-P3，
   生产只读探针实证三硬缺口：18/24 岗 duty 为空、19/24 岗 tools=NULL 回落通用面、五节契约零运行时校验）后全部落地：
   - **数据止血**：`opc_bootstrap.ensure_roles` 回填种子员工空字段（duty/title/mbti/traits/persona，只填空不覆盖）+ def 陈旧检测

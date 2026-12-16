@@ -30,6 +30,18 @@ export default function ChatStream({ onOpenFile }: { onOpenFile?: (path: string)
   const loadingEarlier = useStore(s => s.loadingEarlier);
   const loadEarlier = useStore(s => s.loadEarlier);
   const ref = useAutoScroll(messages.length + (live?.items.length ?? 0));
+  const focusTurnId = useStore(s => s.focusTurnId);
+  useEffect(() => {
+    if (focusTurnId == null || !ref.current) return;
+    const el = ref.current.querySelector<HTMLElement>(`[data-turn="${focusTurnId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('turn-focus');
+      const t = setTimeout(() => el.classList.remove('turn-focus'), 2400);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [focusTurnId, messages.length]);
   const [histLimit, setHistLimit] = useState(HISTORY_TAIL);
   const hiddenMsgs = Math.max(0, messages.length - histLimit);
   const shown = hiddenMsgs ? messages.slice(-histLimit) : messages;
@@ -62,7 +74,7 @@ export default function ChatStream({ onOpenFile }: { onOpenFile?: (path: string)
       {hist.map(m =>
         m.role === 'user'
           ? <UserMsg key={m.id} mid={m.id} text={m.content} blocks={m.blocks_json} ts={m.created_at}
-                     onOpenFile={onOpenFile} />
+                     onOpenFile={onOpenFile} turnId={m.turn_id} />
           : <AssistantMsg key={m.id} mid={m.id} text={m.content} blocks={parseBlocks(m.blocks_json)} ts={m.created_at} hits={m.memory_hits_json} turnId={m.turn_id} />)}
       {live && <LiveTurn key={`live-${live.turnId}`} live={live} />}
       {queued.length > 0 && (
@@ -188,9 +200,9 @@ function EditBox({ initial, onSave, onCancel }:
   );
 }
 
-const UserMsg = memo(function UserMsg({ text, ts, blocks, onOpenFile, retractable, onRetract, mid }:
+const UserMsg = memo(function UserMsg({ text, ts, blocks, onOpenFile, retractable, onRetract, mid, turnId }:
   { text: string; ts: string; blocks?: string | null; mid?: number;
-    onOpenFile?: (path: string) => void;
+    onOpenFile?: (path: string) => void; turnId?: number | null;
     retractable?: boolean; onRetract?: () => void }) {
   const atts = parseAttachments(blocks);
   const { editMessage } = useStore();
@@ -202,7 +214,7 @@ const UserMsg = memo(function UserMsg({ text, ts, blocks, onOpenFile, retractabl
     catch (e) { toast(`保存失败：${e instanceof Error ? e.message : e}`, false); }
   };
   return (
-    <div className="msg user">
+    <div className="msg user" data-turn={turnId ?? undefined}>
       <div className="msg-user-row">
         {retractable && (
           <button className="retract-btn" title="撤回（还在排队，尚未执行）"
@@ -288,7 +300,7 @@ const AssistantMsg = memo(function AssistantMsg({ text, blocks, ts, mid, hits, t
     catch { return []; }
   })();
   return (
-    <div className="msg assistant">
+    <div className="msg assistant" data-turn={turnId ?? undefined}>
       {parsedHits.length > 0 && <MemoryChips mid={mid} hits={parsedHits} />}
       {lastTodos && <TodoList todos={lastTodos.todos} />}
       {flow.length > 0 && (interleaved ? (

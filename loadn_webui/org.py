@@ -1090,9 +1090,10 @@ def record_agent_run(c: sqlite3.Connection, row: dict) -> None:
     c.execute(
         "INSERT INTO agent_runs(session_id, turn_id, sub_session_id, agent_name,"
         " subagent_type, status, prompt_hash, handoff_ok, handoff_missing,"
-        " duration_ms, num_turns, usage_json, error, started_at, ended_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        " duration_ms, num_turns, usage_json, error, started_at, ended_at, team_task)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         " ON CONFLICT(session_id, turn_id, prompt_hash) DO UPDATE SET"
+        " team_task=COALESCE(excluded.team_task, team_task),"
         " status=excluded.status, handoff_ok=excluded.handoff_ok,"
         " handoff_missing=excluded.handoff_missing, duration_ms=excluded.duration_ms,"
         " num_turns=excluded.num_turns, usage_json=excluded.usage_json,"
@@ -1107,7 +1108,8 @@ def record_agent_run(c: sqlite3.Connection, row: dict) -> None:
          row.get("duration_ms"), row.get("num_turns"),
          (_json.dumps(usage, ensure_ascii=False) if usage else None),
          (str(row["error"])[:400] if row.get("error") else None),
-         row.get("started_at"), row.get("ended_at") or iso()))
+         row.get("started_at"), row.get("ended_at") or iso(),
+         (str(row["team_task"])[:16] if row.get("team_task") else None)))
 
 
 def note_agent_run(row: dict) -> None:

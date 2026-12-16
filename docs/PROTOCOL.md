@@ -100,6 +100,9 @@ Task 工具（SubagentManager）在 `assistant`/`user` 事件里以三段形状�
 - 并发（同上增补）：同一 assistant 消息里**连续的 Task 调用并发执行**（信号量 `SUBAGENT_CONCURRENCY`），
   其余工具串行保序；多条 Task 的开始卡会先于任一子活动到达，子活动仍按 `子N·` 归属，结束卡按完成序到达。
 - 未知 `subagent_type`（含已停用员工）→ 不派发，结束卡 `is_error=true`、正文「未知子代理类型/数字员工: X」。
+- `agent_name` 后缀语义（v1.3，2026-12-16 协作展示批）：只有**临时工池名**撞名追加 `·N`；点名员工
+  （自定义类型）同轮再次派发仍是员工名（身份唯一键=turn+`sub_N`）。`subagent_end` 增 `team_task`
+  （Task 入参，派单↔任务单联动键，宿主落 `agent_runs.team_task`）。
 - PreToolUse 钩子 payload 增补：子代理派发时附带 `hook_meta`（`agent_name` / `subagent_type` / `risk_tier` /
   `bash_readonly`），宿主 `policy-check` 据此对 R3/R4 员工的 Bash 命令硬门（见 docs/EXTENDING.md §6b）。
 - 宿主（webui）派生的 `agent_id`/`agent_n`/`agent_role` 等结构化字段不属
