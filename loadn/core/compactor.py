@@ -234,7 +234,7 @@ def _file_ledger(dropped: list[Message]) -> str:
             fp = b.input.get("file_path") or b.input.get("notebook_path")
             if not isinstance(fp, str) or not fp:
                 continue
-            if b.name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+            if b.name not in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
                 if fp not in writes:
                     writes.append(fp)
             elif b.name == "Read" and fp not in reads:

@@ -82,15 +82,19 @@ jobs:
           DMG_DIR=desktop/shell/src-tauri/target/aarch64-apple-darwin/release/bundle
           ls -la "$DMG_DIR" 2>/dev/null || true
           if ! compgen -G "$DMG_DIR/dmg/*.dmg" > /dev/null; then
+            # 2026-12-17 改进清单 P0-6：annotations 每 step 只露前 10 条（v0.7.100 实证只看到
+            # grep 命中的 thiserror 噪音，build.log 尾被截）→ 最有信息量的尾行排最前、去 ANSI、
+            # error 词边界匹配；全文仍落 step 日志
+            strip_ansi() { sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g'; }
             {
-              echo "NO_DMG：bundle/dmg 下无 *.dmg"
-              echo "--- ls bundle/ ---"; ls -la "$DMG_DIR" 2>&1 | head -15
-              echo "--- find *.dmg / *.app ---"; find desktop/shell/src-tauri/target -name '*.dmg' -o -name '*.app' | head -20
-              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|error' desktop/shell/build.log | tail -25 | cut -c1-300
-              echo "--- build.log 尾 ---"; tail -15 desktop/shell/build.log | cut -c1-300
+              echo "NO_DMG：bundle/dmg 下无 *.dmg（退出码/错误行通常在 build.log 尾）"
+              echo "--- build.log 尾 20 行 ---"; tail -20 desktop/shell/build.log | strip_ansi | cut -c1-300
+              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|\berror\b|failed|panicked' desktop/shell/build.log | strip_ansi | tail -15 | cut -c1-300
+              echo "--- find *.dmg / *.app ---"; find desktop/shell/src-tauri/target -name '*.dmg' -o -name '*.app' | head -10
+              echo "--- ls bundle/ ---"; ls -la "$DMG_DIR" 2>&1 | head -10
             } > /tmp/gate.txt
-            # 证据抬进 annotations（匿名 API 可读）：每行一条 ::error::
-            while IFS= read -r line; do echo "::error title=NO_DMG::$line"; done < /tmp/gate.txt
+            # 证据抬进 annotations（匿名 API 可读）：每行一条 ::error::，只抬前 10 行（超出被 GitHub 截掉）
+            head -10 /tmp/gate.txt | while IFS= read -r line; do echo "::error title=NO_DMG::$line"; done
             cat /tmp/gate.txt
             exit 1
           fi
@@ -137,15 +141,17 @@ jobs:
           MSI_DIR=desktop/shell/src-tauri/target/x86_64-pc-windows-msvc/release/bundle
           ls -la "$MSI_DIR" 2>/dev/null || true
           if ! compgen -G "$MSI_DIR/msi/*.msi" > /dev/null; then
+            # 同 mac 产件门：build.log 尾最前、去 ANSI、只抬前 10 行进 annotations（v0.7.100 实证
+            # WiX 报「created file symlink …」后 exit 2，但尾行被 annotations 截掉看不到上下文）
+            strip_ansi() { sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g'; }
             {
-              echo "NO_MSI：bundle/msi 下无 *.msi"
-              echo "--- ls bundle/ ---"; ls -la "$MSI_DIR" 2>&1 | head -15
-              echo "--- find *.msi ---"; find desktop/shell/src-tauri/target -name '*.msi' | head -20
-              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|error' desktop/shell/build.log | tail -25 | cut -c1-300
-              echo "--- build.log 尾 ---"; tail -15 desktop/shell/build.log | cut -c1-300
+              echo "NO_MSI：bundle/msi 下无 *.msi（退出码/错误行通常在 build.log 尾）"
+              echo "--- build.log 尾 20 行 ---"; tail -20 desktop/shell/build.log | strip_ansi | cut -c1-300
+              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|\berror\b|failed|symlink|LGHT|ICE[0-9]' desktop/shell/build.log | strip_ansi | tail -15 | cut -c1-300
+              echo "--- find *.msi ---"; find desktop/shell/src-tauri/target -name '*.msi' | head -10
+              echo "--- ls bundle/ ---"; ls -la "$MSI_DIR" 2>&1 | head -10
             } > /tmp/gate.txt
-            # 证据抬进 annotations（匿名 API 可读）：每行一条 ::error::
-            while IFS= read -r line; do echo "::error title=NO_MSI::$line"; done < /tmp/gate.txt
+            head -10 /tmp/gate.txt | while IFS= read -r line; do echo "::error title=NO_MSI::$line"; done
             cat /tmp/gate.txt
             exit 1
           fi
