@@ -11,6 +11,9 @@ on:
       - "desktop/**"
       - ".github/workflows/desktop*.yml"
 
+permissions:
+  contents: read
+
 jobs:
   shell-check:
     uses: ./.github/workflows/desktop-shell-check.yml

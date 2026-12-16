@@ -14,11 +14,15 @@ on:
   push:
     tags: ['v*']
 
+# 最小权限（2026-12-17 开源项目自检）：全部 job 只读；release job 自行提到 contents: write
+permissions:
+  contents: read
+
 jobs:
   rootfs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v7
@@ -52,7 +56,7 @@ jobs:
     needs: [rootfs, shell-check]
     runs-on: macos-15   # arm64：VZ/vfkit 原生环境
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -77,38 +81,30 @@ jobs:
           npx tauri build --target aarch64-apple-darwin \
             --config '{"bundle":{"targets":["dmg"],"resources":{"../../image/dist-platform/":"vm-assets/"}}}' \
             --bundles dmg --verbose 2>&1 | tee build.log
-      - name: 产件门（dmg 必须在位，不在位带 find 证据红）
-        run: |
-          DMG_DIR=desktop/shell/src-tauri/target/aarch64-apple-darwin/release/bundle
-          ls -la "$DMG_DIR" 2>/dev/null || true
-          if ! compgen -G "$DMG_DIR/dmg/*.dmg" > /dev/null; then
-            # 2026-12-17 改进清单 P0-6：annotations 每 step 只露前 10 条（v0.7.100 实证只看到
-            # grep 命中的 thiserror 噪音，build.log 尾被截）→ 最有信息量的尾行排最前、去 ANSI、
-            # error 词边界匹配；全文仍落 step 日志
-            strip_ansi() { sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g'; }
-            {
-              echo "NO_DMG：bundle/dmg 下无 *.dmg（退出码/错误行通常在 build.log 尾）"
-              echo "--- build.log 尾 20 行 ---"; tail -20 desktop/shell/build.log | strip_ansi | cut -c1-300
-              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|\berror\b|failed|panicked' desktop/shell/build.log | strip_ansi | tail -15 | cut -c1-300
-              echo "--- find *.dmg / *.app ---"; find desktop/shell/src-tauri/target -name '*.dmg' -o -name '*.app' | head -10
-              echo "--- ls bundle/ ---"; ls -la "$DMG_DIR" 2>&1 | head -10
-            } > /tmp/gate.txt
-            # 证据抬进 annotations（匿名 API 可读）：每行一条 ::error::，只抬前 10 行（超出被 GitHub 截掉）
-            head -10 /tmp/gate.txt | while IFS= read -r line; do echo "::error title=NO_DMG::$line"; done
-            cat /tmp/gate.txt
-            exit 1
-          fi
+          rc=${PIPESTATUS[0]}; echo "TAURI_BUILD_RC=$rc"; exit "$rc"
+      - name: 产件门（dmg 必须在位，不在位带证据红）
+        # 2026-12-17 自检：产物在工作区根 desktop/shell/target/（不是 src-tauri/target/）；
+        # 门脚本自带 set +e（-eo pipefail 下 grep 无命中会提前杀死诊断）——见脚本头注释
+        run: bash desktop/image/bundle-gate.sh mac
+      - name: 构建日志留档（产件门红时也要能看 build.log）
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-build-log-macos
+          path: desktop/shell/build.log
+          retention-days: 14
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: loadn-macos
-          path: desktop/shell/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          path: desktop/shell/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           retention-days: 14
 
   windows:
     needs: [rootfs, shell-check]
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -135,30 +131,23 @@ jobs:
           npx tauri build --target x86_64-pc-windows-msvc \
             --config '{"bundle":{"targets":["msi"],"resources":{"../../image/dist-platform/":"vm-assets/"}}}' \
             --bundles msi --verbose 2>&1 | tee build.log
-      - name: 产件门（msi 必须在位，不在位带 find 证据红）
+          rc=${PIPESTATUS[0]}; echo "TAURI_BUILD_RC=$rc"; exit "$rc"
+      - name: 产件门（msi 必须在位，不在位带证据红）
         shell: bash
-        run: |
-          MSI_DIR=desktop/shell/src-tauri/target/x86_64-pc-windows-msvc/release/bundle
-          ls -la "$MSI_DIR" 2>/dev/null || true
-          if ! compgen -G "$MSI_DIR/msi/*.msi" > /dev/null; then
-            # 同 mac 产件门：build.log 尾最前、去 ANSI、只抬前 10 行进 annotations（v0.7.100 实证
-            # WiX 报「created file symlink …」后 exit 2，但尾行被 annotations 截掉看不到上下文）
-            strip_ansi() { sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g'; }
-            {
-              echo "NO_MSI：bundle/msi 下无 *.msi（退出码/错误行通常在 build.log 尾）"
-              echo "--- build.log 尾 20 行 ---"; tail -20 desktop/shell/build.log | strip_ansi | cut -c1-300
-              echo "--- build.log bundle/skip/warn/error 行 ---"; grep -n -i -E 'bundl|skip|warn|\berror\b|failed|symlink|LGHT|ICE[0-9]' desktop/shell/build.log | strip_ansi | tail -15 | cut -c1-300
-              echo "--- find *.msi ---"; find desktop/shell/src-tauri/target -name '*.msi' | head -10
-              echo "--- ls bundle/ ---"; ls -la "$MSI_DIR" 2>&1 | head -10
-            } > /tmp/gate.txt
-            head -10 /tmp/gate.txt | while IFS= read -r line; do echo "::error title=NO_MSI::$line"; done
-            cat /tmp/gate.txt
-            exit 1
-          fi
+        # 同 mac：产物在 desktop/shell/target/<triple>/release/bundle/msi/；门脚本自带 set +e
+        run: bash desktop/image/bundle-gate.sh win
+      - name: 构建日志留档（产件门红时也要能看 build.log）
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-build-log-windows
+          path: desktop/shell/build.log
+          retention-days: 14
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: loadn-windows
-          path: desktop/shell/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
+          path: desktop/shell/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
           retention-days: 14
 
   release:
