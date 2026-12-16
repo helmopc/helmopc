@@ -154,6 +154,19 @@ github.com / arxiv.org / 2captcha.com / opencode.ai / llm-gw.internal 等
 | `LOADN_API_BASE` | `loadn-web` CLI 访问本机 API 的基址（缺省 `http://127.0.0.1:<server.port>`；CLI 侧审批/kill-all 等命令用） |
 | `LOADN_MERMAID_CHROME` | mermaid 服务端预渲染用的浏览器可执行文件（未发版，main）；缺省在 PATH 与常见安装路径找 Chrome/Chromium/Edge，找不到即回退客户端脚本路线 |
 | `LOADN_MERMAID_PRERENDER` | `0`/`off` 关闭 mermaid 服务端预渲染（测试树默认关）；缺省开 |
+| `LOADN_LANG` | 引擎通知文案语言：`zh`/`en`（取前两位，缺省 `zh`） |
+| `LOADN_SEARCH_PROVIDER` / `LOADN_SEARCH_KEY` | 引擎 WebSearch 工具的后端（`bocha` 等）与密钥；两者缺一即报「搜索后端未配置」。平台会话的搜索走 CLI 资源通道（`loadn-web r search`），不受此影响 |
+| `LOADN_VAULT_KEY` | 保险库主密钥的 env 覆盖（优先级 env > 系统密钥环 > 自动生成密钥文件）：以其 SHA-256 为密钥，**换值后旧条目无法解密**；仅适合容器/无密钥环环境显式注入 |
+| `LOADN_DEPLOY_ROOT` | `loadn-web release/upgrade/rollback` 的部署根（缺省 `/opt/loadn`；`releases/`、`wheelhouse/`、`build/` 都在其下） |
+| `LOADN_OPENCODE_BIN` | opencode 引擎可执行文件的 env 覆盖（优先级低于 `engines.opencode.bin`） |
+| `LOADN_LSP_SERVERS` | LSP 宿主的「文件后缀 → argv 列表」JSON 映射，覆盖内建表（内建：`.py`→`pylsp`、`.ts/.tsx/.js/.jsx`→`typescript-language-server --stdio`） |
+| `LOADN_CACHE_WARM` / `LOADN_CACHE_WARM_MIN_SAVINGS` | 空闲期缓存保温：总开关（缺省开，`0` 关）/ 触发门槛「预期节省美元」（缺省 `0.05`） |
+| `LOADN_BROWSER_SID` | 浏览器 MCP 进程所属会话 id（宿主注入；敏感页冻结时据此向该会话发审批请求） |
+| `ANTHROPIC_API_KEY` | loadn 引擎 provider 的密钥覆盖（与 `ANTHROPIC_AUTH_TOKEN` 同义，同时存在时以它为准；`ANTHROPIC_BASE_URL`/`ANTHROPIC_MODEL` 同组，见 [compat](compat.md)） |
+| `LOADN_CASSETTE_DIR` / `LOADN_CASSETTE_MODE` | 开发用：provider 录制回放（`record`/`replay`，缺省 `replay`；目录空=关闭） |
+| `LOADN_FAKE_DIR` / `LOADN_FAKE_MODEL` | 开发用：`LOADN_PROVIDER=fake` 的控制文件目录（缺省 `./.fake`）与模型名（缺省 `fake`） |
+| `LOADN_TEST_NO_SCHEDULER` | 测试用：置位则 `serve` 不启动调度器线程（测试进程自己 tick） |
+| `LOADN_REPOMAP_TOKENS` / `LOADN_TOOL_REPAIR` | 评测用（`evals/run.py`）：repomap 预算与工具修复开关 |
 
 ## 会话级参数覆盖（params）
 

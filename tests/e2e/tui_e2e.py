@@ -1,11 +1,20 @@
+import os
 import sys
 import tempfile
 from pathlib import Path
 
-import pexpect
+try:
+    import pexpect
+except ImportError:  # 2026-12-17 自检：非 dev 环境给可操作的提示而不是裸 traceback
+    sys.exit("缺 pexpect（pip install -e '.[dev]' 或 pip install pexpect）")
 
-W = Path("/home/woldy/.loadn-data/workspace/20261010_1040-新任务c0b0/work/cli_e2e")
-LOADN = "/data/code/loadn/.venv/bin/loadn"
+# 2026-12-17 开源项目自检：去掉作者机器路径——fake 控制目录缺省用仓内夹具，二进制取当前解释器旁的 loadn；
+# 都可用环境变量覆盖（LOADN_E2E_FAKE_DIR / LOADN_E2E_BIN）。
+W = Path(os.environ.get("LOADN_E2E_FAKE_DIR")
+         or Path(__file__).resolve().parents[1] / "fixtures" / "fake_cli_e2e")
+LOADN = os.environ.get("LOADN_E2E_BIN") or str(Path(sys.executable).with_name("loadn"))
+if not W.is_dir():
+    sys.exit(f"fake 控制目录不存在：{W}（设 LOADN_E2E_FAKE_DIR 指向含 reply 等控制文件的目录）")
 OK = []
 
 def check(name, cond, detail=""):

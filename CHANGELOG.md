@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+- **桌面产件链修复（2026-12-17 开源项目自检；v0.7.101 Release 资产为 0 的根因）**：`desktop/shell` 是 cargo 工作区根，产物落在 `desktop/shell/target/<triple>/release/bundle/`，此前产件门与上传都盯 `src-tauri/target/`——干净检出里壳编成功产件也永远「不在位」（mac「无 bundle 目录」同因）。产件门改为仓内脚本 `desktop/image/bundle-gate.sh`（显式关 `-e`/pipefail：此前失败分支里 grep 无命中即被杀，诊断从未到达 annotations），产件门红时也把 `build.log` 上传为 artifact；三份 desktop workflow 声明最小 `permissions: contents: read`；全仓 `actions/checkout` v4→v7（Node 20 弃用告警）。
+- **文档**：`docs/CONFIG.md` 补 18 个源码读取但未记录的环境变量（用户面 `LOADN_LANG`/`LOADN_SEARCH_*`/`LOADN_VAULT_KEY`/`LOADN_DEPLOY_ROOT`/`LOADN_OPENCODE_BIN`/`LOADN_LSP_SERVERS`/`LOADN_CACHE_WARM*`/`LOADN_BROWSER_SID`/`ANTHROPIC_API_KEY`；开发/测试用 cassette/fake/`LOADN_TEST_NO_SCHEDULER`/evals 旋钮）。
+- **测试夹具**：`tests/e2e/cli_e2e.py`、`tui_e2e.py` 去掉作者机器路径——fake 控制目录缺省指向仓内 `tests/fixtures/fake_cli_e2e/`（`LOADN_E2E_FAKE_DIR`/`LOADN_E2E_BIN` 可覆盖），`pexpect` 进 dev extras。
+
 ## [0.7.101] - 2026-12-17
 
 > 随版生效：团队多任务流程修复批（评审 P1×6/P2×10）、团队预算熔断可配+缺省上调（schema rev28：agent_runs 幂等键含子会话，升级时自动重建表）、改进清单 P0 批（后台任务持引用 / canary·admit 不再静默 / dependabot 10 PR 合入 + npm audit 门 / 突变脚本加固）。

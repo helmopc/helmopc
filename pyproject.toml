@@ -46,6 +46,7 @@ dev = [
   "pytest-asyncio>=1.4.0",
   "ruff>=0.4",
   "playwright>=1.40",
+  "pexpect>=4.9",   # tests/e2e/tui_e2e.py（真 TUI 冒烟，手工脚本）
 ]
 webui = [
   "PyYAML>=5.4",
