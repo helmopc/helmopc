@@ -62,10 +62,10 @@ export default function OrgPage({ onClose }: { onClose: () => void }) {
   };
   const alignApply = async () => {
     const n = align?.changes.length ?? 0;
-    if (!await askConfirm(`按岗位矩阵对齐 ${n} 项（工具白名单/Bash 档/风险级）？只改矩阵覆盖到的员工，用户自建员工不动。`)) return;
+    if (!await askConfirm({ title: `按岗位矩阵对齐 ${n} 项（工具白名单/Bash 档/风险级）？只改矩阵覆盖到的员工，用户自建员工不动。`, danger: true })) return;
     try {
       const r = await api<{ changes: unknown[]; applied: number }>('/api/org/tools-align', { method: 'POST' });
-      toast(`已对齐 ${r.applied} 人`); setAlign(null); await load();
+      toast(`已对齐 ${r.applied} 人`); setAlign(null); await reload();
     } catch (e) { toast(`对齐失败：${e}`); }
   };
 
