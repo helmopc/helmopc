@@ -70,6 +70,20 @@ class LoadnSpec(EngineSpec):
             env[TASK_TIMEOUT_ENV] = str(int(e.task_timeout_s))
         return env
 
+    def _call_env(self, call: TurnCall) -> dict:
+        """每轮引擎 env（团队控制面，2026-12-16）：Task schema 员工表详略、完工门、
+        预算/评审态——都是 LOADN_ 前缀，经 spawn 白名单放行；非 team 会话只下发
+        compact（24 人职责表 ≈3k token 不再每轮进所有会话的 schema）。"""
+        env: dict = {}
+        if getattr(call, "task_type_help", None):
+            env["LOADN_TASK_TYPE_HELP"] = str(call.task_type_help)
+        if getattr(call, "team_gate", False):
+            env["LOADN_TEAM_GATE"] = "1"
+        for k, v in (getattr(call, "engine_env", None) or {}).items():
+            if v is not None:
+                env[str(k)] = str(v)
+        return env
+
     def build_argv(self, call: TurnCall) -> tuple[list[str], dict]:
         binp = self.resolve_bin()
         if not isinstance(binp, list):
@@ -115,6 +129,7 @@ class LoadnSpec(EngineSpec):
         # .steer.<sid>.jsonl（带 sid 段——共享工作区多任务并发时插话不串台），
         # loadn 主循环每轮 LLM 调用前轮询注入——运行中的消息不等排队。
         env["LOADN_STEER_FILE"] = str(Path(call.cwd) / f".steer.{call.sid}.jsonl")
+        env.update(self._call_env(call))
         return cmd, env
 
     def transcript_age(self, session_id: str) -> float | None:

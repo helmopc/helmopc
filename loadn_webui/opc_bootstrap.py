@@ -54,6 +54,28 @@ def tree_hash(d: Path) -> str:
     return h.hexdigest()
 
 
+_HASH_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def _cached_tree_hash(cand: Path) -> str | None:
+    """release 内置拷贝的 tree_hash 缓存：键=路径，值=(目录 mtime, hash)。
+    release 目录不可变（新版本=新目录），mtime 不变即哈希不变——启动时不再
+    对每个 release × 每个非 pristine 技能逐文件重算（复查 D6）。"""
+    try:
+        mt = cand.stat().st_mtime
+    except OSError:
+        return None
+    hit = _HASH_CACHE.get(str(cand))
+    if hit and hit[0] == mt:
+        return hit[1]
+    try:
+        h = tree_hash(cand)
+    except OSError:
+        return None
+    _HASH_CACHE[str(cand)] = (mt, h)
+    return h
+
+
 def _historical_pristine(name: str, target_hash: str) -> bool:
     """目标目录内容是否等于任一历史 release 的内置拷贝（= 未定制的旧版）。"""
     try:
@@ -65,11 +87,9 @@ def _historical_pristine(name: str, target_hash: str) -> bool:
     for rel in sorted(RELEASES_DIR.iterdir()):
         cand = rel / "loadn_webui" / "skills_builtin" / name
         if cand.is_dir() and (cand / "SKILL.md").is_file():
-            try:
-                if tree_hash(cand) == target_hash:
-                    return True
-            except OSError:
-                continue
+            h = _cached_tree_hash(cand)
+            if h is not None and h == target_hash:
+                return True
     return False
 
 
@@ -130,7 +150,8 @@ def ensure_roles(c: sqlite3.Connection) -> dict:
     """存量库幂等补齐：部门 / 5 新岗 / 空技能列绑定。返回计数。"""
     from . import org as org_mod
 
-    out = {"departments_added": [], "roles_added": [], "bound": []}
+    out = {"departments_added": [], "roles_added": [], "bound": [],
+           "backfilled": [], "defs_refreshed": []}
 
     # 部门：两个新独立职能必建；增长与客户部角色优先落既有「运营部」（不改名）
     for name, icon, sort in NEW_DEPARTMENTS:
@@ -187,6 +208,41 @@ def ensure_roles(c: sqlite3.Connection) -> dict:
     for r in c.execute("SELECT id, name FROM org_employees"):
         if r["name"] in names:
             org_mod.sync_agent_def(c, r["id"])
+
+    # 种子员工空字段回填（2026-12-16 复查 D1——生产实证 18/24 岗 duty 为空：
+    # 种子早于 rev15 duty 列、从未回填；def description 无「职责」→ lead 按职责
+    # 点名的输入残缺）。只填空不覆盖用户内容；回填者重写 def。
+    # (dept, name, title, duty, mbti, traits, persona)
+    for _dept, name, title, duty, mbti, traits, persona in org_mod._SEED_EMPLOYEES:
+        r = c.execute(
+            "SELECT id, title, duty, mbti, traits, persona FROM org_employees"
+            " WHERE name=?", (name,)).fetchone()
+        if r is None:
+            continue
+        sets = {k: v for k, v in (("title", title), ("duty", duty), ("mbti", mbti),
+                                  ("traits", traits), ("persona", persona))
+                if v and not str(r[k] or "").strip()}
+        if sets:
+            c.execute("UPDATE org_employees SET "
+                      + ",".join(f"{k}=?" for k in sets)
+                      + ", updated_at=? WHERE id=?",
+                      (*sets.values(), iso(), r["id"]))
+            out["backfilled"].append(name)
+            org_mod.sync_agent_def(c, r["id"])
+
+    # 种子员工 def 陈旧检测：磁盘内容 ≠ 当前 DB 渲染（如 duty 回填前写出的旧版、
+    # 历史版本格式）即重写——sync_agent_def 内容一致时不动 mtime。
+    for r in c.execute("SELECT id, name, status FROM org_employees"):
+        if r["status"] != "active" or r["name"] not in seeds:
+            continue
+        path, text = org_mod.agent_def_text(c, r["id"])
+        try:
+            cur = path.read_text(encoding="utf-8") if path.is_file() else None
+        except OSError:
+            cur = None
+        if text is not None and cur != text:
+            org_mod.sync_agent_def(c, r["id"])
+            out["defs_refreshed"].append(r["name"])
     return out
 
 
@@ -231,12 +287,47 @@ TEAM_PROFILE_ENTRY = """  team:
     effort: high
     timeout_s: 86400
     stall_timeout_s: 86400
+    task_timeout_s: 7200
+    task_type_help: full
+    completion_gate: team
+    team_budget:
+      max_dispatch: 40
+      max_tokens: 4000000
+      max_hours: 8
     rotate:
       input_tokens: 500000
     disallowed_tools:
     - WebSearch
     - WebFetch
 """
+
+# 已有 team 条目可能缺的控制面键（v0.7.97 追加的旧条目）→ 文本级加性补齐
+TEAM_PROFILE_PATCH = {
+    "task_timeout_s": "    task_timeout_s: 7200\n",
+    "task_type_help": "    task_type_help: full\n",
+    "completion_gate": "    completion_gate: team\n",
+    "team_budget": ("    team_budget:\n      max_dispatch: 40\n"
+                    "      max_tokens: 4000000\n      max_hours: 8\n"),
+}
+
+
+def _patch_team_entry(text: str, data: dict) -> tuple[str, list[str]]:
+    """给已存在的 `  team:` 条目文本级补缺键（不重排原文）。返回 (新文本, 补了哪些键)。"""
+    team = (data.get("profiles") or {}).get("team") or {}
+    missing = [k for k in TEAM_PROFILE_PATCH if k not in team]
+    if not missing:
+        return text, []
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, ln in enumerate(lines) if ln.rstrip("\n") == "  team:"), None)
+    if start is None:
+        return text, []
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        if lines[j].strip() and not lines[j].startswith("    "):
+            end = j
+            break
+    insert = "".join(TEAM_PROFILE_PATCH[k] for k in TEAM_PROFILE_PATCH if k in missing)
+    return "".join(lines[:end]) + insert + "".join(lines[end:]), missing
 
 
 def ensure_team_profile() -> dict:
@@ -274,6 +365,15 @@ def ensure_team_profile() -> dict:
         out["why"] = "registry.yaml 不可解析，不动"
         return out
     if "team" in (data.get("profiles") or {}):
+        # 旧 team 条目缺控制面键 → 文本级加性补齐（先备份 .pre-team-gate.bak）
+        new_text, missing = _patch_team_entry(text, data)
+        if missing:
+            bak2 = target.with_name("registry.yaml.pre-team-gate.bak")
+            if not bak2.exists():
+                shutil.copy2(target, bak2)
+            target.write_text(new_text, encoding="utf-8")
+            profile_mod.reset_cache()
+            out.update(patched=missing, backup=str(bak2))
         return out
     backup = target.with_name("registry.yaml.pre-opc-team.bak")
     shutil.copy2(target, backup)

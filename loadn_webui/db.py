@@ -49,7 +49,10 @@ from .config import PATHS
 # rev25：规划默认自动——UI 的规划按钮去掉（2026-12-07 用户：「规划按钮去掉，默认
 #        就应该是自动规划」），存量 plan_mode=0（关）一次性归 2（自动；kv 标记
 #        plan_mode_rev25 保证只跑一次，之后经 API/CLI 显式设 0 的不再被改写）
-SCHEMA_REV = 25
+# rev26：团队控制面（2026-12-16 复查）——agent_runs（子代理派发账：幂等键/
+#        usage/时长/交接契约状态；员工「出勤中」与成本面板的真源）+
+#        org_employees.max_turns/bash_mode/risk_tier（执行面三键）
+SCHEMA_REV = 26
 from .util import iso
 
 # PERF-1：已完成 executescript+_migrate 的库路径（进程内短路，见 conn()）
@@ -316,8 +319,29 @@ CREATE TABLE IF NOT EXISTS org_employees (        -- DW-1：正式员工=一份 
   model TEXT,                         -- 可选独立模型；NULL=随主
   status TEXT CHECK(status IN ('active','disabled')) DEFAULT 'active',
   color TEXT DEFAULT '',              -- 归属色（Task 卡/思考卡色条）
+  max_turns INTEGER,                  -- rev26：子代理轮次上限（def max_turns；NULL=引擎缺省）
+  bash_mode TEXT DEFAULT '',          -- rev26：''/none=不配 Bash；readonly=引擎只读门；full
+  risk_tier TEXT DEFAULT '',          -- rev26：R0–R4（空=未分级；policy-check R3 block/R4 拒）
   created_at TEXT, updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS agent_runs (         -- rev26：子代理派发账（宿主从 Task 结果事件落库）
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,           -- 父会话（webui sid）
+  turn_id INTEGER,                    -- 父 turn
+  sub_session_id TEXT,                -- 子会话 id（AgentTab 深链）
+  agent_name TEXT,                    -- 展示名（员工名/池工名）
+  subagent_type TEXT,                 -- general/explore/plan/员工名
+  status TEXT NOT NULL DEFAULT 'success',  -- running/success/error/timeout/stopped
+  prompt_hash TEXT NOT NULL,          -- 幂等键：sha256(prompt)[:16]
+  handoff_ok INTEGER,                 -- 交接契约：1 过 / 0 缺 / NULL 未校验
+  handoff_missing TEXT,               -- 缺节/坏路径摘要（≤400）
+  duration_ms INTEGER, num_turns INTEGER,
+  usage_json TEXT,                    -- {input_tokens,output_tokens,cache_*}
+  error TEXT,
+  started_at TEXT, ended_at TEXT,
+  UNIQUE(session_id, turn_id, prompt_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id, id);
 CREATE TABLE IF NOT EXISTS org_mentions (        -- DW-12：员工 @ 提及统计
   name TEXT PRIMARY KEY,             -- 员工名（org_employees.name 同键）
   cnt INTEGER NOT NULL DEFAULT 1,    -- 累计选择次数
@@ -564,6 +588,12 @@ def _migrate(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE org_employees ADD COLUMN skills TEXT")
     if ocols and "resources" not in ocols:
         c.execute("ALTER TABLE org_employees ADD COLUMN resources TEXT")
+    # rev26（团队控制面）：执行面三键（旧库补列；新表走 SCHEMA）
+    for col, ddl in (("max_turns", "INTEGER"),
+                     ("bash_mode", "TEXT DEFAULT ''"),
+                     ("risk_tier", "TEXT DEFAULT ''")):
+        if ocols and col not in ocols:
+            c.execute(f"ALTER TABLE org_employees ADD COLUMN {col} {ddl}")
 
     # rev23（EX）：scheduled_jobs.exempt_dormant 值守豁免列（旧库补列；新表走
     # SCHEMA）。生产实证 c5cb 虚拟币 7×24 轻值守：无行情短回复是正常形态，

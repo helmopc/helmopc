@@ -3035,3 +3035,34 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-score { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs);
   color: var(--accent); flex: none; }
+
+/* ---- 团队看板（TeamBoard，2026-12-16）---- */
+.team-board { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
+.tb-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+.tb-cols { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 8px; overflow-x: auto; }
+.tb-col { min-width: 120px; }
+.tb-col-h { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+.tb-card { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; background: var(--panel); font-size: 12px; }
+.tb-card[data-status="blocked"], .tb-card[data-status="failed"] { border-color: #e5484d55; }
+.tb-card[data-status="done"] { opacity: .75; }
+.tb-card-h { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tb-id { font-family: var(--mono, monospace); color: var(--muted); }
+.tb-owner { font-weight: 600; }
+.tb-title { margin-top: 4px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tb-meta { margin-top: 4px; font-size: 11px; color: var(--muted); }
+.tb-handoff { margin-top: 4px; font-size: 11px; color: #e5484d; }
+.tb-empty { padding: 16px 12px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
+.tb-ok { color: #10b981; }
+.tb-warn { color: #e5484d; }
+@media (max-width: 900px) { .tb-cols { grid-template-columns: repeat(3, minmax(120px, 1fr)); } }
+/* 组织页员工卡徽标 */
+.org-flag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.org-flag.warn { border-color: #f59e0b; color: #b45309; }
+.org-flag.run { border-color: #10b981; color: #047857; }
+.org-stats { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.org-align-bar { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin: 8px 0; padding: 8px 10px; border: 1px solid #f59e0b66; border-radius: 8px; font-size: 12px; background: #f59e0b14; }
+.org-align-list { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; max-height: 50vh; overflow: auto; font-size: 12px; }
+.org-align-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.org-align-from { color: #e5484d; text-decoration: line-through; opacity: .8; }
+.org-align-to { color: #10b981; }
+.org-engine-note { padding: 2px 12px 8px; }

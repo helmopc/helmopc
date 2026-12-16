@@ -18,7 +18,7 @@ import hashlib
 import json
 import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from ..config import PATHS
@@ -181,7 +181,6 @@ def audit(type_: str, detail: dict, *, sid: str | None = None,
     """追加一条审计事件（链式哈希 + 惰性日锚点；永不抛）。"""
     if type_ not in TYPES:
         raise ValueError(f"未知审计事件类型 {type_!r}（TYPES 枚举外）")
-    ts = datetime.now(UTC).isoformat(timespec="microseconds")  # 秒级在同秒多写下链尾判定不稳（实测教训）
     detail_json = json.dumps(detail, ensure_ascii=False, default=str)
     # P0-5：账本永不落明文凭证——记账前统一过 URL 脱敏（userinfo/query
     # 里的 token 一律 ***；哈希链在脱敏后文本上计算，校验天然一致）
@@ -193,18 +192,30 @@ def audit(type_: str, detail: dict, *, sid: str | None = None,
     try:
         with _CHAIN_LOCK, _conn() as c:
             c.execute("BEGIN IMMEDIATE")
-            # 链尾=全部表中 ts 最新的一行（分表各表 id 独立——旧法逐表
-            # 循环在存在历史主表时永远取旧尾，月表 prev 全错——生产实测教训）
+            # 链尾=链序（表序+表内 id 序，与 verify 同一口径）的最后一行。
+            # 此前按 ts 取尾：ts 在锁外取，两进程下 A 先取 ts 后拿锁、B 反之，
+            # 插入序与 ts 序不一致 → verify（按 id）在 A 行报 prev_hash 断链
+            # （2026-12-16 全量实测 5 例同链断在行 145；单跑不复现）。
             tables = _all_tables(c)
+            prev = GENESIS
+            last_ts = ""
             if tables:
-                union = " UNION ALL ".join(
-                    f"SELECT hash, ts, rowid FROM {t}" for t in tables)
-                row = c.execute(f"SELECT hash FROM ({union})"
-                                " ORDER BY ts DESC, rowid DESC"
-                                " LIMIT 1").fetchone()
-                prev = row["hash"] if row else GENESIS
-            else:
-                prev = GENESIS
+                row = c.execute(
+                    f"SELECT hash, ts FROM {tables[-1]} ORDER BY id DESC LIMIT 1"
+                ).fetchone()
+                if row:
+                    prev = row["hash"]
+                    last_ts = row["ts"] or ""
+            # ts 在锁内取且单调不减（跨进程时钟回拨不让 ts 序倒挂；锚点/日表按 ts）
+            dt = datetime.now(UTC)
+            if last_ts:
+                try:
+                    last_dt = datetime.fromisoformat(last_ts)
+                    if dt <= last_dt:
+                        dt = last_dt + timedelta(microseconds=1)
+                except ValueError:
+                    pass
+            ts = dt.isoformat(timespec="microseconds")
             h = _row_hash(prev, _canonical(ts, sid, turn_id, type_, detail_json))
             table = _table_for(ts)
             _ensure_table(c, table)

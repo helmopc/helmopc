@@ -415,11 +415,17 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/security/test_b6_skills_lock.py",
         "tests/test_opc_bootstrap.py",        # _writable_root 排除内置目录 + available() 列内置
     ],
-    "loadn_webui/opc_bootstrap.py": ["tests/test_opc_bootstrap.py"],   # OPC 技能同步/角色补齐
+    "loadn_webui/opc_bootstrap.py": ["tests/test_opc_bootstrap.py", "tests/test_team_review.py"],   # OPC 技能同步/角色补齐/duty 回填
     "loadn_webui/org.py": [                   # 此前无映射（盲区）：种子/绑定/def 同步
         "tests/test_org.py", "tests/test_dw_engine.py", "tests/test_dw_bind.py",
-        "tests/test_opc_bootstrap.py",
+        "tests/test_opc_bootstrap.py", "tests/test_team_review.py",   # 对齐白名单/派发账/执行面三键
     ],
+    "loadn/core/team_gate.py": ["tests/test_team_review.py"],        # 团队完工门五形态
+    "loadn/core/handoff.py": ["tests/test_team_review.py", "tests/test_opc_bootstrap.py"],
+    "loadn/core/team_task.py": ["tests/test_team_review.py"],
+    "loadn/core/agent_defs.py": ["tests/test_subagent_custom.py", "tests/test_dw_bind.py",
+                                 "tests/test_team_review.py"],
+    "loadn_webui/api/routes/team.py": ["tests/test_team_review.py"],
     "loadn_webui/api/routes/tools.py": ["tests/test_admin.py"],
     "loadn_webui/api/routes/settings.py": ["tests/test_settings.py", "tests/test_settings_admin.py"],
     "loadn_webui/api/routes/projects.py": ["tests/test_projects.py",
@@ -517,6 +523,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     ],
     "loadn/core/loop.py": [
         "tests/test_loop.py",
+        "tests/test_team_review.py",          # Task 组并发/软停/团队门/hook_meta
         "tests/test_memory.py",
         "tests/test_mcp_lazy.py",
         "tests/contract/test_protocol_v2.py",

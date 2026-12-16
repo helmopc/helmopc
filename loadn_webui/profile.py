@@ -45,6 +45,13 @@ class Profile:
     # 执行引擎（engines/ 注册名：claude|loadn|opencode）；None=继承
     # config.yaml engines.default（灰度默认翻一处即全量切换）。
     engine: str | None = None
+    # ---- 团队控制面（2026-12-16 复查）----
+    # Task 工具 schema 员工表详略：full=带职责（团队类型默认）；compact=只给头衔
+    task_type_help: str = ""          # ""=按任务类型自动（team→full，其余 compact）
+    # 完工门：team=团队完工门（任务单终态/REPORT 评审结论/评审岗派发，引擎侧确定性）
+    completion_gate: str = ""
+    # 团队预算熔断：{max_dispatch, max_tokens, max_hours}（0/缺省=不限）
+    team_budget: dict = field(default_factory=dict)
 
     def render_context(self) -> str:
         return self.profile_md
@@ -100,6 +107,10 @@ def load_registry() -> dict[str, Profile]:
             tools={k: [str(x) for x in v] for k, v in (spec.get("tools") or {}).items()
                    if k in ("allow", "ask", "deny")},
             engine=(str(spec["engine"]) if spec.get("engine") else None),
+            task_type_help=str(spec.get("task_type_help") or ""),
+            completion_gate=str(spec.get("completion_gate") or ""),
+            team_budget={k: v for k, v in (spec.get("team_budget") or {}).items()
+                         if k in ("max_dispatch", "max_tokens", "max_hours")},
         )
     if not reg:
         reg["assistant"] = Profile(name="assistant", description="通用助手（内置兜底）")

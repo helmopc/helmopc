@@ -181,7 +181,9 @@ ROLE_BINDINGS: dict[str, list[str]] = {
 
 # 岗位工具白名单（矩阵「工具」列；R0/R1 边界由白名单硬执行不靠提示词）。
 # 新装 init 与新增 5 岗生效；存量 19 岗的 tools 列不动（升级不悄悄收紧用户
-# 现有工作流，用户可在组织架构页自行收紧）。
+# 现有工作流）——但生产实证（2026-12-16 复查）19/24 岗 tools=NULL 回落通用面
+# （含 Bash/Write），矩阵边界对存量不成立：组织页显示「未设限」徽标，
+# align_tools 提供预览 diff + 一键对齐（用户确认才写）。
 _RO = ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"]
 _ALL = ["Bash", "Edit", "Glob", "Grep", "InteractiveShell", "MultiEdit",
         "NotebookEdit", "Read", "TodoWrite", "WebFetch", "WebSearch", "Write"]
@@ -198,6 +200,28 @@ TOOLS_BINDINGS: dict[str, list[str]] = {
     "唐守拙": _RO + ["Bash"], "聂风隽": _ALL,
     "袁守一": _RO + ["Bash"], "霍谨言": _RO,
 }
+
+# Bash 执行档（2026-12-16 复查 A6）：readonly=引擎侧只读门（bash_policy.readonly_verdict
+# ——与规划轮同一把尺）；full=不设限（仍受 A1 黑名单/审批门）；none/空=该岗不配 Bash。
+# 只给「用 Bash 做分析但不该改东西」的岗收紧；运维（贺聿岩）保持 full，发布类
+# 动作走 R3 审批门（risk_tier）。
+BASH_MODE_BINDINGS: dict[str, str] = {
+    "郑明衡": "readonly", "唐守拙": "readonly", "袁守一": "readonly",
+}
+
+# 风险分级（岗位主 Skill 共同纪律 R0–R4）：R0 只读 / R1 内部草稿 / R2 工作区写入 /
+# R3 先审批后执行（发布·推送·外发·承诺）/ R4 禁止自治（付款类永不自治）。
+# 进 def frontmatter `risk_tier:` → 子代理 ctx → policy-check 对 R3 命令模式 block
+# （approval_required），R4 直接拒。
+RISK_TIER_BINDINGS: dict[str, str] = {
+    "顾长风": "R1", "陆知远": "R1", "林知夏": "R2", "郑明衡": "R1",
+    "陈默": "R2", "江晓": "R2", "周砚": "R2", "苏擎": "R2", "贺聿岩": "R3",
+    "沈千绘": "R2", "白青玄": "R2", "李白": "R2", "方维正": "R1", "顾聆": "R1",
+    "温悦": "R1", "齐乐天": "R2", "高远": "R2", "罗小满": "R3", "秦拓": "R3",
+    "许安禾": "R3", "唐守拙": "R1", "聂风隽": "R2", "袁守一": "R4", "霍谨言": "R0",
+}
+BASH_MODES = ("", "none", "readonly", "full")
+RISK_TIERS = ("", "R0", "R1", "R2", "R3", "R4")
 
 # 归属色（前端 Task 卡/思考卡色条；与 ST-1 子代理色系同源）
 _EMP_COLORS = ("#e5484d", "#8b5cf6", "#0ea5e9", "#f59e0b", "#10b981",
@@ -383,7 +407,7 @@ def init_org(c: sqlite3.Connection) -> int:
             " VALUES (?,?,?,?,?,?,?,?,?,?)",
             (dept_ids[dept], name, title, duty, mbti, traits, persona,
              _EMP_COLORS[i % len(_EMP_COLORS)], now, now))
-    # 岗位主 Skill 绑定（一人一主；公共技能附加）+ 工具白名单
+    # 岗位主 Skill 绑定（一人一主；公共技能附加）+ 工具白名单 + Bash 档/风险级
     for emp_name, skills in ROLE_BINDINGS.items():
         if skills:
             c.execute("UPDATE org_employees SET skills=? WHERE name=?",
@@ -392,6 +416,12 @@ def init_org(c: sqlite3.Connection) -> int:
         if tools:
             c.execute("UPDATE org_employees SET tools=? WHERE name=?",
                       (json.dumps(tools, ensure_ascii=False), emp_name))
+    for emp_name, mode in BASH_MODE_BINDINGS.items():
+        c.execute("UPDATE org_employees SET bash_mode=? WHERE name=?",
+                  (mode, emp_name))
+    for emp_name, tier in RISK_TIER_BINDINGS.items():
+        c.execute("UPDATE org_employees SET risk_tier=? WHERE name=?",
+                  (tier, emp_name))
     # 种子同步落 agent def（引擎侧 Task 点名即用）
     for eid in (r["id"] for r in c.execute("SELECT id FROM org_employees")):
         sync_agent_def(c, eid)
@@ -400,7 +430,7 @@ def init_org(c: sqlite3.Connection) -> int:
 
 _EMPLOYEE_COLS = ("name", "title", "duty", "mbti", "traits", "persona",
                   "tools", "skills", "resources", "model", "status",
-                  "color", "dept_id")
+                  "color", "dept_id", "max_turns", "bash_mode", "risk_tier")
 
 
 def _check_skill_names(names: list) -> None:
@@ -426,6 +456,7 @@ def _check_svc_names(names: list) -> None:
 # 内建，取名 general/explore/plan 会劫持所有默认 Task 派发；2026-12-08 审计 #7）
 RESERVED_TYPE_NAMES = ("general", "explore", "plan")
 _EMP_NAME_MAX = 24
+MAX_TURNS_CAP = 400          # 员工 max_turns 上限（引擎侧对齐 SUBAGENT_MAX_TURNS_CAP）
 
 
 def _builtin_tool_names() -> frozenset[str]:
@@ -500,6 +531,21 @@ def upsert_employee(c: sqlite3.Connection, body: dict,
     if mb is not None and str(mb).strip() \
             and str(mb).strip().upper() not in MBTI_TYPES:
         raise ValueError(f"MBTI 非法: {mb}（须为 16 型之一）")
+    bm = body.get("bash_mode")
+    if bm is not None and str(bm).strip() and str(bm).strip() not in BASH_MODES:
+        raise ValueError(f"bash_mode 非法: {bm}（须为 none/readonly/full）")
+    rt = body.get("risk_tier")
+    if rt is not None and str(rt).strip().upper() not in RISK_TIERS:
+        raise ValueError(f"risk_tier 非法: {rt}（须为 R0–R4）")
+    mt = body.get("max_turns")
+    if mt is not None and str(mt).strip():
+        try:
+            mt = int(mt)
+        except (TypeError, ValueError):
+            raise ValueError(f"max_turns 需为整数（收到 {mt!r}）") from None
+        if mt < 0 or mt > MAX_TURNS_CAP:
+            raise ValueError(f"max_turns 需在 0-{MAX_TURNS_CAP}（0=清空；收到 {mt}）")
+        body["max_turns"] = mt                    # 0 = 清空（回引擎缺省）
     if body.get("dept_id") is not None:
         did = int(body["dept_id"])
         if c.execute("SELECT 1 FROM org_departments WHERE id=?",
@@ -531,6 +577,14 @@ def upsert_employee(c: sqlite3.Connection, body: dict,
                     _check_svc_names(items)
                 if k == "tools":
                     _check_tool_names(items)
+            if k == "bash_mode":
+                vals[k] = str(v).strip().lower()      # 空 → ''（与列缺省一致）
+                continue
+            if k == "risk_tier":
+                v = str(v).strip().upper()
+            if k == "max_turns":
+                vals[k] = int(v) if int(v) > 0 else None   # 0/空 = 清空
+                continue
             vals[k] = str(v)[:4000] if k != "dept_id" else int(v)
     if emp_id is None and not vals.get("name"):
         raise ValueError("员工姓名必填")   # 编辑时 name 可缺省（不改名）
@@ -748,18 +802,21 @@ def _fm_one_line(v) -> str:
     return " ".join(str(v or "").split())
 
 
-def sync_agent_def(c: sqlite3.Connection, emp_id: int) -> None:
-    """员工行 → agent def 文件（disabled=摘除文件不注入；原子写）。"""
+def agent_def_text(c: sqlite3.Connection, emp_id: int) -> tuple[Path, str | None]:
+    """员工行 → (def 路径, 应写内容)。disabled → (路径, None)=应摘除。
+
+    单一真源：sync_agent_def 写盘、ensure_roles 比对磁盘内容是否陈旧（生产
+    实证：存量 18 岗 duty 回填后 def 仍是旧版——此前只在 CRUD 时重写）。"""
     emp = c.execute("SELECT * FROM org_employees WHERE id=?",
                     (emp_id,)).fetchone()
     if emp is None:
-        return
+        base = _loadn_home() / "agents"
+        return base / "__none__.md", None
     emp = db_mod.to_dict(emp)
     base = _loadn_home() / "agents"
     path = base / _def_filename(emp["name"])
     if emp["status"] != "active":
-        path.unlink(missing_ok=True)
-        return
+        return path, None
     dept = ""
     if emp["dept_id"]:
         row = c.execute("SELECT name FROM org_departments WHERE id=?",
@@ -792,6 +849,8 @@ def sync_agent_def(c: sqlite3.Connection, emp_id: int) -> None:
     skills = _json_list(emp.get("skills"))
     if skills:
         fm.append("skills: " + ", ".join(_fm_one_line(s) for s in skills))
+        # 绑定了岗位主 Skill 的员工默认按五节交接契约回传（引擎 handoff 校验）
+        fm.append("handoff: five_section")
     resources = _json_list(emp.get("resources"))
     if resources:
         env_map = _svc_env_map()
@@ -800,14 +859,92 @@ def sync_agent_def(c: sqlite3.Connection, emp_id: int) -> None:
         if rows:
             fm.append("resources: " + ", ".join(rows))
     fm.append("memory: " + _fm_one_line(emp['name']))  # 员工记忆域恒绑（e:<名>）
+    # 执行面三键（2026-12-16 复查）：轮次上限 / Bash 档 / 风险级
+    if emp.get("max_turns"):
+        try:
+            mt = int(emp["max_turns"])
+            if 0 < mt <= MAX_TURNS_CAP:
+                fm.append(f"max_turns: {mt}")
+        except (ValueError, TypeError):
+            pass
+    bm = str(emp.get("bash_mode") or "").strip()
+    if bm in ("readonly", "full"):
+        fm.append(f"bash: {bm}")
+    rt = str(emp.get("risk_tier") or "").strip().upper()
+    if rt in RISK_TIERS and rt:
+        fm.append(f"risk_tier: {rt}")
     body = persona_system_add(emp, dept)
+    return path, "---\n" + "\n".join(fm) + "\n---\n\n" + body + "\n"
+
+
+def sync_agent_def(c: sqlite3.Connection, emp_id: int) -> None:
+    """员工行 → agent def 文件（disabled=摘除文件不注入；内容相同不重写；原子写）。"""
+    path, text = agent_def_text(c, emp_id)
+    if text is None:
+        path.unlink(missing_ok=True)
+        return
+    base = path.parent
     base.mkdir(parents=True, exist_ok=True)
+    try:
+        if path.is_file() and path.read_text(encoding="utf-8") == text:
+            return                      # 幂等：内容一致不动 mtime（引擎指纹零重载）
+    except OSError:
+        pass
     # 原子写：引擎按 mtime 指纹重载，半写文件会被 parse_frontmatter 读到截断正文
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text("---\n" + "\n".join(fm) + "\n---\n\n" + body + "\n",
-                   encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     import os as _os
     _os.replace(tmp, path)
+
+
+def align_tools(c: sqlite3.Connection, *, apply: bool = False) -> dict:
+    """存量员工工具白名单/Bash 档/风险级对齐岗位矩阵（预览或应用）。
+
+    生产实证（2026-12-16）：19/24 岗 tools=NULL → 引擎兜底通用面（含
+    Bash/Write），矩阵「顾长风只读」不成立。升级不悄悄收紧（ensure_roles 不
+    动 tools），由组织页「对齐岗位白名单」按钮调本函数：apply=False 返回 diff
+    预览；apply=True 只改 TOOLS/BASH_MODE/RISK_TIER_BINDINGS 覆盖到的员工，
+    用户自建员工不动。返回 {changes:[{name, field, from, to}], applied:n}。"""
+    changes: list[dict] = []
+    rows = {r["name"]: db_mod.to_dict(r) for r in c.execute(
+        "SELECT * FROM org_employees")}
+
+    def _cur(name: str, field: str) -> str:
+        r = rows.get(name)
+        if r is None:
+            return ""
+        v = r.get(field)
+        if field == "tools":
+            return json.dumps(_json_list(v), ensure_ascii=False)
+        return str(v or "")
+
+    targets: list[tuple[str, str, str]] = []
+    for name, tools in TOOLS_BINDINGS.items():
+        targets.append((name, "tools", json.dumps(tools, ensure_ascii=False)))
+    for name, mode in BASH_MODE_BINDINGS.items():
+        targets.append((name, "bash_mode", mode))
+    for name, tier in RISK_TIER_BINDINGS.items():
+        targets.append((name, "risk_tier", tier))
+    touched: set[int] = set()
+    for name, field, want in targets:
+        r = rows.get(name)
+        if r is None:
+            continue
+        cur = _cur(name, field)
+        if cur == want:
+            continue
+        changes.append({"name": name, "field": field, "from": cur or None,
+                        "to": want})
+        if apply:
+            c.execute(f"UPDATE org_employees SET {field}=? WHERE id=?",
+                      (want, r["id"]))
+            touched.add(r["id"])
+    if apply:
+        now = iso()
+        for eid in touched:
+            c.execute("UPDATE org_employees SET updated_at=? WHERE id=?", (now, eid))
+            sync_agent_def(c, eid)
+    return {"changes": changes, "applied": len(touched) if apply else 0}
 
 
 def remove_agent_def(name: str) -> None:
@@ -935,3 +1072,119 @@ def list_tasks_by_name(c: sqlite3.Connection, name: str,
         t["files"] = fc.get(key, 0)
         t["artifacts"] = ac.get(key, 0)
     return {"name": name, "total": len(tasks), "tasks": page}
+
+
+# ------------------------------------------------------- 派发账（rev26 agent_runs）
+def record_agent_run(c: sqlite3.Connection, row: dict) -> None:
+    """宿主从 Task 结果事件落一行派发账（幂等键 session_id+turn_id+prompt_hash：
+    同一 turn 同 prompt 重复到达=更新而非新增）。
+
+    status 取引擎 summary.subtype：success/error_max_turns/error_stopped/
+    error_during_execution → 归一 success/error/stopped/timeout（timeout 由宿主
+    侧按结果正文「执行超时」特征补标）。失败只告警——可观测层不伤 turn。"""
+    import json as _json
+    st = str(row.get("status") or "success")
+    st = {"success": "success", "error_max_turns": "error",
+          "error_stopped": "stopped", "error_during_execution": "error"}.get(st, st)
+    usage = row.get("usage")
+    c.execute(
+        "INSERT INTO agent_runs(session_id, turn_id, sub_session_id, agent_name,"
+        " subagent_type, status, prompt_hash, handoff_ok, handoff_missing,"
+        " duration_ms, num_turns, usage_json, error, started_at, ended_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(session_id, turn_id, prompt_hash) DO UPDATE SET"
+        " status=excluded.status, handoff_ok=excluded.handoff_ok,"
+        " handoff_missing=excluded.handoff_missing, duration_ms=excluded.duration_ms,"
+        " num_turns=excluded.num_turns, usage_json=excluded.usage_json,"
+        " error=excluded.error, ended_at=excluded.ended_at,"
+        " sub_session_id=COALESCE(excluded.sub_session_id, sub_session_id)",
+        (str(row.get("session_id") or ""), row.get("turn_id"),
+         str(row.get("sub_session_id") or ""), str(row.get("agent_name") or "")[:32],
+         str(row.get("subagent_type") or "")[:40], st,
+         str(row.get("prompt_hash") or "")[:32],
+         (None if row.get("handoff_ok") is None else int(bool(row["handoff_ok"]))),
+         (str(row["handoff_missing"])[:400] if row.get("handoff_missing") else None),
+         row.get("duration_ms"), row.get("num_turns"),
+         (_json.dumps(usage, ensure_ascii=False) if usage else None),
+         (str(row["error"])[:400] if row.get("error") else None),
+         row.get("started_at"), row.get("ended_at") or iso()))
+
+
+def note_agent_run(row: dict) -> None:
+    """宿主侧入口：自开连接落派发账（失败只告警）。"""
+    try:
+        with db_mod.conn() as c:
+            record_agent_run(c, row)
+    except sqlite3.Error as e:           # noqa: BLE001 可观测层失败不上抛
+        log.warning("派发账落库失败：%s", e)
+
+
+def running_by_name(c: sqlite3.Connection) -> dict[str, int]:
+    """在跑派单数（agent_runs.status='running'）→ 员工「出勤中」真源。"""
+    return {r["agent_name"]: r["n"] for r in c.execute(
+        "SELECT agent_name, COUNT(*) n FROM agent_runs"
+        " WHERE status='running' GROUP BY agent_name")}
+
+
+def agent_run_stats(c: sqlite3.Connection, limit_days: int = 30) -> dict[str, dict]:
+    """name → {runs, success, avg_ms, input_tokens, output_tokens, last_at}
+    （组织页员工卡「近 N 天派单/耗时/用 token」；usage 取各模型 input+cache）。"""
+    out: dict[str, dict] = {}
+    for r in c.execute(
+            "SELECT agent_name, status, duration_ms, usage_json, ended_at FROM"
+            " agent_runs WHERE ended_at >= ? ORDER BY id",
+            (_iso_days_ago(limit_days),)):
+        name = r["agent_name"] or ""
+        if not name:
+            continue
+        s = out.setdefault(name, {"runs": 0, "success": 0, "_ms_sum": 0.0,
+                                  "avg_ms": 0.0, "input_tokens": 0,
+                                  "output_tokens": 0, "last_at": None})
+        s["runs"] += 1
+        s["success"] += 1 if r["status"] == "success" else 0
+        if r["duration_ms"]:
+            s["_ms_sum"] += float(r["duration_ms"])
+        if r["usage_json"]:
+            try:
+                u = json.loads(r["usage_json"])
+                s["input_tokens"] += int((u.get("input_tokens") or 0)
+                                         + (u.get("cache_read_input_tokens") or 0)
+                                         + (u.get("cache_creation_input_tokens") or 0))
+                s["output_tokens"] += int(u.get("output_tokens") or 0)
+            except (ValueError, TypeError):
+                pass
+        s["last_at"] = r["ended_at"] or s["last_at"]
+    for s in out.values():
+        s["avg_ms"] = round(s.pop("_ms_sum") / s["runs"]) if s["runs"] else 0
+    return out
+
+
+def _iso_days_ago(days: int) -> str:
+    import datetime as _dt
+    return (_dt.datetime.now() - _dt.timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def session_team_usage(c: sqlite3.Connection, sid: str) -> tuple[dict, bool]:
+    """会话累计派单用量（预算基线）与「评审岗已成功派发」标记（团队复查 C2/C4）。"""
+    from loadn.constants import TEAM_REVIEWER_TYPES
+    used = {"used_dispatch": 0, "used_tokens": 0, "used_hours": 0.0}
+    reviewed = False
+    for r in c.execute(
+            "SELECT subagent_type, status, duration_ms, usage_json FROM agent_runs"
+            " WHERE session_id=?", (sid,)):
+        if r["status"] == "running":
+            continue
+        used["used_dispatch"] += 1
+        used["used_hours"] += float(r["duration_ms"] or 0) / 3_600_000.0
+        if r["usage_json"]:
+            try:
+                u = json.loads(r["usage_json"])
+                used["used_tokens"] += int(sum((u.get(k) or 0) for k in (
+                    "input_tokens", "cache_read_input_tokens",
+                    "cache_creation_input_tokens", "output_tokens")))
+            except (ValueError, TypeError):
+                pass
+        if r["status"] == "success" and r["subagent_type"] in TEAM_REVIEWER_TYPES:
+            reviewed = True
+    used["used_hours"] = round(used["used_hours"], 4)
+    return used, reviewed

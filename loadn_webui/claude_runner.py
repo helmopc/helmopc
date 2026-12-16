@@ -167,6 +167,11 @@ class TurnCall:
     rotate_input_tokens: int | None = None   # 外层上下文轮换阈值（loadn --no-compact 联动）
     disallowed_tools: list[str] = field(default_factory=list)   # opencode env / loadn·claude --disallowedTools argv（profile+off_tier 门）
     env_extra: dict = field(default_factory=dict)
+    # 团队控制面（2026-12-16）：loadn 引擎 env——Task schema 员工表详略 / 完工门 /
+    # 预算与评审态；非 loadn 引擎忽略
+    task_type_help: str | None = None   # full|compact
+    team_gate: bool = False             # LOADN_TEAM_GATE=1
+    engine_env: dict = field(default_factory=dict)   # LOADN_TEAM_BUDGET / LOADN_TEAM_REVIEW_DONE
     on_event: Callable[[dict], Awaitable[None]] | None = None   # 每个 stream-json 事件
     # spawn 后立刻回调（engine 落 turns.pid/log_out/log_err——daemon 中途死也
     # 能凭这份数据收养）；回调故障不阻断 turn

@@ -202,6 +202,9 @@ class ActiveTurn:
     # 子代理人名学习表：Task 卡 tool_use_id（sub_N）→ agent_name（引擎取名）。
     # 「子N·」转发块自身不带人名，靠本表回填（Task 卡先到的顺序保证）
     agent_names: dict = field(default_factory=dict)
+    # 派发账（rev26）：Task 卡 tool_use_id → 宿主首次见到时刻（started_at 真源；
+    # 引擎结果事件附 agent_run 时一并落 agent_runs）
+    agent_started: dict = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- 规划模式（rev22）
@@ -342,6 +345,37 @@ def _plan_round_prompt(base: str, pq: dict) -> str:
                 "**完整的新版计划**（不是只给改动点）；意见未涉及的部分保持"
                 "不变。\n\n" + base)
     return _PLAN_PROMPT_TMPL.format(task=base)
+
+
+def _task_type_help(prof) -> str:
+    """Task 工具 schema 员工表详略（团队复查 B3）：profile 显式 task_type_help >
+    team 类型 full > 其余 compact（24 人 × 160 字 ≈3k token 不再每轮进所有会话）。"""
+    v = str(getattr(prof, "task_type_help", "") or "").strip().lower()
+    if v in ("full", "compact"):
+        return v
+    return "full" if getattr(prof, "name", "") == "team" else "compact"
+
+
+def _team_engine_env(sid: str, prof, *, engine: str) -> dict:
+    """团队控制面引擎 env（团队复查 C2/C4）：预算基线（agent_runs 汇总）+ 评审态
+    （此前轮次是否已有评审岗成功派发）。只在团队类型/配了预算时下发。"""
+    out: dict = {}
+    tb = getattr(prof, "team_budget", None) or {}
+    is_team = getattr(prof, "name", "") == "team" or getattr(prof, "completion_gate", "") == "team"
+    if not (is_team or tb):
+        return out
+    try:
+        from loadn_webui.org import session_team_usage
+        with db_mod.conn() as c:
+            used, reviewed = session_team_usage(c, sid)
+        budget = {k: (int(tb.get(k) or 0)) for k in ("max_dispatch", "max_tokens", "max_hours")}
+        budget.update(used)
+        out["LOADN_TEAM_BUDGET"] = json.dumps(budget, ensure_ascii=False)
+        out["LOADN_TEAM_REVIEW_DONE"] = "1" if reviewed else "0"
+    except Exception:                                  # noqa: BLE001 可观测层失败不伤 turn
+        log.exception("团队预算/评审态汇总失败（不下发）")
+    _ = engine
+    return out
 
 
 # 规划轮只读强制（2026-11-23 复盘：此前仅提示词自律，而 PlanCard 向用户声明
@@ -1070,7 +1104,10 @@ class Engine:
                     [*ws_mod.turn_disallow(prof), *_PLAN_ROUND_DISALLOW]
                     if is_plan_round else ws_mod.turn_disallow(prof)),
                 turn_id=tid, sid=sid, env_extra=extra_env, on_event=on_event,
-                on_spawned=_on_spawned)
+                on_spawned=_on_spawned,
+                task_type_help=_task_type_help(prof),
+                team_gate=(getattr(prof, "completion_gate", "") == "team"),
+                engine_env=_team_engine_env(sid, prof, engine=spec.name))
             res = await run_turn(call, at.stop)
             await self._finish(sid, tid, at, sess, res, anchor=anchor)
         finally:
@@ -1159,6 +1196,8 @@ class Engine:
                     agent = _agent_attrs(name, b.get("id"), inp, at.agent_names)
                     at.blocks.append({"type": "tool", "id": b.get("id"), "name": name,
                                       "brief": brief, "input": detail, **agent})
+                    if name == "Task" and b.get("id"):
+                        at.agent_started.setdefault(b["id"], time.time())
                     if b.get("id"):
                         at.tool_names[b["id"]] = name
                     if name == "TaskCreate":
@@ -1268,6 +1307,7 @@ class Engine:
                         and tuid in at.agent_names):
                     from . import org as _org_mod
                     _org_mod.note_temp_used(at.agent_names[tuid], tid)
+
                 self._emit(at, sid, "tool_result",
                            {"turn_id": tid, "id": tuid, "name": name,
                             "is_error": is_err, "brief": brief, "result": result})
@@ -1288,6 +1328,24 @@ class Engine:
                 # 文件类工具完成后推工作区新文件（右侧面板实时刷新）
                 if name in _FILE_TOOLS:
                     await self._publish_files(sid, tid, at)
+        elif t == "subagent_end":
+            # 派发账（rev26，团队复查 A5/C1）：引擎原生事件（幂等键/usage/时长/
+            # 交接契约状态/子会话 id）→ agent_runs；quiet 重放不重复落
+            if not at.quiet and isinstance(ev.get("prompt_hash"), str):
+                from . import org as _org_mod
+                from .util import iso as _iso
+                cid = ev.get("card_id")
+                st = at.agent_started.pop(cid, None) if cid else None
+                row = {k: ev.get(k) for k in (
+                    "prompt_hash", "sub_session_id", "agent_name", "subagent_type",
+                    "status", "usage", "num_turns", "duration_ms", "error",
+                    "handoff_ok", "handoff_missing", "started_at")}
+                row["session_id"] = sid
+                row["turn_id"] = tid
+                if not row.get("agent_name") and cid in at.agent_names:
+                    row["agent_name"] = at.agent_names[cid]
+                row["started_at"] = row.get("started_at") or (_iso(st) if st else None)
+                _org_mod.note_agent_run(row)
         elif t == "steer":
             # loadn 插话消费回执：该条已注入运行中上下文，从待回队列摘除
             text = (ev.get("text") or "").strip()

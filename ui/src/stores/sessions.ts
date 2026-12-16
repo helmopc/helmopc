@@ -284,7 +284,7 @@ interface Store {
   theme: 'dark' | 'light';
   /** 属性面板（右面板第一 tab）：detail 附加字段 + tab/面板开合 + egress 刷新信号 */
   sessionExtras: SessionExtras | null;
-  rightTab: 'properties' | 'artifacts' | 'files';
+  rightTab: 'properties' | 'artifacts' | 'files' | 'team';
   panelOpen: boolean;
   egressTick: number;
   /** 主区活动 tab：'chat' | 's:<subtaskId>' | 'a:<agentKey>' | 'f:<path>' */

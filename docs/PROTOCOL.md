@@ -90,6 +90,18 @@ Task 工具（SubagentManager）在 `assistant`/`user` 事件里以三段形状�
   （`loadn/core/subagent.py _pick_name`）——供宿主 UI 拟人展示，任务记录
   `/api/org/tasks` 按基名归一。缺该键的旧流按 `子N` 回退展示。
 - `子N·` 前缀与 `sub_N` id 体系是归属配对的唯一约定，**不随版本变更**。
+- 原生事件 `subagent_end`（v1.2 增补，纯增量，2026-12-16 团队复查；旧宿主不识即跳过）：在结束卡之前
+  外发 `{type:"subagent_end", session_id, card_id:"sub_N", prompt_hash, sub_session_id, agent_name,
+  subagent_type, status, usage, num_turns, duration_ms, error, handoff_ok, handoff_missing, started_at}`
+  ——宿主据此落派发账（`agent_runs`，幂等键 session+turn+prompt_hash）；`status` 取引擎 subtype
+  （success/error_max_turns/error_stopped/error_during_execution）或 `timeout`。结束卡 `content` 首行可能是
+  引擎前置的机器头：`[handoff ok]` / `[handoff 未过｜缺节: …]`（五节契约确定性校验）或 `[团队预算] …`；
+  超时/非正常结束时正文以 `【部分成果｜超时 Ns，子代理已停】` 或 `（子代理未正常结束：<subtype>）` 开头。
+- 并发（同上增补）：同一 assistant 消息里**连续的 Task 调用并发执行**（信号量 `SUBAGENT_CONCURRENCY`），
+  其余工具串行保序；多条 Task 的开始卡会先于任一子活动到达，子活动仍按 `子N·` 归属，结束卡按完成序到达。
+- 未知 `subagent_type`（含已停用员工）→ 不派发，结束卡 `is_error=true`、正文「未知子代理类型/数字员工: X」。
+- PreToolUse 钩子 payload 增补：子代理派发时附带 `hook_meta`（`agent_name` / `subagent_type` / `risk_tier` /
+  `bash_readonly`），宿主 `policy-check` 据此对 R3/R4 员工的 Bash 命令硬门（见 docs/EXTENDING.md §6b）。
 - 宿主（webui）派生的 `agent_id`/`agent_n`/`agent_role` 等结构化字段不属
   本契约——宿主内部消费面，随宿主版本演进。
 

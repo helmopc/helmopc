@@ -14,6 +14,9 @@ interface Employee {
   duty: string; mbti: string; traits: string; persona: string;
   tools: string | null; model: string | null; status: string; color: string;
   skills: string | null; resources: string | null;   // DW-7：JSON 数组或 null（不设限）
+  max_turns?: number | null; bash_mode?: string; risk_tier?: string;   // 执行面三键（rev26）
+  tools_unrestricted?: boolean; running?: number;                       // 矩阵边界标志 / 出勤中
+  stats?: null | { runs: number; success: number; avg_ms: number; input_tokens: number; output_tokens: number; last_at: string | null };
 }
 interface Department {
   id: number; name: string; icon: string; sort: number; employees: Employee[];
@@ -30,6 +33,9 @@ interface AgentTask {
   agent_id: string; files: number; artifacts: number; at: string | null;
 }
 
+const RISK_TIER_HINT: Record<string, string> = {
+  R0: '只读：不改任何文件', R1: '内部草稿：只写工作区', R2: '工作区写入', R3: '发布/推送/外发需用户批准', R4: '付款类禁止自治',
+};
 const MBTI = ['INTJ', 'INTP', 'ENTJ', 'ENTP', 'INFJ', 'INFP', 'ENFJ', 'ENFP',
   'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ', 'ISTP', 'ISFP', 'ESTP', 'ESFP'];
 
@@ -48,6 +54,20 @@ export default function OrgPage({ onClose }: { onClose: () => void }) {
   // 召集面板（DW-4）
   const [recN, setRecN] = useState(3);
   const [recBrief, setRecBrief] = useState('');
+  // 对齐岗位白名单（2026-12-16）：预览 diff → 确认后应用
+  const [align, setAlign] = useState<null | { changes: { name: string; field: string; from: string | null; to: string }[]; applied: number }>(null);
+  const alignPreview = async () => {
+    try { setAlign(await api('/api/org/tools-align')); }
+    catch (e) { toast(`预览失败：${e}`); }
+  };
+  const alignApply = async () => {
+    const n = align?.changes.length ?? 0;
+    if (!await askConfirm(`按岗位矩阵对齐 ${n} 项（工具白名单/Bash 档/风险级）？只改矩阵覆盖到的员工，用户自建员工不动。`)) return;
+    try {
+      const r = await api<{ changes: unknown[]; applied: number }>('/api/org/tools-align', { method: 'POST' });
+      toast(`已对齐 ${r.applied} 人`); setAlign(null); await load();
+    } catch (e) { toast(`对齐失败：${e}`); }
+  };
 
   const reload = useCallback(async () => {
     try {
@@ -162,12 +182,44 @@ export default function OrgPage({ onClose }: { onClose: () => void }) {
         <div className="org-empty">
           <Users size={40} />
           <h3>还没有组织架构</h3>
-          <p>初始化默认组织架构（8 部门 18 名数字员工：总经办/产品/研发/设计/法务/HR/运营/数据），每人带 MBTI 性格与专属人设；之后可自由编辑、招聘、解聘。</p>
+          <p>初始化默认组织架构（10 部门 24 名数字员工：总经办/产品/研发/设计/法务/组织与知识运营/增长与客户/数据/财务/安全与 AI 治理），每人带 MBTI 性格、专属人设与岗位主 Skill；之后可自由编辑、招聘、解聘。</p>
           <button className="btn primary" disabled={busy} onClick={() => void init()}>
             {busy ? <Spinner /> : <Users size={14} />} 一键初始化默认组织架构
           </button>
         </div>
       )}
+
+      {org && org.departments.length > 0 && (() => {
+        const unres = org.departments.flatMap(d => d.employees).filter(e => e.tools_unrestricted).length;
+        return unres > 0 && (
+          <div className="org-align-bar">
+            <span><b>{unres}</b> 名员工工具面「未设限」（回落通用面，含 Bash/Write）——矩阵里的只读边界对它们不成立。</span>
+            <button className="btn" onClick={() => void alignPreview()}>对齐岗位白名单…</button>
+          </div>
+        );
+      })()}
+      {align && (
+        <div className="drawer-mask" onClick={() => setAlign(null)}>
+          <div className="drawer org-editor" onClick={e => e.stopPropagation()}>
+            <header><h3>对齐岗位白名单（预览）</h3></header>
+            <div className="org-align-list">
+              {align.changes.length === 0 && <div className="hint">全部已对齐，无需变更。</div>}
+              {align.changes.map((c, i) => (
+                <div key={i} className="org-align-row">
+                  <b>{c.name}</b><span className="chip ghost">{c.field}</span>
+                  <span className="org-align-from">{c.from ?? '（未设限）'}</span> → <span className="org-align-to">{c.to}</span>
+                </div>
+              ))}
+            </div>
+            <footer>
+              <span className="hint">只改矩阵覆盖到的员工；用户自建员工与自定义过的人员不动（预览里不会出现）。</span>
+              <button className="btn" onClick={() => setAlign(null)}>取消</button>
+              <button className="btn primary" disabled={!align.changes.length} onClick={() => void alignApply()}>应用对齐</button>
+            </footer>
+          </div>
+        </div>
+      )}
+      <div className="hint org-engine-note">数字员工（Task 点名派发、岗位主 Skill、@ 提及）仅 loadn 引擎会话可用；claude 引擎会话不读取员工定义。</div>
 
       {org && org.departments.length > 0 && (
         <div className="org-main">
@@ -203,7 +255,13 @@ export default function OrgPage({ onClose }: { onClose: () => void }) {
                   <strong>{e.name}</strong>
                   {e.status === 'disabled' && <span className="chip">停用</span>}
                   {e.mbti && <span className="chip mbti">{e.mbti}</span>}
+                  {(e.running ?? 0) > 0 && <span className="org-flag run">出勤中 ×{e.running}</span>}
+                  {e.tools_unrestricted && <span className="org-flag warn" title="tools 为空 → 引擎兜底通用面（含 Bash/Write/Edit）；「对齐岗位白名单」可按矩阵收紧">未设限</span>}
+                  {e.risk_tier && <span className="org-flag" title={RISK_TIER_HINT[e.risk_tier] || ''}>{e.risk_tier}{e.bash_mode === 'readonly' ? ' · Bash 只读' : ''}</span>}
                 </div>
+                {e.stats && e.stats.runs > 0 && (
+                  <div className="org-stats">近 30 天 派单 {e.stats.runs} · 成功 {e.stats.success} · 均 {Math.round(e.stats.avg_ms / 1000)}s · token {(e.stats.input_tokens + e.stats.output_tokens).toLocaleString()}</div>
+                )}
                 <div className="org-card-sub">{(deptSel === 'all' && (e as any).dept) ? `${(e as any).dept} · ` : ''}{e.title || '员工'}</div>
                 {e.duty && <div className="org-duty" title={e.duty}>{e.duty}</div>}
                 {(() => {
@@ -300,6 +358,10 @@ function EmpEditor({ depts, emp, onCancel, onSave }: {
   const [persona, setPersona] = useState(emp?.persona ?? '');
   const [tools, setTools] = useState((emp?.tools ? JSON.parse(emp.tools).join(', ') : ''));
   const [model, setModel] = useState(emp?.model ?? '');
+  // 执行面三键（rev26）：轮次上限 / Bash 档 / 风险级
+  const [maxTurns, setMaxTurns] = useState<string>(emp?.max_turns ? String(emp.max_turns) : '');
+  const [bashMode, setBashMode] = useState<string>(emp?.bash_mode || '');
+  const [riskTier, setRiskTier] = useState<string>(emp?.risk_tier || '');
   // DW-7 技能/资源绑定（null=不设限随会话全量）
   const [skillSel, setSkillSel] = useState<Set<string>>(new Set(emp?.skills ? JSON.parse(emp.skills) as string[] : []));
   const [resSel, setResSel] = useState<Set<string>>(new Set(emp?.resources ? JSON.parse(emp.resources) as string[] : []));
@@ -330,6 +392,8 @@ function EmpEditor({ depts, emp, onCancel, onSave }: {
       name: name.trim(), title: title.trim(), duty: duty.trim(), mbti,
       traits: traits.trim(), persona: persona.trim(),
       model: model.trim() || null,
+      max_turns: maxTurns.trim() ? Number(maxTurns.trim()) : 0,
+      bash_mode: bashMode, risk_tier: riskTier,
       tools: tools.trim() ? tools.split(/[,，]/).map((s: string) => s.trim()).filter(Boolean) : null,
       skills: skillSel.size ? [...skillSel] : null,
       resources: svcList === null ? (resText.trim() ? resText.split(/[,，]/).map((s: string) => s.trim()).filter(Boolean) : null) : (resSel.size ? [...resSel] : null),
@@ -369,6 +433,17 @@ function EmpEditor({ depts, emp, onCancel, onSave }: {
           <label>操作空间 · 工具白名单（逗号分隔，空=通用面 Bash/Read/Write/Edit/Grep/Glob 等；Skill 请用下方技能面绑定，MCP/Task 工具不对子代理开放）
             <input value={tools} onChange={e => setTools(e.target.value)} placeholder="如：Read, Grep, Bash"  autoComplete="off"/></label>
           <label>操作空间 · 独立模型（空=随主）<input value={model} onChange={e => setModel(e.target.value)} placeholder="如：glm-5.3-flash"  autoComplete="off"/></label>
+          <label>执行面 · 轮次上限（空=引擎缺省 50；≤400）<input value={maxTurns} onChange={e => setMaxTurns(e.target.value)} placeholder="如：120"  autoComplete="off"/></label>
+          <label>Bash 执行档（只对配了 Bash 的员工生效）
+            <select value={bashMode} onChange={e => setBashMode(e.target.value)}>
+              <option value="">不设限</option><option value="readonly">只读（与规划轮同一把尺）</option><option value="full">full</option>
+            </select>
+          </label>
+          <label>风险级（R0 只读 / R1 内部草稿 / R2 工作区写入 / R3 发布·推送·外发需审批 / R4 付款禁止自治）
+            <select value={riskTier} onChange={e => setRiskTier(e.target.value)}>
+              <option value="">未分级</option>{['R0', 'R1', 'R2', 'R3', 'R4'].map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </label>
 
           <label>技能面（不选=随会话全量；选中=仅列出的技能，并开放只含这些技能的 Skill 工具。软边界：技能目录同进程可见，绑定靠提示约束）
             <div className="org-bind-list">

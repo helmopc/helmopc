@@ -25,14 +25,44 @@ def _err(e: Exception) -> HTTPException:
 
 @router.get("/org")
 def get_org():
-    """全架构树：部门（嵌员工）+ 池概况 {idle/busy/retired 计数}。"""
+    """全架构树：部门（嵌员工）+ 池概况 {idle/busy/retired 计数}。
+
+    每位员工附 `tools_unrestricted`（tools 空=引擎兜底通用面，矩阵边界不成立）
+    与 `running`（agent_runs 在跑行数——「出勤中」真源，rev26）。"""
     with db_mod.conn() as c:
-        return org_mod.list_org(c)
+        out = org_mod.list_org(c)
+        running = org_mod.running_by_name(c)
+        stats = org_mod.agent_run_stats(c)
+        for d in out["departments"]:
+            for e in d["employees"]:
+                e["tools_unrestricted"] = not (e.get("tools") or "").strip() \
+                    or str(e.get("tools")).strip() == "[]"
+                e["running"] = running.get(e["name"], 0)
+                e["stats"] = stats.get(e["name"])
+        return out
+
+
+@router.get("/org/tools-align")
+def tools_align_preview():
+    """预览：存量员工 tools/bash_mode/risk_tier 与岗位矩阵的 diff（不写）。"""
+    with db_mod.conn() as c:
+        return org_mod.align_tools(c, apply=False)
+
+
+@router.post("/org/tools-align")
+def tools_align_apply():
+    """应用：按矩阵写入 TOOLS/BASH_MODE/RISK_TIER_BINDINGS 覆盖到的员工并重写 def。"""
+    from ...security.audit import audit
+    with db_mod.conn() as c:
+        r = org_mod.align_tools(c, apply=True)
+        audit("org", {"action": "align_tools", "applied": r["applied"],
+                      "changes": len(r["changes"])})
+        return r
 
 
 @router.post("/org/init")
 def init_org():
-    """一键初始化默认组织架构（8 部门 18 人；已有数据 409）。"""
+    """一键初始化默认组织架构（10 部门 24 人；已有数据 409）。"""
     from ...security.audit import audit
     with db_mod.conn() as c:
         try:

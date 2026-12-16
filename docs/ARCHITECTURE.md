@@ -169,7 +169,10 @@ fail-closed（探测不到组件就降级到更严的一档并审计）。
   （v0.7.83）。临时工池按最久未出勤 FIFO 取名并注入档案人设（宿主在 Task
   结果卡处回写 used_at）；绑定了技能的员工开放仅含绑定集的 Skill 工具
   （子代理默认无 Skill）；员工 CRUD 带全套校验、改名摘旧 def；def/池文件
-  落引擎 home 并随备份纳入（2026-12-08 审计）。
+  落引擎 home 并随备份纳入（2026-12-08 审计）。团队控制面（2026-12-16）：
+  同批 Task 并发、子代理继承父权限/disallow、五节交接契约机器头、团队完工门
+  （`core/team_gate.py`）、任务单工具 `core/team_task.py`、派发账 `agent_runs`
+  （rev26）、员工 risk_tier → policy-check R3/R4 门、看板 `/api/team/*`。
 
 ## 测试体系（质量门与验证深度）
 

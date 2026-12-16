@@ -168,7 +168,8 @@ def test_ensure_roles_fresh_db_after_init_is_noop(tmp_path, monkeypatch):
     c = _fresh_db(tmp_path)
     org_mod.init_org(c)
     res = ob.ensure_roles(c)
-    assert res == {"departments_added": [], "roles_added": [], "bound": []}
+    assert res == {"departments_added": [], "roles_added": [], "bound": [],
+                   "backfilled": [], "defs_refreshed": []}
 
 
 # ---------------------------------------------------------------- ④ 技能根
@@ -235,4 +236,40 @@ def test_ensure_team_profile_appends_to_customized_data_root(tmp_path, monkeypat
     # 幂等
     res2 = ob.ensure_team_profile()
     assert res2["appended"] is False and res2["team_md_copied"] is False
+    profile_mod.reset_cache()
+
+
+def test_ensure_team_profile_patches_legacy_team_entry(tmp_path, monkeypatch):
+    """>>> 数据根已有 v0.7.97 追加的旧 team 条目（无控制面键）→ 文本级补齐四键
+    （原文其余不动、先备份 .pre-team-gate.bak）；再跑零变化；代码根不改。"""
+    import yaml
+
+    from loadn_webui import config as cfg
+    from loadn_webui import opc_bootstrap as ob
+    from loadn_webui import profile as profile_mod
+
+    data_root = tmp_path / "webui_home"
+    (data_root / "profiles").mkdir(parents=True)
+    code_reg = (cfg.CODE_ROOT / "profiles" / "registry.yaml").read_text(encoding="utf-8")
+    legacy_team = ob.TEAM_PROFILE_ENTRY
+    for key in ("    task_timeout_s: 7200\n", "    task_type_help: full\n",
+                "    completion_gate: team\n",
+                "    team_budget:\n      max_dispatch: 40\n      max_tokens: 4000000\n      max_hours: 8\n"):
+        legacy_team = legacy_team.replace(key, "")
+    legacy = "profiles:\n  assistant:\n    description: 用户定制助手\n" + legacy_team
+    (data_root / "profiles" / "registry.yaml").write_text(legacy, encoding="utf-8")
+    monkeypatch.setattr(cfg, "ROOT", data_root)
+    res = ob.ensure_team_profile()
+    assert res["appended"] is False and res.get("patched") == [
+        "task_timeout_s", "task_type_help", "completion_gate", "team_budget"]
+    text = (data_root / "profiles" / "registry.yaml").read_text(encoding="utf-8")
+    assert text.startswith("profiles:\n  assistant:\n    description: 用户定制助手\n"), "原文前段不动"
+    d = yaml.safe_load(text)
+    assert d["profiles"]["team"]["completion_gate"] == "team"
+    assert d["profiles"]["team"]["team_budget"]["max_dispatch"] == 40
+    assert d["profiles"]["assistant"]["description"] == "用户定制助手"
+    assert (data_root / "profiles" / "registry.yaml.pre-team-gate.bak").read_text() == legacy
+    res2 = ob.ensure_team_profile()
+    assert res2.get("patched") is None and res2["appended"] is False
+    assert (cfg.CODE_ROOT / "profiles" / "registry.yaml").read_text(encoding="utf-8") == code_reg
     profile_mod.reset_cache()

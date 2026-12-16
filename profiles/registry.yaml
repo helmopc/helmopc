@@ -122,6 +122,15 @@ profiles:
     effort: high
     timeout_s: 86400
     stall_timeout_s: 86400
+    # 团队控制面（2026-12-16）：子代理单次上限与 lead 24h 匹配；Task schema 给全职责表；
+    # 引擎侧团队完工门（任务单终态 / REPORT 评审结论 / 评审岗派发）；预算熔断
+    task_timeout_s: 7200
+    task_type_help: full
+    completion_gate: team
+    team_budget:
+      max_dispatch: 40
+      max_tokens: 4000000
+      max_hours: 8
     rotate:
       input_tokens: 500000
     disallowed_tools:

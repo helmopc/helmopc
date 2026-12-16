@@ -279,7 +279,22 @@ WebSearch/WebFetch/Task——落会话 `.claude/settings.json`
   `.claude/agents`（项目覆盖全局；项目级三根过 P0-2 信任门）——
   `loadn/core/agent_defs.py` `load_agent_defs`。派发：`Task` 工具
   `subagent_type=<name>`；类型未命中时 `refresh_types()` 重读定义
-  （`loadn/core/subagent.py`），新增员工无需重启。
+  （`loadn/core/subagent.py`），新增员工无需重启；仍未命中 → `ToolError`
+  （不回落 general——2026-12-16 团队复查）。
+- 执行面键（均可选，2026-12-16 团队复查；组织页对应「轮次上限 / Bash 执行档 / 风险级」）：
+  `max_turns`（子代理工具轮次上限，入参 `max_turns` 只能更小；封顶 400）/
+  `permission_mode`（只可比父会话更严；父非 bypass 时写 bypass 被夹回）/
+  `disallowedTools`（在父 disallow 之上再收紧）/ `bash: readonly|full`（readonly =
+  引擎侧 `bash_policy.readonly_verdict` 白名单门，与规划轮同一把尺）/ `risk_tier: R0–R4`
+  （进 PreToolUse payload，宿主 policy-check 对 R3 发布·推送·外发类命令 block 并要求回
+  「阻塞：需用户批准」，R4 付款类直接拒）/ `handoff: five_section|free`（五节交接契约校验：
+  `loadn/core/handoff.py`，结果首行机器头；绑定岗位主 Skill 的员工默认 five_section）。
+- 「团队」任务类型（`profiles/team.md` + registry 条目）：`completion_gate: team` 下发
+  `LOADN_TEAM_GATE=1`（纯文本收工前引擎侧确定性门：任务单终态 / REPORT 评审结论 / 评审岗派发，
+  `loadn/core/team_gate.py`）；`team_budget: {max_dispatch,max_tokens,max_hours}` 下发
+  `LOADN_TEAM_BUDGET`（用尽拒派、80% 提醒）；团队会话装配 `TeamTask` 工具（任务单真源
+  `work/team/tasks.json` → 渲染 TASKS.md；create 幂等、review→doing 退回计次 ≥3 升级用户）；
+  宿主看板 `GET /api/team/tasks|runs`，派发账 `agent_runs`（schema rev26）。
 - 数字员工（`loadn_webui/org.py`，API `/api/org/*`：departments / employees /
   `mention` / `mention-list`）：正式员工 = 一份 agent 定义（tools 白名单 /
   model / persona），CRUD 同步落 `$LOADN_HOME/agents/<名>.md`，引擎天然

@@ -3,6 +3,7 @@ import { useStore } from '../stores/sessions';
 import type { ArtifactInfo, TurnInfo } from '../stores/sessions';
 import { api, withToken, MAX_UPLOAD_BYTES, fmtBytes } from '../api/client';
 import PropertiesPanel from './PropertiesPanel';
+import TeamBoard from './TeamBoard';
 import { Folder, FileDoc, ChevronDown, ChevronRight, Download, Pin } from './icons';
 import { toast } from '../stores/toasts';
 import { askConfirm } from '../stores/confirm';
@@ -20,7 +21,7 @@ function fmtArtTime(ms: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
 }
 
-type Tab = 'properties' | 'artifacts' | 'files';
+type Tab = 'properties' | 'artifacts' | 'files' | 'team';
 
 /** 交付物/产出物联动筛选条件（store.artifactScope） */
 type ArtScope = number | 'global' | null;
@@ -36,6 +37,8 @@ function scopeArtifacts(
   const subOf = new Map(turns.map(t => [t.id, t.subtask_id ?? null]));
   return artifacts.filter(a => a.turn_id != null && subOf.get(a.turn_id) === scope);
 }
+
+const OPEN_STATES = new Set(['todo', 'doing', 'review', 'blocked']);
 
 export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) => void }) {
   // tab 状态在 store：侧边栏「属性」入口要能从外部切过来
@@ -58,6 +61,24 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
   const artifacts = useStore(s => s.artifacts);
   const currentSid = useStore(s => s.currentSid);
   const turns = useStore(s => s.turns);
+  const sessInfo = useStore(s => s.sessions.find(x => x.id === s.currentSid));
+  const [teamOpen, setTeamOpen] = useState<number | null>(null);
+  // 团队看板角标：未终态任务数（只在任务单存在时显示，避免非团队会话多一个数字）
+  useEffect(() => {
+    if (!currentSid || sessInfo?.profile !== 'team') { setTeamOpen(null); return; }
+    let stop = false;
+    const load = async () => {
+      try {
+        const d = await api<{ source: string; tasks: { status: string }[] }>(
+          `/api/team/tasks?sid=${encodeURIComponent(currentSid)}`);
+        if (!stop) setTeamOpen(d.source === 'none' ? null
+          : d.tasks.filter(t => OPEN_STATES.has(t.status)).length);
+      } catch { /* 看板不可用不影响面板 */ }
+    };
+    void load();
+    const t = setInterval(load, 8000);
+    return () => { stop = true; clearInterval(t); };
+  }, [currentSid, sessInfo?.profile]);
   const scope = useStore(s => s.artifactScope);
   const [tree, setTree] = useState<{ path: string; dir: boolean; size: number | null }[]>([]);
 
@@ -88,12 +109,13 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
   return (
     <aside className="right-panel">
       <div className="panel-tabs">
-        {(['properties', 'artifacts', 'files'] as Tab[]).map(t => (
+        {(['properties', 'artifacts', 'files', 'team'] as Tab[]).map(t => (
           <button key={t} className={`tab ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)}>
             {t === 'properties' ? '属性'
               : t === 'artifacts'
                 ? scope == null ? `产物 (${artifacts.length})`
                   : `产物 (${scopeArtifacts(artifacts, turns, scope).length}/${artifacts.length})`
+                : t === 'team' ? `团队${teamOpen != null ? ` (${teamOpen})` : ''}`
                 : '工作区'}
           </button>
         ))}
@@ -103,6 +125,9 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
         {tab !== 'properties' && <ScopeFilterRow />}
         {tab === 'artifacts' && <ArtifactsTab onOpenFile={onOpenFile} />}
         {tab === 'files' && <WorkspaceTab tree={tree} onOpenFile={onOpenFile} refresh={refreshTree} />}
+        {tab === 'team' && (currentSid
+          ? <TeamBoard sid={currentSid} profile={sessInfo?.profile || ''} />
+          : <div className="tb-empty">选择一个会话</div>)}
       </div>
     </aside>
   );

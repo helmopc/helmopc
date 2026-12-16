@@ -145,3 +145,28 @@ def test_r3_concurrent_audit_chain_intact(monkeypatch, tmp_path):
         list(ex.map(fire, range(8)))
     problems = am.verify()
     assert problems == [], problems          # 链全连续（无分叉）
+
+
+async def test_chain_tail_follows_insertion_order_and_ts_monotonic(monkeypatch):
+    """回归（2026-12-16 全量实测 5 例断链行 145）：链尾按链序（表序+id）取而非 ts；
+    ts 锁内取且单调——时钟回拨/两进程乱序取 ts 时链不断。"""
+    from datetime import UTC, datetime, timedelta
+
+    from loadn_webui.security import audit as A
+
+    fixed = datetime(2026, 12, 16, 9, 0, 0, tzinfo=UTC)
+    seq = iter([fixed, fixed - timedelta(seconds=5), fixed - timedelta(seconds=5), fixed])
+
+    class _D(datetime):
+        @classmethod
+        def now(cls, tz=None):  # noqa: D401
+            return next(seq, fixed)
+    monkeypatch.setattr(A, "datetime", _D)
+    A.audit("org", {"action": "t1"})
+    A.audit("org", {"action": "t2"})       # 时钟回拨 5s：ts 仍须 > 上一行
+    assert A.verify() == []
+    with A._conn() as c:
+        rows = []
+        for t in A._all_tables(c):
+            rows.extend(c.execute(f"SELECT ts, prev_hash FROM {t} ORDER BY id").fetchall())
+    assert len(rows) >= 2 and rows[-1]["ts"] > rows[-2]["ts"], "ts 必须单调不减"

@@ -724,6 +724,43 @@ def cli_gateway(argv_words: list[str], subcommand: str) -> Decision:
     return Decision(ACTION_ALLOW)
 
 
+# ---------------------------------------------------------------- F1 员工风险级门
+# 2026-12-16 团队功能复查 C3：岗位主 Skill 共同纪律 R0–R4 此前只在提示词；
+# 子代理 ctx.hook_meta 带 risk_tier 并入 PreToolUse payload（loop._exec_tool），
+# 本门对 Bash 命令模式硬执行：R4（禁止自治：付款/支付/转账）直接拒；
+# R3（先审批后执行：发布·推送·外发·承诺）block 并要求员工按契约回
+# 「阻塞：需用户批准 X」——lead 停下问用户，批准后由主会话执行或重派。
+_R4_PAYMENT_RE = re.compile(
+    r"(\bpay\b|alipay|wechat-?pay|stripe|\btransfer\b|转账|付款|充值|payment"
+    r"|loadn(?:-|_)web(?:ui)?\s+(?:pay|mail|sms|wechat-send)\b)", re.I)
+_R3_EXTERNAL_RE = re.compile(
+    r"(\bgit\s+(push|remote\s+add|tag\s+-d|reset\s+--hard)"
+    r"|\bnpm\s+publish|\bcargo\s+publish|\btwine\s+upload|\bgh\s+(release|pr\s+merge)"
+    r"|\bdocker\s+push|\bkubectl\s+(apply|delete|rollout|scale|create)"
+    r"|\bhelm\s+(install|upgrade|uninstall)|\bterraform\s+(apply|destroy)"
+    r"|\bsystemctl\s+(restart|stop|start|enable|disable)"
+    r"|loadn-ops|release_upgrade|autorelease|\bdeploy\b|\brsync\b[^|;]*::?\s*\S+@"
+    r"|\bscp\b|\bssh\b|sendmail|\bmail\b|\bcurl\b[^|;&]*-X\s*(POST|PUT|DELETE|PATCH)"
+    r"|\bwget\b[^|;&]*--post|\bsend\b|\bpublish\b|\bannounce\b)", re.I)
+
+
+def _risk_tier_verdict(cmd: str, tier: str) -> Decision | None:
+    """R3/R4 员工的 Bash 命令裁决（None=不干预）。"""
+    if tier == "R4" and _R4_PAYMENT_RE.search(cmd):
+        return Decision(
+            ACTION_BLOCK,
+            "R4 禁止自治：付款/支付/转账类动作永远由创始人决定，数字员工不得执行"
+            "（岗位纪律「只看不付」）。请回传「阻塞：付款需创始人亲自执行」。")
+    if tier == "R3" and _R3_EXTERNAL_RE.search(cmd):
+        head = " ".join(cmd.split())[:80]
+        return Decision(
+            ACTION_BLOCK,
+            f"R3 需用户批准：`{head}` 属发布/推送/外发/承诺类动作，不能自治执行。"
+            "请回传首行「阻塞：需用户批准 <动作>」并说明影响范围与回滚方式，"
+            "不要换方式绕过；批准后由派发方在主会话执行或重新派发。")
+    return None
+
+
 def _hook_sidelog(tool: str, inp: dict, d: Decision) -> None:
     """沙箱内 hook 判定侧车：append 到 <cwd>/.loadn-hook-audit.jsonl。
 
@@ -814,6 +851,12 @@ def policy_check_hook(stdin_json: str) -> int:
         d = check_path(str(inp.get("file_path") or inp.get("path") or ""))
     else:
         d = Decision(ACTION_ALLOW)
+    # F1 员工风险级门（R3/R4）：只收紧不放宽——d 已 block 的保持
+    rt = str(payload.get("risk_tier") or "").strip().upper()
+    if d.ok and tool == "bash" and rt in ("R3", "R4"):
+        g = _risk_tier_verdict(str(inp.get("command") or ""), rt)
+        if g is not None:
+            d = g
     _hook_sidelog(tool, inp, d)                  # 沙箱内审计侧车（宿主回收）
     if not d.ok:
         print(f"{d}", file=sys.stderr)

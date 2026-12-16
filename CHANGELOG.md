@@ -5,6 +5,34 @@
 
 ## [Unreleased]
 
+- **团队功能复查五批改进（2026-12-16，用户「全部改进」）**：只读复查 `artifacts/team-feature-review.md`（5 P0/11 P1/12 P2-P3，
+  生产只读探针实证三硬缺口：18/24 岗 duty 为空、19/24 岗 tools=NULL 回落通用面、五节契约零运行时校验）后全部落地：
+  - **数据止血**：`opc_bootstrap.ensure_roles` 回填种子员工空字段（duty/title/mbti/traits/persona，只填空不覆盖）+ def 陈旧检测
+    （磁盘 ≠ DB 渲染即重写，`org.agent_def_text` 单一真源、内容一致不动 mtime）；`GET/POST /api/org/tools-align` 预览/应用岗位矩阵
+    （tools/bash_mode/risk_tier，用户自建员工不动）；组织页「未设限」「出勤中」「风险级」徽标 + 近 30 天派单统计 + 编辑器执行面三键；
+    数字员工仅 loadn 引擎可用的明示。
+  - **执行面（引擎）**：主循环**同批多个 Task 并发**（连续 Task 调用 `asyncio.gather`，其余工具串行保序；结果按 tool_use 原序回填）；
+    子代理继承父权限模式与 disallow（def 可再收紧不得放宽）、独立 ProcessSupervisor（Bash run_in_background 可用）、workspace/scratch_dir；
+    `max_turns`（def/入参只减不增，封顶 400）；软停（预算 85% 注入收束提示）+ 超时/非正常结束回填【部分成果】（最后正文 + 写过的文件）；
+    **未知/停用员工名 → ToolError**（此前静默回落 general + 临时工名）；`bash: readonly` 引擎侧只读门；usage/时长/子会话 id 随
+    Task 结果事件 `agent_run` 外发；`_type_help` compact 模式（非团队会话只给「名=部门·头衔」，24 人职责表 ≈3k token 不再每轮进 schema）；
+    成功回传写入员工记忆域 `e:<名>`（派单记录 + 结论节，同摘要去重）。
+  - **交接与门**：`loadn/core/handoff.py` 五节契约确定性校验（缺节/顺序、交付物路径存在、阻塞只在首行、未完成节禁「已完成」、结论非空）
+    → 结果首行机器头 `[handoff ok]` / `[handoff 未过｜缺节: …]`（def `handoff: five_section`，绑定主 Skill 的员工默认开启；入参可覆盖 free）；
+    回传格式模板随 SUBAGENT_PROMPT 注入；**团队完工门**（profile `completion_gate: team` → `LOADN_TEAM_GATE=1`）：派单无任务单 / 任务单未终态 /
+    REPORT 缺评审结论 / 未派评审岗 四形态打回（≤2 次），未派单且无任务单的小事放行；员工 `risk_tier` 进 PreToolUse payload（`hook_meta`），
+    `policy-check` 对 R3（发布·推送·外发）block 并要求按契约回「阻塞：需用户批准」、R4（付款）直接拒。
+  - **控制面**：schema rev26——`agent_runs`（派发账：幂等键 session+turn+prompt_hash、usage、时长、契约状态、子会话 id；宿主从 Task 结果事件落库）
+    + `org_employees.max_turns/bash_mode/risk_tier`；`TeamTask` 工具（团队会话装配：create 幂等 / update 状态机 + 退回计次 ≥3 升级 / list，
+    真源 `work/team/tasks.json` 并渲染 TASKS.md）；`GET /api/team/tasks|runs` 看板 API；右面板「团队」tab（TeamBoard：六列状态、出勤中、
+    交接契约角标、REPORT 就绪）；团队预算熔断（profile `team_budget` → `LOADN_TEAM_BUDGET`，用尽拒派、80% 结果头提醒）。
+  - **审计链根因修复（全量实测顺带）**：`audit()` 链尾此前按 `ts` 取且 `ts` 在锁外取——两进程下插入序与 ts 序不一致，
+    `verify()`（按 id）在该行报 `prev_hash 断链`（清空环境全量 5 例同链断在行 145、单跑不复现）。改为链尾按链序
+    （表序+id，与 verify 同口径）取、`ts` 锁内取且单调（+1µs），对赌 `test_chain_tail_follows_insertion_order_and_ts_monotonic`。
+  - **收尾**：沈千绘 description 收窄（商用授权法律核查交顾聆）；`_historical_pristine` 哈希缓存；突变映射 +8 处；对赌 `tests/test_team_review.py`
+    20 例 + `tests/security/test_f1_risk_tier.py` 4 例；API 面快照重生成（+3 端点）。未做：子任务单条取消（E3）、真实端点「团队」端到端演练
+    （待发版后做）；数字员工在 claude 引擎下仍不可见（文档明示）。
+
 ## [0.7.98] - 2026-12-16
 
 - **24 岗岗位主 Skill 重写：专业内容逐条留源**（2026-12-16，用户：「绑定的岗位 skill 都太粗糙……是不是还是你编的」——
