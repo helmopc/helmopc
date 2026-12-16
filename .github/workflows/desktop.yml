@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v7
         with: { node-version: "20", cache: npm, cache-dependency-path: ui/package-lock.json }
@@ -38,7 +38,7 @@ jobs:
           curl -fsSL -o vfkit \
             https://github.com/crc-org/vfkit/releases/download/v0.6.4/vfkit
           chmod +x vfkit
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vm-assets
           path: desktop/image/dist/
@@ -53,7 +53,7 @@ jobs:
     runs-on: macos-15   # arm64：VZ/vfkit 原生环境
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -94,7 +94,7 @@ jobs:
             cat /tmp/gate.txt
             exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: loadn-macos
           path: desktop/shell/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
@@ -105,7 +105,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -149,7 +149,7 @@ jobs:
             cat /tmp/gate.txt
             exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: loadn-windows
           path: desktop/shell/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
