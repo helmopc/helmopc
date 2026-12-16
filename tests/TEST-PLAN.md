@@ -307,3 +307,5 @@ resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
 | `tests/test_p0_backlog_fixes.py` | 5 | `engine.py` 无裸 `create_task`（除 `_spawn` 自身与 `_workers` 持引用）+ 重启恢复三路径走 `_spawn`；`Engine._spawn/_on_bg_done` 持引用/异常日志/移出；`security/policy.py` canary 失败 fail-open 且首次 warning+审计；`security/approve.py` admit 失败分支有日志+审计（静态）+ `audit.TYPES` 登记；`FilePreview.tsx` iframe sandbox/PDF blob 不变量 | engine.py / policy.py / approve.py / audit.py |
 
 教训（本批）：**`scripts/mutate.py` 就地改源码**——在主工作树后台跑、被掐后变异体留在树里，随后的 `git add -A` 把突变的 `compactor.py` 推上了 main（13c28ee，1f27b41 撤回）。突变扫描只在独立 worktree 跑；脚本现已加脏树拒跑/信号兜底还原/收尾复核。另：定时 CI 突变门的「无结果」= 基线红跳过文件，不是杀伤率问题——定因要先看基线。
+
+教训（2026-12-17 补）：**测试 HOME 的 `profiles/`、`prompts/` 是指向仓库目录的 symlink**（conftest「真实内容」）——任何经设置面写 profiles 的用例都会**写穿到仓库文件**：`e2e_ui/test_settings_budget.py` 首版每跑一次把仓库 `profiles/registry.yaml` 的 `max_tokens` +7M，并随 `git add -A` 进了 29c5fc0（48M 而非缺省 20M）。该用例已加快照/finally 字节级还原；根因（conftest 把 registry.yaml 改为拷贝、其余仍 symlink）记入改进清单待做。

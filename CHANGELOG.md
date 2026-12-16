@@ -45,7 +45,7 @@
   缺省（其他角色弹掉）；②缺省单一真源 `profile.TEAM_BUDGET_DEFAULT`（80 / 2000 万 / 16h），
   `opc_bootstrap` 种子与补丁、仓库 `profiles/registry.yaml` 均由它生成；0=不限。
   对赌：`test_settings_admin::test_put_convergence_team_budget`、`test_opc_bootstrap` 种子一致性、e2e
-  `test_settings_budget.py`。
+  `test_settings_budget.py`（修正：首版经 symlink 写穿仓库 registry.yaml，29c5fc0 带入了 48M——本次回到缺省 20M，用例加快照/还原）。
   - 对赌：`tests/test_team_flow_fixes.py` 21 例（幂等键/rev28 迁移/状态机各分支/计次封口/评审时效/日历时区与 from-to/孤儿清理）
     + `tests/e2e_ui/test_team_board.py` 浏览器对赌（名单/甘特/关联派单/拓扑接力/日历本地时间有序/五 tab 单行）；
     `test_team_review.py` 两处断言随契约更新；突变映射补 `team.py/routes/org/db/app/subagent → test_team_flow_fixes`。

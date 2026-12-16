@@ -125,7 +125,7 @@ profiles:
     completion_gate: team
     team_budget:
       max_dispatch: 80
-      max_tokens: 48000000
+      max_tokens: 20000000
       max_hours: 16
     rotate:
       input_tokens: 500000
