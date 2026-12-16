@@ -3,6 +3,8 @@
 本项目的全部显著变更记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.7.99] - 2026-12-16
+
 ## [Unreleased]
 
 - **团队功能复查五批改进（2026-12-16，用户「全部改进」）**：只读复查 `artifacts/team-feature-review.md`（5 P0/11 P1/12 P2-P3，
