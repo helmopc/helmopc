@@ -92,6 +92,16 @@ class BashTool(Tool):
         if not command or not isinstance(command, str):
             raise ToolError("缺少必填参数 command（字符串）")
         run_cwd = self._resolve_cwd(args.get("cwd"), ctx)
+        # 员工级只读门（2026-12-16 团队复查 A6）：def `bash: readonly` → 子代理
+        # ctx.extras["bash_readonly"]——与规划轮同一把尺（bash_policy.readonly_verdict，
+        # 白名单 fail-closed），在引擎侧硬执行、不依赖钩子进程
+        if ctx.extras.get("bash_readonly"):
+            from loadn.bash_policy import readonly_verdict
+            rv = readonly_verdict(command)
+            if rv.decision != "allow":
+                raise ToolError(
+                    f"本岗位 Bash 为只读档（risk_tier 对齐）：{rv.reason}。"
+                    "需要写文件请用 Write/Edit 工具或返回「阻塞：需写权限」。")
         env = self._merge_env(args.get("env"), ctx)
         if args.get("run_in_background"):
             return await self._background(command, ctx, env, run_cwd)

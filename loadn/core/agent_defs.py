@@ -5,6 +5,11 @@ frontmatter：name（缺省用文件名）/ description / tools（逗号串或�
 skills、resources、memory（DW-7 员工能力绑定，均可选——逗号串或列表）：
 skills=该代理可见技能名单（缺省不设限）；resources="名:ENV1+ENV2"
 映射（org 侧渲染 env 名）；memory=员工记忆域名（派发注入岗位记忆块）。
+执行面键（2026-12-16 团队复查，均可选）：max_turns（轮次上限，封顶
+SUBAGENT_MAX_TURNS_CAP）/ permission_mode（只可比父模式更严）/
+disallowedTools（在父 disallow 之上再收紧）/ bash: readonly|full（引擎侧
+只读门）/ risk_tier: R0–R4（policy-check R3 block、R4 拒）/ handoff:
+five_section|free（五节交接契约校验）。
 正文即该类型的 system_add。发现序（项目覆盖全局、同名覆盖内建）：
 $LOADN_HOME/agents < cwd/.loadn/agents（兼容旧 .agent/agents）< cwd/.claude/agents。
 坏文件跳过 + warning（headless 不因单个定义拒启）。
@@ -14,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from loadn import loadn_home
-from loadn.constants import AGENT_DEF_MAX_CHARS
+from loadn.constants import AGENT_DEF_MAX_CHARS, SUBAGENT_MAX_TURNS_CAP
 from loadn.util import get_logger, parse_frontmatter
 
 log = get_logger(__name__)
@@ -72,6 +77,20 @@ def load_agent_defs(cwd: Path, home: Path | None = None) -> dict[str, dict]:
                 tools = [t.strip() for t in tools.split(",") if t.strip()]
             if not isinstance(tools, list) or not tools:
                 tools = None                    # 缺省 = 通用工具面（task() 兜底）
+            # 执行面键（坏值忽略并告警——headless 不因单个定义拒启）
+            mt = meta.get("max_turns")
+            try:
+                mt = int(mt) if mt not in (None, "") else None
+                if mt is not None and not 0 < mt <= SUBAGENT_MAX_TURNS_CAP:
+                    log.warning("agent 定义 %s：max_turns %s 越界，忽略", f, mt)
+                    mt = None
+            except (TypeError, ValueError):
+                log.warning("agent 定义 %s：max_turns %r 非整数，忽略", f, mt)
+                mt = None
+            pm = str(meta.get("permission_mode") or "").strip() or None
+            handoff = str(meta.get("handoff") or "").strip().lower() or None
+            if handoff not in ("five_section", "free"):
+                handoff = None
             out[name] = {
                 "tools": [str(t) for t in tools] if tools else None,
                 "system_add": body.strip()[:AGENT_DEF_MAX_CHARS],
@@ -81,5 +100,11 @@ def load_agent_defs(cwd: Path, home: Path | None = None) -> dict[str, dict]:
                 "skills": _bind_list(meta.get("skills")),
                 "resources": _bind_list(meta.get("resources")),
                 "memory": str(meta.get("memory") or "").strip() or None,
+                "max_turns": mt,
+                "permission_mode": pm,
+                "disallowedTools": _bind_list(meta.get("disallowedTools")),
+                "bash": str(meta.get("bash") or "").strip().lower() or None,
+                "risk_tier": str(meta.get("risk_tier") or "").strip().upper() or None,
+                "handoff": handoff,
             }
     return out

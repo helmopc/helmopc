@@ -87,6 +87,12 @@ class StreamJsonEmitter:
                         "session_id": self.session_id,
                         "n": event.get("n"),
                         "text": event.get("text") or ""})
+        elif t == "subagent_end":
+            # 子代理派发账（2026-12-16 团队复查 A5/C1）：幂等键/usage/时长/交接契约
+            # 状态——宿主落 agent_runs（看板、员工成本、预算与完工门的评审态真源）；
+            # 旧宿主不识此类型即跳过，零影响
+            self._emit({"type": "subagent_end", "session_id": self.session_id,
+                        **{k: v for k, v in event.items() if k != "type"}})
         elif t == "steer":
             # 用户插话被注入（消费回执）：宿主据此把该条从待回队列摘除
             self._emit({"type": "steer", "session_id": self.session_id,

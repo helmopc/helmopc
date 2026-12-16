@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from loadn import loadn_home
 from loadn.constants import (
     AGENT_NAME_POOL,
     SUBAGENT_CONCURRENCY,
+    SUBAGENT_MAX_TURNS_CAP,
     TASK_OUTPUT_MAX_CHARS,
     TASK_TIMEOUT_ENV,
     TASK_TIMEOUT_MAX_S,
@@ -47,6 +49,29 @@ SUB_THINK_BLOCK_CAP = 8000      # 单块截断上限（cum 仍按全量计）
 # 单块截断 SUB_TEXT_BLOCK_CAP；宿主渲染成带「子N」归属的文字卡，收尾
 # Task 结果卡照旧（官方回传，双通道不冲突）。
 SUB_TEXT_BLOCK_CAP = 8000       # 单块截断上限
+
+# ---- 执行面（2026-12-16 团队功能复查 A2–A5/B1–B3/C4）----
+DEFAULT_MAX_TURNS = 50           # 内建类型缺省轮次上限（员工 def max_turns 可覆盖）
+TASK_TYPE_HELP_ENV = "LOADN_TASK_TYPE_HELP"   # full|compact（宿主按任务类型下发；非 team 会话精简）
+TEAM_BUDGET_ENV = "LOADN_TEAM_BUDGET"         # JSON：团队预算熔断（宿主按 agent_runs 汇总下发）
+SOFT_BUDGET_RATIO = 0.85         # 软停：预算用到此比例即注入「收束并交付」提示
+PARTIAL_TEXT_CAP = 4000         # 超时/非正常结束时回填的最后正文上限
+
+# 五节交接契约模板（def/入参要求 five_section 时追加在 SUBAGENT_PROMPT 之后；
+# 引擎侧 loadn.core.handoff 对最终文本做确定性校验并在结果前置机器头）
+HANDOFF_TEMPLATE = """
+## 回传格式（五节交接契约，必须全部包含、按此顺序、标题原样）
+## 结论
+一两句话：做成了什么 / 没做成什么。
+## 交付物
+每行 `- <路径或名称>：<说明>`；写了文件就给真实路径（相对工作区）。
+## 证据
+可复查的依据：命令输出摘要、行号、数字、来源链接。
+## 未完成与原因
+未完成项逐条 + 原因；全部完成则写「无」。
+## 建议下一步
+给派发方的下一步建议（可写「无」）。
+规则：「阻塞：」只能是全文第一行；「未完成」节不得写「已完成/已测试」。"""
 
 SUBAGENT_PROMPT = """你是被派来独立完成一项子任务的 agent。纪律：
 - 你的最终回复就是给派发方的全部交付物——只返回最终结果原文（结论/清单/
@@ -109,18 +134,102 @@ def resolve_task_timeout(explicit: float | None = None) -> float:
     return float(TASK_TIMEOUT_S)
 
 
+def _type_help_mode() -> str:
+    """Task 工具 schema 里员工表的详略：full=带职责（≤160 字/人）；compact=只给
+    「名=部门·头衔」。24 人 × 160 字 ≈ 3k token 每轮进所有带 Task 会话的请求
+    （2026-12-16 复查 B3）——宿主对非团队任务类型下发 compact。"""
+    m = (os.environ.get(TASK_TYPE_HELP_ENV) or "full").strip().lower()
+    return m if m in ("full", "compact") else "full"
+
+
+def prompt_hash(prompt: str) -> str:
+    """幂等键：sha256(prompt)[:16]（宿主 agent_runs UNIQUE(session,turn,hash)）。"""
+    import hashlib
+    return hashlib.sha256((prompt or "").encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _int_or_none(v) -> int | None:
+    try:
+        if v is None or v == "":
+            return None
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+class TeamBudget:
+    """团队预算熔断（C4）：宿主按 agent_runs 汇总下发基线（used_*），本 manager
+    记本轮增量；max_* 为 0 = 不限。exhausted → TaskTool 拒绝新派发；
+    warning（≥80%）→ 结果头附一行提醒。"""
+
+    def __init__(self, data: dict | None) -> None:
+        d = data or {}
+        self.max_dispatch = _int_or_none(d.get("max_dispatch")) or 0
+        self.max_tokens = _int_or_none(d.get("max_tokens")) or 0
+        self.max_hours = float(d.get("max_hours") or 0) or 0.0
+        self.used_dispatch = _int_or_none(d.get("used_dispatch")) or 0
+        self.used_tokens = _int_or_none(d.get("used_tokens")) or 0
+        self.used_hours = float(d.get("used_hours") or 0) or 0.0
+
+    @classmethod
+    def from_env(cls) -> TeamBudget:
+        import json as _json
+        raw = os.environ.get(TEAM_BUDGET_ENV, "").strip()
+        if not raw:
+            return cls(None)
+        try:
+            return cls(_json.loads(raw))
+        except ValueError:
+            return cls(None)
+
+    def _ratio(self) -> float:
+        rs = []
+        if self.max_dispatch:
+            rs.append(self.used_dispatch / self.max_dispatch)
+        if self.max_tokens:
+            rs.append(self.used_tokens / self.max_tokens)
+        if self.max_hours:
+            rs.append(self.used_hours / self.max_hours)
+        return max(rs) if rs else 0.0
+
+    def exhausted(self) -> bool:
+        return self._ratio() >= 1.0
+
+    def warning(self) -> bool:
+        return 0.8 <= self._ratio() < 1.0
+
+    def note(self) -> str:
+        return (f"[团队预算] 已用 派单 {self.used_dispatch}/{self.max_dispatch or '∞'}、"
+                f"token {self.used_tokens}/{self.max_tokens or '∞'}、"
+                f"小时 {self.used_hours:.2f}/{self.max_hours or '∞'}")
+
+    def record(self, duration_s: float, usage: dict) -> None:
+        self.used_dispatch += 1
+        self.used_hours += max(0.0, duration_s) / 3600.0
+        if usage:
+            self.used_tokens += int(sum((usage.get(k) or 0) for k in (
+                "input_tokens", "cache_read_input_tokens",
+                "cache_creation_input_tokens", "output_tokens")))
+
+
 class SubagentManager:
     def __init__(self, *, registry, provider_factory, cwd: Path,
                  session_id: str, home: Path | None = None,
                  extra_types: dict | None = None,
                  model_provider_factory=None,
-                 task_timeout_s: float | None = None) -> None:
+                 task_timeout_s: float | None = None,
+                 parent_permission_mode: str = "bypassPermissions",
+                 parent_deny: list | None = None,
+                 hooks=None) -> None:
         # registry：loadn.tools.ToolRegistry（拿工具实例）
         # provider_factory：() -> Provider（子代理独立 provider 连接）
         # extra_types：自定义类型（.claude/agents/*.md，项目级覆盖同名内建）
         # model_provider_factory：(model: str) -> Provider（frontmatter 带
         #   model 的自定义类型用；None = 回落 provider_factory）
         # task_timeout_s：Task 单次超时（秒）；None = 按环境变量 / 常量解析
+        # parent_permission_mode / parent_deny：父会话权限模式与 disallow
+        #   （子代理继承——此前子代理固定 bypass 且不吃 profile disallow）
+        # hooks：父 HookRunner（共享扩展 handler；None = 子代理自建）
         self.registry = registry
         self.provider_factory = provider_factory
         self.cwd = Path(cwd)
@@ -131,6 +240,11 @@ class SubagentManager:
         # 自定义类型键集（org 数字员工 def 等）：点名派发时人卡合一的判据
         self.custom_types = set(extra_types or {})
         self.model_provider_factory = model_provider_factory
+        self.parent_permission_mode = parent_permission_mode or "bypassPermissions"
+        self.parent_deny = sorted(set(parent_deny or []))
+        self.hooks = hooks
+        self.dispatch_log: list[dict] = []        # 本轮派发记录（团队完工门读）
+        self.budget = TeamBudget.from_env()
         self._sem = asyncio.Semaphore(SUBAGENT_CONCURRENCY)
         self._n = 0
         self._used_names: set[str] = set()
@@ -179,6 +293,24 @@ class SubagentManager:
         self.custom_types = set(defs)
         self._defs_sig = sig
         return True
+
+    def _child_permission_mode(self, conf: dict) -> str:
+        """子代理权限模式：def `permission_mode` > 父模式；子不得比父宽（父非
+        bypass 时子 def 写 bypass 夹回父模式）。"""
+        want = str(conf.get("permission_mode") or "").strip()
+        parent = self.parent_permission_mode or "bypassPermissions"
+        if not want or want == parent:
+            return parent
+        if parent != "bypassPermissions" and want == "bypassPermissions":
+            return parent
+        return want
+
+    def _effective_max_turns(self, conf: dict, explicit: int | None) -> int:
+        """轮次上限：入参（只能调小）< def max_turns < DEFAULT_MAX_TURNS；封顶 CAP。"""
+        mt = _int_or_none(conf.get("max_turns")) or DEFAULT_MAX_TURNS
+        if explicit is not None:
+            mt = min(mt, max(1, explicit))
+        return max(1, min(mt, SUBAGENT_MAX_TURNS_CAP))
 
     def _pick_name(self, forced: str | None = None) -> str:
         """子代理取名：forced（点名员工名）优先直用；否则临时工池优先
@@ -323,95 +455,125 @@ class SubagentManager:
 
 
     async def task(self, prompt: str, subagent_type: str = "general",
-                   description: str = "", emit=None) -> str:
+                   description: str = "", emit=None, *,
+                   timeout_s: float | None = None,
+                   max_turns: int | None = None,
+                   handoff: str | None = None) -> str:
         """跑一个子代理。emit 非空时外发 claude 形 Task 卡片事件（开始/结束）
         ——宿主 UI 渲染成工具卡，并行扇出期不再黑屏（2026-09-18：调研任务拆
-        3 子代理跑 7 分钟零反馈的实况归因）。"""
-        conf = self.types.get(subagent_type, self.types["general"])
-        # DW-11 兜底：enum 旧但点名了新落盘的员工（同轮内 def 刚写入）——
-        # task 入口再脏检查一次，命中即派，不回落 general 静默错人。
-        if subagent_type not in self.types and self.refresh_types():
-            conf = self.types.get(subagent_type, self.types["general"])
+        3 子代理跑 7 分钟零反馈的实况归因）。
+
+        2026-12-16 团队功能复查：
+        - 未知/停用员工名 → ToolError（此前静默回落 general + 临时工名，派给
+          停用员工等于派出随机临时工，lead 毫不知情）；
+        - 子代理继承父权限模式与 disallow（def permission_mode/disallowedTools
+          可再收紧，不得放宽）；独立 ProcessSupervisor（Bash run_in_background
+          可用）+ workspace + scratch_dir；def max_turns / 入参 max_turns；
+        - 软停（预算 85% 注入收束提示）+ 超时/非正常结束回填【部分成果】；
+        - 五节交接契约确定性校验（handoff=five_section：def handoff 或入参）
+          → 结果前置机器头 `[handoff ok]` / `[handoff 缺节: …]`；
+        - 结果事件附 `agent_run`（幂等键/usage/时长/契约状态）供宿主落
+          agent_runs；dispatch_log 供团队完工门判定。
+        """
+        stype = str(subagent_type or "general").strip() or "general"
+        if stype not in self.types:
+            self.refresh_types()
+        if stype not in self.types:
+            raise ToolError(
+                f"未知子代理类型/数字员工: {stype}（可用：{', '.join(sorted(self.types))}）"
+                "——点名前确认员工在职（组织架构页可查），不要用相近名字代替；"
+                "通用人力请显式 subagent_type=general")
+        conf = self.types[stype]
         from loadn.core.session import SessionManager
+
+        budget = self.task_timeout_s if timeout_s is None \
+            else min(float(timeout_s), self.task_timeout_s)
+        hmode = str(handoff or conf.get("handoff") or "free").strip()
+        if hmode not in ("five_section", "free"):
+            hmode = "free"
+        mt = self._effective_max_turns(conf, max_turns)
+        phash = prompt_hash(prompt)
 
         async with self._sem:
             self._n += 1
+            t0 = time.time()
+            started_iso = _iso_now()
             # 子会话 id 必须每次派发唯一：manager 每轮重建、_n 每轮从 1 起，
             # 此前 <sid>-sub<N> 跨轮碰撞——SessionManager.create 对同一
             # transcript 追加 init 并复用文件，replay_messages 又不以 init
-            # 为界，新子代理继承同父会话此前所有 sub_N 的对话（生产 686 个
-            # 子会话目录 223 个被重复 init，最多 17 个不同任务交错；审计 #2）。
+            # 为界，新子代理继承同父会话此前所有 sub_N 的对话（审计 #2）。
             import uuid as _uuid
             sub_sid = f"{self.session_id}-sub{self._n}-{_uuid.uuid4().hex[:8]}"
             card_id = f"sub_{self._n}"
-            # 人卡合一（DW 点名派发修复）：subagent_type 命中自定义类型
-            # （org 数字员工 def）时 agent_name 用员工名——此前恒池取临时工
-            # 名（生产实证 9b71：点名郑明衡/林知夏，卡片显示陈沐阳——员工
-            # persona/system_add 已生效但名字是临时工的，人格分裂）；池取名
-            # 只服务内建类型/未点名 general 派发。
+            # 人卡合一：subagent_type 命中自定义类型时 agent_name 用员工名
             agent_name = self._pick_name(
-                forced=subagent_type if subagent_type in self.custom_types
-                else None)
+                forced=stype if stype in self.custom_types else None)
             if emit is not None:
-                # 形状纪律：主 emit 是 StreamJsonEmitter——message 必须是
-                # Message 对象、块必须带 to_dict()（裸 dict 会 AttributeError
-                # 崩 turn，2026-09-18 比赛调研 6 连崩的实况归因）
                 from loadn.types import Message as _Msg
                 from loadn.types import ToolUseBlock as _TUB
                 await _fire_event(emit, {"type": "assistant", "message": _Msg(
                     role="assistant",
                     content=[_TUB(id=card_id, name="Task",
                                    input={"prompt": prompt[:300],
-                                          "subagent_type": subagent_type,
+                                          "subagent_type": stype,
                                           "description": description,
                                           "agent_name": agent_name})])})
             session = SessionManager.create(
                 self.cwd, title=description or sub_sid, home=self.home,
                 parent_id=self.session_id, session_id=sub_sid)
-            # 自定义类型可带 tools=None（缺省通用面）/model（独立 provider）
             tool_names = conf.get("tools") or GENERAL_TOOLS
             tools = {name: self.registry.get(name) for name in tool_names
                      if self.registry.get(name) is not None}
-            # DW-7 技能绑定可执行化（审计 #4）：子代理默认没有 Skill 工具
-            # （context.TOOL_NOTES），绑定了技能的员工此前只拿到一段「技能
-            # 面」文字却无法加载正文（李白/ui-redesign 39 次派单都做不到）。
-            # 带绑定的员工开放**受限** Skill 工具——enum 只含绑定集；显式
-            # tools 里写了 Skill 且无绑定 → 仍按注册表（无则无）。
+            # DW-7 技能绑定可执行化：带绑定的员工开放受限 Skill 工具
             bound_skills = self._bound_skills(conf)
             if bound_skills:
                 from loadn.tools.skill import SkillTool
                 tools["Skill"] = SkillTool(bound_skills)
-            # 模型工厂只要在就交给它裁决（含 frontmatter 未写 model 的情形）——工厂侧
-            # （build._subagent_model）决定「全局子代理档 CLAUDE_CODE_SUBAGENT_MODEL >
-            # 主模型」；此前 `model and …` 的门让未写 model 的子代理永远走主模型，
-            # 设了全局子代理档对 loadn 引擎无效。
             model = conf.get("model")
             provider = (self.model_provider_factory(model)
                         if self.model_provider_factory is not None
                         else self.provider_factory())
+            # ---- 执行面装配（A2）：权限继承 / supervisor / workspace / 轮次
+            from loadn.core.permissions import PermissionEngine
+            from loadn.supervisor.process import ProcessSupervisor
+            mode = self._child_permission_mode(conf)
+            deny = sorted(set(self.parent_deny)
+                          | {str(x) for x in (conf.get("disallowedTools") or [])})
+            permissions = PermissionEngine.load(self.cwd, mode=mode,
+                                                extra_deny=deny)
+            sup = ProcessSupervisor()
+            ctx = ToolContext(cwd=self.cwd, workspace=self.cwd, supervisor=sup)
+            ctx.extras["scratch_dir"] = str(session.transcript.dir)
+            meta: dict = {"agent_name": agent_name, "subagent_type": stype}
+            if str(conf.get("bash") or "").strip() == "readonly":
+                ctx.extras["bash_readonly"] = True      # 引擎侧只读门（A6）
+                meta["bash_readonly"] = True
+            rt = str(conf.get("risk_tier") or "").strip().upper()
+            if rt in ("R0", "R1", "R2", "R3", "R4"):
+                ctx.extras["risk_tier"] = rt            # policy-check R3/R4 门（C3）
+                meta["risk_tier"] = rt
+            ctx.extras["hook_meta"] = meta              # PreToolUse payload 附加字段
             core = AgentCore(
                 provider=provider, tools=tools, session=session,
-                cwd=self.cwd,
-                settings=LoopSettings(max_turns=50, no_compact=False),
-                ctx=ToolContext(cwd=self.cwd))
+                cwd=self.cwd, permissions=permissions, hooks=self.hooks,
+                settings=LoopSettings(
+                    max_turns=mt, no_compact=False, permission_mode=mode,
+                    soft_budget_s=(budget * SOFT_BUDGET_RATIO if budget else None)),
+                ctx=ctx)
             # 用途 system 附加（ContextAssembler 的宪法之上）；DW-7
             # 能力绑定块（技能面/资源面/岗位记忆）置于用途之前；临时工
             # （非点名员工）再前置池档案人设（mbti/traits/brief）
             extra = conf["system_add"]
-            persona = ("" if subagent_type in self.custom_types
+            if hmode == "five_section":
+                extra = extra + "\n" + HANDOFF_TEMPLATE
+            persona = ("" if stype in self.custom_types
                        else self._temp_persona(agent_name))
             for block in (self._bind_blocks(conf), persona):
                 if block:
                     extra = block + "\n\n" + extra
             core.assembler = _PatchedAssembler(core.assembler, extra)
 
-            # 归属转发：把子代理的工具活动（tool_use/tool_result）打上
-            # 「子N·」标签转发到主 emit——用户能看到每个子任务在干什么、
-            # 干到哪一步。thinking 低频聚合转发（SUB_THINK_* 阈值）；
-            # text 即时转发 subagent_text（2026-10-13：此前按「噪声」整体
-            # 丢弃，运行期零文字反馈；final text 仍由收尾结果卡官方回传）。
-            # 注意形状：主 emit 是 StreamJsonEmitter，assistant 分支要求
-            # message.content 是带 to_dict() 的块对象（ToolUseBlock）
+            # 归属转发（子N· 工具/thinking/text → 主 emit）
             fwd_emit = None
             if emit is not None:
                 from loadn.types import Message as _Msg
@@ -420,9 +582,9 @@ class SubagentManager:
                 from loadn.types import ToolUseBlock as _TUB
                 tag = f"子{self._n}"
                 sub_n = self._n
-                think_buf: list[str] = []   # 聚合缓冲
-                think_len = 0               # 缓冲字数（避免反复 join 计长）
-                think_total = 0             # 累计字数（「已 N 字」显示）
+                think_buf: list[str] = []
+                think_len = 0
+                think_total = 0
                 last_flush = time.monotonic()
 
                 async def _flush_think() -> None:
@@ -469,20 +631,73 @@ class SubagentManager:
                             "block": ev["block"],
                             "name": f"{tag}·{ev.get('name') or '?'}"})
 
-            summary = await core.run_turn(prompt, emit=fwd_emit,
-                                          stream_events=False)
+            timed_out = False
+            run = core.run_turn(prompt, emit=fwd_emit, stream_events=False)
+            try:
+                summary = await asyncio.wait_for(run, timeout=budget)
+            except TimeoutError:
+                timed_out = True
+                from loadn.core.loop import TurnSummary
+                summary = TurnSummary(
+                    subtype="timeout", text="",
+                    error=f"子代理超时（>{budget:g}s）",
+                    duration_s=time.time() - t0, num_turns=summary_n(core))
             if fwd_emit is not None:
                 await _flush_think()   # 收尾冲刷：残留尾巴不丢
+            try:
+                await sup.shutdown()   # 子代理收养的后台进程随子代理结束回收
+            except Exception:                       # noqa: BLE001
+                pass
         text = summary.text or ""
-        if summary.subtype != "success":
-            err = f"｜{summary.error}" if summary.error else ""
-            text = f"（子代理未正常结束：{summary.subtype}{err}）\n{text}"
+        if timed_out or summary.subtype != "success":
+            partial = _partial_from_core(core, session)
+            if timed_out:
+                text = f"【部分成果｜超时 {budget:g}s，子代理已停】\n{partial}"
+            else:
+                err = f"｜{summary.error}" if summary.error else ""
+                text = (f"（子代理未正常结束：{summary.subtype}{err}）\n"
+                        + (text or partial))
+        self.budget.record(summary.duration_s or (time.time() - t0),
+                           summary.usage or {})
+        self.dispatch_log.append({
+            "type": stype, "name": agent_name, "t": started_iso,
+            "status": "timeout" if timed_out else summary.subtype,
+            "duration_ms": int((time.time() - t0) * 1000)})
+        # ---- 五节交接契约确定性校验（B1）
+        hres = None
+        if hmode == "five_section":
+            try:
+                from loadn.core.handoff import check as _hcheck
+                hres = _hcheck(text, root=self.cwd)
+                text = hres.header + "\n" + text
+            except Exception as e:                   # noqa: BLE001 校验器故障不伤回传
+                log.warning("handoff 校验失败（放行原文）：%s", e)
+        # 员工长期记忆写入（复查 D5）：此前 e:<名> 域只读注入、无任何写入路径，
+        # 员工每次从零开始——成功回传后把「结论」节（或正文头部）落一条派单记录
+        if summary.subtype == "success" and not timed_out:
+            _remember_employee(conf, description, text, core.ctx.files_touched)
+        if self.budget.warning():
+            text = self.budget.note() + "（已达 80%，请收束）\n" + text
         if len(text) > TASK_OUTPUT_MAX_CHARS:
             text = text[:TASK_OUTPUT_MAX_CHARS] + "…[截断]"
+        run_info = {
+            "prompt_hash": phash, "sub_session_id": sub_sid,
+            "agent_name": agent_name, "subagent_type": stype,
+            "status": "timeout" if timed_out else summary.subtype,
+            "usage": summary.usage or {}, "num_turns": summary.num_turns,
+            "duration_ms": int((time.time() - t0) * 1000),
+            "error": summary.error if (summary.subtype != "success"
+                                       and not timed_out) else summary.error,
+            "handoff_ok": (None if hres is None else bool(hres.ok)),
+            "handoff_missing": (hres.missing_text if (hres is not None
+                                                      and not hres.ok) else None),
+            "started_at": started_iso,
+        }
         if emit is not None:
-            # 结果卡走 tool_result 事件形状（StreamJsonEmitter 无 "user"
-            # 分支——裸 user 事件会被静默丢弃，宿主永远看不到结果卡）
             from loadn.types import ToolResultBlock as _TRB
+            # 派发账原生事件（先于结束卡；宿主 _consume 落 agent_runs；旧宿主不识即跳过）
+            await _fire_event(emit, {"type": "subagent_end", "card_id": card_id,
+                                     **run_info})
             await _fire_event(emit, {
                 "type": "tool_result",
                 "block": _TRB(tool_use_id=card_id, content=text[:2000],
@@ -602,6 +817,16 @@ class TaskTool(Tool):
                     "description": ("本次子代理的超时秒数，只能比上限小（缺省用满"
                                     f"上限 {self.manager.task_timeout_s:g}s）；"
                                     "短任务显式写小可早点拿到超时回填去改道")},
+                "max_turns": {
+                    "type": "integer",
+                    "description": ("本次子代理的工具轮次上限，只能比该类型缺省小"
+                                    "（员工可在组织架构页设 max_turns）")},
+                "handoff": {
+                    "type": "string", "enum": ["five_section", "free"],
+                    "description": ("回传契约：five_section=要求五节交接并对结果做"
+                                    "确定性校验（结果首行 [handoff ok]/[handoff 缺节: …]，"
+                                    "缺节即退回重做）；free=原文回传。缺省按员工 def"
+                                    "（绑定岗位主 Skill 的员工默认 five_section）")},
             },
             "required": ["prompt"],
         }
@@ -612,18 +837,26 @@ class TaskTool(Tool):
         custom = sorted(n for n in types if n not in SUBAGENT_TYPES)
         if custom:
             # DW-7 召唤闭环：带职责描述（def description 含「部门·头衔｜
-            # 职责：…」）——模型按活找人，而非只给一串人名猜盲盒
+            # 职责：…」）——模型按活找人，而非只给一串人名猜盲盒。
+            # compact 模式（宿主对非团队任务类型下发）只给「名=部门·头衔」：
+            # 24 人 × 160 字 ≈ 3k token 不该每轮进所有会话的 schema（B3）。
+            mode = _type_help_mode()
             lines = []
             for n in custom:
                 desc = " ".join(str((types.get(n) or {}).get("description")
                                      or "").split())
+                if mode == "compact":
+                    desc = desc.split("｜职责：")[0].split("——数字员工")[0]
                 if len(desc) > 160:                 # 与 org.sync_agent_def 的 duty[:160] 对齐
                     desc = desc[:157] + "..."
                 lines.append(f"{n}={desc}" if desc else n)
             base += (" | 数字员工/自定义（按职责选人）：" + "；".join(lines)
                      + "。派单规则：任务涉及专业领域（法务/设计/数据/运营…）时"
                      "必须优先点名职责匹配的员工（subagent_type=该员工名）；"
-                     "临时工仅作通用人力兜底——不点名时系统将随机指派临时工。")
+                     "临时工仅作通用人力兜底——不点名时按「最久未出勤」顺序取池中临时工。")
+            if mode == "compact":
+                base += ("（职责详情已省略，按头衔选人；需要职责原文时 Read "
+                         "$LOADN_HOME/agents/<名>.md）")
         return base
 
     async def execute(self, args: dict, ctx: ToolContext) -> str:
@@ -632,7 +865,95 @@ class TaskTool(Tool):
             raise ToolError("prompt 不能为空")
         # 单发 Task 也走归属转发：loop.run_turn 每轮把 emit 塞进 ctx.extras
         # （此前只有 plan 并行 gather 路径传 emit，单发 Task 子代理全程黑箱）
+        budget = self.manager.budget
+        if budget.exhausted():
+            raise ToolError("团队预算已用尽，拒绝新派发——" + budget.note()
+                            + "。把剩余工作收束成交接（未完成项如实列出），"
+                            "或请用户调高预算。")
+        raw_mt = args.get("max_turns")
+        mt = None
+        if raw_mt not in (None, ""):
+            try:
+                mt = int(raw_mt)
+            except (TypeError, ValueError):
+                raise ToolError(f"max_turns 需为整数（收到 {raw_mt!r}）") from None
+            if mt < 1:
+                raise ToolError(f"max_turns 需 ≥1（收到 {raw_mt!r}）")
+        hmode = args.get("handoff")
+        if hmode not in (None, "", "five_section", "free"):
+            raise ToolError(f"handoff 需为 five_section 或 free（收到 {hmode!r}）")
         return await self.manager.task(
             prompt, subagent_type=str(args.get("subagent_type") or "general"),
             description=str(args.get("description") or ""),
-            emit=(ctx.extras.get("emit") if ctx is not None else None))
+            emit=(ctx.extras.get("emit") if ctx is not None else None),
+            timeout_s=self.timeout_for(args), max_turns=mt, handoff=hmode or None)
+
+
+def _iso_now() -> str:
+    import datetime as _dt
+    return _dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def summary_n(core) -> int:
+    try:
+        return int(getattr(core, "_tool_execs", 0) or 0)
+    except Exception:                                   # noqa: BLE001
+        return 0
+
+
+def _partial_from_core(core, session) -> str:
+    """超时/非正常结束时的部分成果：子会话 transcript 最后一段非空 assistant
+    正文（≤PARTIAL_TEXT_CAP）+ 本子代理写过的文件（Edit/Write 轨迹）。"""
+    last = ""
+    try:
+        import json as _json
+        for ln in reversed(session.transcript.path.read_text(
+                encoding="utf-8", errors="replace").splitlines()):
+            try:
+                ev = _json.loads(ln)
+            except ValueError:
+                continue
+            if ev.get("type") != "assistant":
+                continue
+            for b in (ev.get("payload") or {}).get("content") or []:
+                if isinstance(b, dict) and b.get("type") == "text" \
+                        and (b.get("text") or "").strip():
+                    last = b["text"].strip()
+                    break
+            if last:
+                break
+    except Exception:                                   # noqa: BLE001
+        last = ""
+    files = sorted(getattr(core.ctx, "files_touched", {}) or [])
+    parts = []
+    if last:
+        parts.append("最后正文：\n" + last[:PARTIAL_TEXT_CAP])
+    if files:
+        parts.append("写过/改过的文件：\n" + "\n".join(f"- {f}" for f in files[:40]))
+    return "\n".join(parts) if parts else "（无正文、无文件写入）"
+
+
+def _remember_employee(conf: dict, description: str, text: str,
+                       files_touched: dict) -> None:
+    """员工记忆域（e:<名>）写入一条派单记录（summary=派单 <描述>；正文=结论节或
+    正文头部 ≤800 字 + 写过的文件）。同 summary 已存在=跳过；任何失败静默。"""
+    mem = str(conf.get("memory") or "").strip()
+    if not mem or not text:
+        return
+    try:
+        from loadn import memorystore as _ms
+        d = _ms.domain_dir_by_key(f"e:{mem}", create=True)
+        if d is None:
+            return
+        summary = " ".join(("派单 " + (description or text[:24])).split())[:80]
+        for e in _ms.entries_of(d):
+            if str(e.get("summary") or "") == summary:
+                return                                   # 同一派单不重复沉淀
+        m = re.search(r"## 结论\s*\n(.+?)(?:\n## |\Z)", text, re.S)
+        body = (m.group(1).strip() if m else text[:600]).strip()[:800]
+        files = sorted(files_touched or {})
+        if files:
+            body += "\n\n写过的文件：\n" + "\n".join(f"- {f}" for f in files[:20])
+        _ms.create_entry(d, summary, body, actor=f"subagent:{mem}")
+    except Exception as e:                               # noqa: BLE001 记忆是旁挂能力
+        log.debug("员工记忆写入跳过：%s", e)

@@ -66,6 +66,8 @@ CONTEXT_BUDGET_TOKENS = 12_000    # ContextAssembler 静态注入预算（约）
 ENV_TREE_MAX_ENTRIES = 100        # 环境块目录树条目上限
 ENV_TREE_DEPTH = 2
 SUBAGENT_CONCURRENCY = 4          # Task 工具信号量
+SUBAGENT_MAX_TURNS_CAP = 400      # 子代理轮次上限封顶（def max_turns / 入参；2026-12-16 团队复查）
+TEAM_REVIEWER_TYPES = ("周砚", "顾聆", "方维正", "贺聿岩", "唐守拙")   # 团队评审岗（完工门 d 条；引擎与平台共用单一真源）
 PLAN_MAX_SUBTASKS = 3             # planner 拆分子任务上限（信号量留余量防限流）
 
 # 内建工具名全集 = ToolRegistry.default() 的 AUTO_REGISTER 名单。进程边界铁律

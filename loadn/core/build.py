@@ -134,9 +134,19 @@ async def build_agent(cwd: Path, *, session_id: str | None = None,
             cwd=cwd, session_id=session.session_id,
             extra_types=load_agent_defs(cwd, loadn_home() / "agents"),
             task_timeout_s=task_timeout_s,
+            # 子代理继承父权限模式与 disallow（此前固定 bypass、不吃 profile
+            # disallow——2026-12-16 团队复查 A2）；def 可再收紧不得放宽
+            parent_permission_mode=permission_mode,
+            parent_deny=sorted(disallow),
             model_provider_factory=lambda m: build_provider(
                 {**cfg, "model": _subagent_model(m, cfg.get("model"))}))
         tools["Task"] = TaskTool(mgr)
+        # 团队任务单工具（2026-12-16 复查 C1）：「团队」类型会话（宿主下发
+        # LOADN_TEAM_GATE=1）装配——任务单结构化真源 + 幂等/重试计数 + 渲染 TASKS.md
+        import os as _os
+        if _os.environ.get("LOADN_TEAM_GATE", "").strip() == "1" and "TeamTask" not in disallow:
+            from loadn.core.team_task import TeamTaskTool
+            tools["TeamTask"] = TeamTaskTool(cwd)
     # P2-4：Runtime Task 注册表面（agent 与宿主都可枚举/取消）
     from loadn.core.task_tools import TaskCancelTool, TaskListTool
     tools["TaskList"] = TaskListTool()
@@ -175,6 +185,8 @@ async def build_agent(cwd: Path, *, session_id: str | None = None,
     if hasattr(provider, "_stealth_sid"):
         provider._stealth_sid = session.session_id
     core.compactor = Compactor(provider, small_model=cfg.get("small_model"))
+    if mgr is not None:
+        mgr.hooks = core.hooks       # 子代理共享父 HookRunner（扩展 handler 同构生效）
     return AgentBundle(core=core, session=session, registry=registry,
                        mcp_conns=mcp_conns, supervisor=supervisor)
 

@@ -265,6 +265,9 @@ class LoopSettings:
     grind: bool = False
     budget_s: float | None = None              # 总预算（用于「剩余时间」告知）
     reflect_every: int = REFLECT_EVERY_TURNS   # 反思检查点间隔；0=关
+    # 软停预算（子代理，2026-12-16 团队复查 A4）：运行时长到此值即注入一次
+    # 「收束并交付」提示——比硬超时（成果全丢）提前，让子代理写出交接
+    soft_budget_s: float | None = None
 
 
 class AgentCore:
@@ -304,7 +307,8 @@ class AgentCore:
             self.cwd, tools=list(tools),
             model=getattr(self.provider, "model_name", None))  # P1-7 变体
         self.loop_guard = LoopGuard()
-        self._grind_nudges = 0        # 完工自检已续战次数（GRIND_MAX_NUDGES 封顶）
+        self._grind_nudges = 0        # 完工自检已续战次数（GRIND_MAX_NUDGES 封顶；团队门共用）
+        self._soft_nudged = False     # 软停提示只注入一次
         self._tool_execs = 0          # 累计工具执行数（口头交付检测）
         # P1-8 repomap：冷启动前 3 轮带仓库地图，之后让位上下文预算
         self._repomap_turns = 0
@@ -472,6 +476,18 @@ class AgentCore:
                 steer_texts = self._poll_steer()
                 if steer_texts:
                     await self._inject_steer(steer_texts, messages, emit=emit)
+                # 软停（子代理软预算 A4）：用到 soft_budget_s 即注入一次收束提示
+                if (self.settings.soft_budget_s and not self._soft_nudged
+                        and time.time() - t0 >= self.settings.soft_budget_s):
+                    self._soft_nudged = True
+                    soft = ("【时间预算提醒】本次派发的预算已用大部分，请立即收束："
+                            "按五节交接契约写出当前成果（结论/交付物/证据/未完成与原因/"
+                            "建议下一步），未完成项如实列出，不要再开新步骤。")
+                    messages.append(Message(role="user", content=[
+                        TextBlock(text=soft)]))
+                    self.session.append_event("user", {
+                        "role": "user", "engine": True,
+                        "content": [{"type": "text", "text": soft}]})
                 # ① provider 流式调用：首 chunk 前失败由 provider 内部重试；
                 #    流中断（StreamInterrupted）与可重试 error chunk 在本层
                 #    重试——半成品 assistant 从未 append 进 messages，整轮
@@ -640,25 +656,18 @@ class AgentCore:
                 # ④ 工具批执行（残缺参数拒绝先行——pi 纪律：截断产出的
                 # 半截 toolCall 绝不带病执行，直接回填错误让模型重发）
                 result_blocks: list[ToolResultBlock] = []
-                for tu in tool_uses:
-                    if stop is not None and stop.requested:
-                        break
-                    raw = asm.bad_tool_raws.get(tu.id)
-                    if raw is not None and asm.stop_reason == "max_tokens":
-                        blk = ToolResultBlock(
-                            tool_use_id=tu.id, is_error=True,
-                            content=f"该工具参数因输出截断不完整（原文前 200 "
-                                    f"字符：{raw[:200]}），未执行；请重新发起"
-                                    "完整调用（必要时精简参数避免再截断）。")
-                        self.session.append_event("tool_result", blk.to_dict())
-                        await _fire(emit, {"type": "tool_result", "block": blk,
-                                           "name": tu.name})
-                        result_blocks.append(blk)
-                        continue
-                    blk, name = await self._exec_tool(tu, emit)
+                execs: list[tuple[str, dict, ToolResultBlock]] = []
+
+                await self._run_tool_batch(tool_uses, asm, emit, stop, execs)
+                for tu in tool_uses:                 # 原序回填 + loop_guard
+                    hit = next((e for e in execs if e[0] == tu.id), None)
+                    if hit is None:
+                        continue                      # stop 后未执行的调用不回填
+                    _, inp, blk = hit
+                    name = tu.name
                     result_blocks.append(blk)
                     nudge = self.loop_guard.record(
-                        name, tu.input, _inline(blk.content),
+                        name, inp, _inline(blk.content),
                         is_error=bool(blk.is_error))
                     if nudge is not None:
                         level, nudge_text = nudge
@@ -783,6 +792,26 @@ class AgentCore:
         （模型常不知道任务有 8 小时预算，倾向于「差不多就交」）。
         GRIND_MAX_NUDGES 封顶防不可能题无限空转。
         """
+        # 团队完工门（C2）：「团队」任务类型启用——任务单终态/REPORT 评审结论/
+        # 评审岗派发，未过即续战（与 grind 共用续战计数，封顶 TEAM_GATE_MAX_NUDGES）
+        from loadn.core import team_gate as _tg
+        if _tg.gate_enabled():
+            if self._grind_nudges >= _tg.TEAM_GATE_MAX_NUDGES:
+                return None
+            # 派发记录：优先 SubagentManager；装配时只挂了 TaskTool（未传 subagents）
+            # 的形态从工具本体取 manager——两者都缺=本轮没派单
+            _mgr = self.subagents if self.subagents is not None else \
+                getattr(self.tools.get("Task"), "manager", None)
+            tg = _tg.evaluate(
+                cwd=self.cwd,
+                dispatch_log=getattr(_mgr, "dispatch_log", None),
+                final_text=(texts[-1] if texts else ""),
+                review_done=(os.environ.get(_tg.TEAM_REVIEW_DONE_ENV, "") == "1"),
+                attempt=self._grind_nudges + 1)
+            if tg is not None:
+                self._grind_nudges += 1
+                return tg
+            return None
         if not self.settings.grind:
             return None
         if self._grind_nudges >= GRIND_MAX_NUDGES:
@@ -924,6 +953,62 @@ class AgentCore:
                            **({"memory_hits": hits} if hits else {})})
         return "".join(asm.text_parts)
 
+    async def _run_tool_batch(self, batch: list[ToolUseBlock], asm, emit,
+                              stop: StopFlag | None,
+                              execs: list[tuple[str, dict, ToolResultBlock]]) -> None:
+        """一个工具批：连续的 Task 调用并发（A1——此前严格串行，lead 同消息派 3 个
+        Task 实际一个接一个跑，SUBAGENT_CONCURRENCY 对 lead 无效）；非 Task 工具
+        串行保序（写类不竞写）。结果按 tool_use 原序进 execs；transcript 的
+        tool_result 事件按完成序落（replay 按 tool_use_id 归并，顺序无关）。"""
+
+
+        i = 0
+        while i < len(batch):
+            if stop is not None and stop.requested:
+                break
+            tu = batch[i]
+            raw = asm.bad_tool_raws.get(tu.id)
+            if raw is not None and asm.stop_reason == "max_tokens":
+                blk = ToolResultBlock(
+                    tool_use_id=tu.id, is_error=True,
+                    content=f"该工具参数因输出截断不完整（原文前 200 "
+                            f"字符：{raw[:200]}），未执行；请重新发起"
+                            "完整调用（必要时精简参数避免再截断）。")
+                self.session.append_event("tool_result", blk.to_dict())
+                await _fire(emit, {"type": "tool_result", "block": blk,
+                                   "name": tu.name})
+                execs.append((tu.id, tu.input, blk))
+                i += 1
+                continue
+            if tu.name == "Task":
+                j = i
+                group: list[ToolUseBlock] = []
+                while j < len(batch) and batch[j].name == "Task":
+                    group.append(batch[j])
+                    j += 1
+                if len(group) == 1:
+                    blk, _ = await self._exec_tool(group[0], emit)
+                    execs.append((group[0].id, group[0].input, blk))
+                else:
+                    outs = await asyncio.gather(
+                        *(self._exec_tool(t, emit) for t in group),
+                        return_exceptions=True)
+                    for t, o in zip(group, outs, strict=True):
+                        if isinstance(o, tuple):
+                            blk = o[0]
+                        else:            # 内部异常不炸整批
+                            blk = ToolResultBlock(
+                                tool_use_id=t.id, is_error=True,
+                                content=f"工具内部异常: {o!r}")
+                            execs.append((t.id, t.input, blk))
+                i = j
+                continue
+            blk, _ = await self._exec_tool(tu, emit)
+            execs.append((tu.id, tu.input, blk))
+            i += 1
+
+
+
     async def _exec_tool(self, tu: ToolUseBlock, emit: Emitter) -> tuple[ToolResultBlock, str]:
         self._tool_execs += 1
         name = tu.name
@@ -967,8 +1052,13 @@ class AgentCore:
                                                       .encode()).hexdigest()[:16]}})
         else:
             # PreToolUse 钩子（exit 2 veto / stdout JSON 改写 input）
-            pre = await self.hooks.fire("PreToolUse",
-                                        {"tool": name, "input": tu.input})
+            # hook_meta（子代理 ctx.extras：agent_name/subagent_type/risk_tier/
+            # bash_readonly）并入 PreToolUse payload——宿主 policy-check 据此对
+            # R3 命令 block（approval_required）、R4 拒（团队复查 C3）
+            pre = await self.hooks.fire(
+                "PreToolUse",
+                {"tool": name, "input": tu.input,
+                 **(self.ctx.extras.get("hook_meta") or {})})
             if pre.blocked:
                 content = f"钩子阻止：{pre.block_reason}"
                 is_error = True

@@ -125,3 +125,34 @@ def test_price_table_cost():
     assert price_key("unknown-model") == "glm-5.3"
     c = cost_usd("glm-5.3", input_t=1_000_000, output_t=1_000_000)
     assert abs(c - (1.4 + 4.4)) < 1e-9
+
+
+async def test_subagent_end_event_passthrough(tmp_path, capsys):
+    """派发账原生事件（2026-12-16 团队复查 A5/C1）：Task 结束前外发 subagent_end
+    （card_id=prompt_hash/usage/status/handoff 字段），旧宿主不识即跳过。"""
+    from loadn.core.subagent import SubagentManager, TaskTool
+    session = SessionManager.create(tmp_path, home=tmp_path)
+    class _Reg:
+        def get(self, name):
+            return {"Echo": H.EchoTool()}.get(name)
+    mgr = SubagentManager(registry=_Reg(), provider_factory=lambda: H.ScriptedProvider(
+        [H.text_round("子结果")]), cwd=tmp_path, session_id=session.session_id, home=tmp_path)
+    core = AgentCore(provider=H.ScriptedProvider([
+        H.tool_round("t1", "Task", {"prompt": "x", "subagent_type": "general"})[:-1]
+        + [H.Chunk(kind="stop", usage={"input_tokens": 1}, stop_reason="tool_use")],
+        H.text_round("收口")]), tools={"Task": TaskTool(mgr)}, session=session, cwd=tmp_path,
+        settings=LoopSettings(max_turns=5))
+    from loadn.cli.stream_json import StreamJsonEmitter
+    emitter = StreamJsonEmitter(model="fake", tools=["Task"])
+    emitter.session_id = session.session_id
+    emitter.send_init(session.session_id)
+    await core.run_turn("派单", emit=emitter)
+    lines = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+    types = [ln["type"] for ln in lines]
+    i = types.index("subagent_end")
+    assert types[i + 1] == "user", "subagent_end 先于结束卡"
+    ev = lines[i]
+    assert ev["session_id"] == session.session_id and ev["card_id"] == "sub_1"
+    assert len(ev["prompt_hash"]) == 16 and ev["status"] == "success"
+    assert ev["usage"].get("output_tokens") == 20 and ev["sub_session_id"].startswith(session.session_id)
+    assert ev["handoff_ok"] is None, "general 未要求契约 → 未校验"
