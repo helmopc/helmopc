@@ -22,6 +22,22 @@
     此前一旦派过评审永久放行）；`/api/team/tasks` 兼容列表形态 tasks.json（此前 500）；`TeamTask create/update` 负责人不在员工清单即提示；
     依赖未 done 的派单在结果尾附提示（不硬拦）；团队 tab 开着时右栏角标改读看板轮询（不再双请求）；
     窄栏布局（h4 长 hint 改块级、头部 chip/日历标题 nowrap、看板列细滚动条）。
+- **改进清单 P0 批（2026-12-17，用户「开工呗」；清单见 `artifacts/loadn-improvement-backlog.md`）**：
+  - **P0-1 后台任务持引用**：`engine.py` 6 处 fire-and-forget（titlegen/子任务打标/摘要回填 + 重启恢复 adopt/replay/salvage）
+    改走 `Engine._spawn`（持引用集合、异常 warning、完成移出）——不持引用的 task 可能被 GC 中途回收，重启恢复三路径最不能丢。
+  - **P0-2 安全面不再静默**：canary 外渗检测不可用（fail-open 是有意的）首次 warning+审计 `canary_error`、之后 debug；
+    审批 executed 后 `truststore.admit` 失败记 warning+审计 `approval_admit_failed`。
+  - **P0-3 预览 iframe**：核实 HTML/md iframe 本就带 `sandbox`（不给 same-origin）、PDF 为 `application/pdf` blob——
+    审查点名不成立，改以对赌锁不变量（新增 iframe 必须带 sandbox 或仍是 PDF blob）。
+  - **P0-4 依赖面**：dependabot 10 个 PR（10-11 起全未合）全部合入——fastapi≥0.143/textual≥8.2.8/pillow≥12.3/pytest-asyncio≥1.4/
+    python-multipart≥0.0.32 下限 + setup-python@v7/setup-node@v7/upload-artifact@v7/download-artifact@v8/gh-release@v3
+    （全仓 workflows 统一）；`npm audit fix` 清 dompurify/source-map-js/vite 3 high；CI 两个 ui job 加 `npm audit --audit-level=high` 门。
+  - **P0-5 定时 CI 突变门（周一 audit job 连红 11 周）定因**：门槛把「基线红→跳过文件→无结果」与「杀伤率低于下限」混成同一种红；
+    `scripts/mutate.py` 基线红时打印映射测试的 FAILED 行定因；**加固**：目标源文件脏树拒跑、SIGTERM/SIGINT/atexit 兜底还原、
+    收尾复核零变更——13c28ee 事故：后台扫描被掐后变异体留在工作树，`git add -A` 把突变的 compactor.py 提交推走（1f27b41 已撤回）。
+  - **P0-6 desktop 产件门诊断重排**：build.log 尾行最前、去 ANSI、error 词边界、只抬前 10 行进 annotations（v0.7.100 实证
+    只看到 thiserror 噪音，WiX「created file symlink」exit 2 / mac 无 bundle 目录的上下文被截）；根因待下次 tag 的证据。
+  - 对赌：`tests/test_p0_backlog_fixes.py` 5 例（持引用/失败日志/caney fail-open 可见/admit 失败分支/iframe 不变量）。
 - **团队预算熔断可配 + 缺省上调（2026-12-17，用户：「预算熔断怎么回事，ui 的设置有地方吗？先给我调整」）**：
   一轮三路只读审查子代理吃掉 9M token，`team_budget` 400 万的缺省当场熔断，完工门要求的评审派单被拒——
   两门互锁。①设置面：管理中心 → 设置 → 收敛度卡片 team 行新增派单/token（百万）/小时三个输入（此前 UI

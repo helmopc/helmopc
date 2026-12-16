@@ -299,3 +299,11 @@ resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
 | `tests/e2e_ui/test_team_board.py` | 1 | TeamBoard 名单∪临时工、甘特条数、关联派单 chip（⚠ 契约未过）、「全部成功」排除契约未过、接力拓扑排序（根 id 非最小编号）、日历本地时间有序+R5 角标、五 tab nowrap | TeamBoard.tsx / CalendarTab.tsx / RightPanel.tsx / index.css |
 
 教训（本批）：①**FastAPI 查询参数名避开关键字时要加 `Query(alias=…)`**——`frm` 没 alias，前端传了两天 `from` 全被忽略，现有用例只按「今天」断言所以没红；②**幂等键要覆盖「哪些是同一条」的全部维度**——(session, turn, prompt) 把双评审同 prompt 合并成一行，现有用例只测「重复到达=更新」没测「不同派单=各一行」；③**共享测试库里留 `running` 行会污染按名全局计数的用例**（org 树 `running==1` 变 2）——在跑行用专名。
+
+### 改进清单 P0 批对赌登记（2026-12-17）
+
+| 新文件 | 例 | 盯的源码 | 映射到 |
+|---|---|---|---|
+| `tests/test_p0_backlog_fixes.py` | 5 | `engine.py` 无裸 `create_task`（除 `_spawn` 自身与 `_workers` 持引用）+ 重启恢复三路径走 `_spawn`；`Engine._spawn/_on_bg_done` 持引用/异常日志/移出；`security/policy.py` canary 失败 fail-open 且首次 warning+审计；`security/approve.py` admit 失败分支有日志+审计（静态）+ `audit.TYPES` 登记；`FilePreview.tsx` iframe sandbox/PDF blob 不变量 | engine.py / policy.py / approve.py / audit.py |
+
+教训（本批）：**`scripts/mutate.py` 就地改源码**——在主工作树后台跑、被掐后变异体留在树里，随后的 `git add -A` 把突变的 `compactor.py` 推上了 main（13c28ee，1f27b41 撤回）。突变扫描只在独立 worktree 跑；脚本现已加脏树拒跑/信号兜底还原/收尾复核。另：定时 CI 突变门的「无结果」= 基线红跳过文件，不是杀伤率问题——定因要先看基线。

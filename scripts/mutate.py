@@ -655,6 +655,9 @@ def restore(path: Path) -> None:
 
 
 # ---------------------------------------------------------------- 执行
+_LAST_OUT: dict[str, str] = {"txt": ""}    # 最近一次 pytest 输出尾巴（基线红时打印 FAILED 行定因）
+
+
 def run_tests(tests: list[str], timeout: float) -> tuple[int, float]:
     t0 = time.time()
     try:
@@ -665,8 +668,10 @@ def run_tests(tests: list[str], timeout: float) -> tuple[int, float]:
             env={**os.environ, "LOADN_PROVIDER": "fake",
                  # 同尺寸变异+同秒 mtime 时陈旧 pyc 不失效（M1-vault 实证）
                  "PYTHONDONTWRITEBYTECODE": "1"})
+        _LAST_OUT["txt"] = (r.stdout + r.stderr).decode("utf-8", errors="replace")[-20000:]
         return r.returncode, time.time() - t0
     except subprocess.TimeoutExpired:
+        _LAST_OUT["txt"] = f"timeout after {timeout}s"
         return -1, time.time() - t0
 
 
@@ -683,7 +688,11 @@ def scan(files: list[str], report_path: Path, from_idx: int = 0,
         # 基线：未变异必须全绿（红基线=测试集本身坏）
         rc, dt = run_tests(tests, BASELINE_TIMEOUT_S)
         if rc != 0:
-            print(f"!! 基线红 {rel}（rc={rc}）——跳过该文件")
+            print(f"!! 基线红 {rel}（rc={rc}）——跳过该文件（映射测试：{' '.join(tests)}）")
+            # 2026-12-17：定时 CI 的突变门连红 11 周只露「无结果」——把 FAILED/ERROR 行打出来定因
+            for ln in _LAST_OUT["txt"].splitlines():
+                if ln.startswith(("FAILED", "ERROR")):
+                    print("   " + ln[:200])
             continue
         mutants = gen_mutants(path)[from_idx:]
         if max_n:
@@ -755,11 +764,42 @@ def main() -> int:
         files += args.files
     if not files:
         ap.error("--targets 或 --files 必给其一")
+    # 2026-12-17 实证坑：本脚本就地改源码、靠 git checkout 还原——目标文件若有未提交改动，
+    # 「还原」会把你的改动抹掉；后台扫描被掐（timeout/kill -9）时变异体会留在工作树里，
+    # 随后 git add -A 就把突变的源码提交推走了（13c28ee 事故）。→ ①目标文件必须干净；
+    # ②atexit/SIGTERM 兜底还原；③收尾复核零变更。生产纪律仍是在独立 worktree 跑。
+    import atexit
+    import signal
+    import sys
+
+    def _restore_all() -> None:
+        for rel in files:
+            try:
+                restore(REPO / rel)
+            except Exception:                        # noqa: BLE001
+                pass
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", *files],
+                           cwd=REPO, capture_output=True, text=True).stdout.strip()
+    if dirty:
+        print("!! 目标源文件有未提交改动，突变扫描会把它当「原文件」并在还原时抹掉：\n" + dirty)
+        print("   先 commit / git checkout -- <file>，或到独立 worktree 跑（生产纪律）。")
+        return 2
+    atexit.register(_restore_all)
+    for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        try:
+            signal.signal(_sig, lambda *_: (atexit._run_exitfuncs(), sys.exit(143)))  # type: ignore[attr-defined]
+        except (ValueError, AttributeError, OSError):
+            pass
     REPO.mkdir(exist_ok=True)
     rp = REPO / (args.report or
                  f"reports/mutate-{int(time.time())}.json")
     rp.parent.mkdir(exist_ok=True)
     out = scan(files, rp, from_idx=args.from_idx, max_n=args.max)
+    _restore_all()
+    left = subprocess.run(["git", "status", "--porcelain", "--", *files],
+                          cwd=REPO, capture_output=True, text=True).stdout.strip()
+    if left:
+        print("!! 收尾复核：目标文件仍有变更（还原失败？）——务必 git diff 核对后再提交：\n" + left)
     return 0 if out["kill_rate"] >= 0.85 else 1
 
 
