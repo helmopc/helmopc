@@ -25,12 +25,17 @@ const OPEN = new Set(['todo', 'doing', 'review', 'blocked']);
 const fmtDur = (ms: number | null | undefined) => ms == null ? '' : ms >= 3_600_000 ? `${(ms / 3_600_000).toFixed(1)}h` : ms >= 60_000 ? `${Math.round(ms / 60_000)}m` : `${Math.round(ms / 1000)}s`;
 const ts = (s: string | null) => s ? Date.parse(s) || 0 : 0;
 
-export default function TeamBoard({ sid, profile }: { sid: string; profile: string }) {
+export default function TeamBoard({ sid, profile, onOpenCount }: { sid: string; profile: string; onOpenCount?: (n: number | null) => void }) {
   const [data, setData] = useState<Board | null>(null);
   const [tl, setTl] = useState<TL | null>(null);
   const [err, setErr] = useState('');
   const setAgentFilter = useStore(s => s.setAgentFilter);
   const setMainTab = useStore(s => s.setMainTab);
+  // 右栏角标改读本组件的轮询结果（团队 tab 开着时不再双请求 /api/team/tasks）
+  useEffect(() => {
+    if (!onOpenCount) return;
+    onOpenCount(data && data.source !== 'none' ? data.tasks.filter(t => OPEN.has(t.status)).length : null);
+  }, [data, onOpenCount]);
   useEffect(() => {
     if (!sid) return;
     let stop = false;
@@ -78,10 +83,28 @@ export default function TeamBoard({ sid, profile }: { sid: string; profile: stri
     const names = people.map(p => p.name);
     return names.map(n => ({ name: n, bars: (tl?.runs ?? []).filter(r => (r.agent_name || '') === n) }));
   }, [people, tl]);
-  const chain = useMemo(() => [...(data?.tasks ?? [])].sort((a, b) => {
-    const dep = (x: Task) => x.depends_on && x.depends_on !== '—' ? x.depends_on : '';
-    return dep(a) === b.id ? 1 : dep(b) === a.id ? -1 : a.id.localeCompare(b.id);
-  }), [data]);
+  // 接力顺序：拓扑排序（Kahn）。此前的比较器 sort(dep(a)===b.id?1:dep(b)===a.id?-1:id序) 不是全序：
+  // id 非拓扑编号（T9←T2）或语义 id 时，穷举 120 种输入顺序有 96–106 种把依赖排到后面。
+  // 多依赖暂不支持（depends_on 单值）；环/未知依赖的节点按 id 追加在末尾。
+  const chain = useMemo(() => {
+    const list = data?.tasks ?? [];
+    const byId = new Map(list.map(t => [t.id, t]));
+    const depOf = (x: Task) => (x.depends_on && x.depends_on !== '—' && byId.has(x.depends_on)) ? x.depends_on : '';
+    const indeg = new Map<string, number>();
+    const kids = new Map<string, string[]>();
+    for (const t of list) { indeg.set(t.id, 0); kids.set(t.id, []); }
+    for (const t of list) { const d = depOf(t); if (d) { indeg.set(t.id, 1); kids.get(d)!.push(t.id); } }
+    const byName = (a: string, b: string) => a.localeCompare(b, 'zh');
+    const ready = list.filter(t => !indeg.get(t.id)).map(t => t.id).sort(byName);
+    const out: string[] = [];
+    while (ready.length) {
+      const id = ready.shift()!;
+      out.push(id);
+      for (const k of kids.get(id) ?? []) { indeg.set(k, (indeg.get(k) ?? 1) - 1); if (!indeg.get(k)) { ready.push(k); ready.sort(byName); } }
+    }
+    for (const t of list) if (!out.includes(t.id)) out.push(t.id);
+    return out.map(id => byId.get(id)!);
+  }, [data]);
 
   if (!data && !tl) return err ? <div className="tb-empty">看板暂不可用：{err}</div> : <div className="tb-empty">加载中…</div>;
   const open = (data?.tasks ?? []).filter(t => OPEN.has(t.status)).length;
@@ -104,8 +127,8 @@ export default function TeamBoard({ sid, profile }: { sid: string; profile: stri
               <AgentAvatar name={p.name} size={26} />
               <div className="tb-person-main">
                 <div className="tb-person-name">{p.name}{p.running > 0 && <span className="chip">出勤中 ×{p.running}</span>}
-                  {p.runs > 0 && p.runs === p.success && <span className="chip ghost tb-ok">全部成功</span>}
-                  {p.handoffBad > 0 && <span className="chip ghost tb-warn" title="交接契约未过">契约未过 {p.handoffBad}</span>}
+                  {p.runs > 0 && p.runs === p.success && p.handoffBad === 0 && <span className="chip ghost tb-ok">全部成功</span>}
+                  {p.handoffBad > 0 && <span className="chip ghost tb-warn" title="交接契约未过（运行成功≠交付合格）">契约未过 {p.handoffBad}</span>}
                 </div>
                 <div className="tb-person-meta">{p.type && p.type !== p.name ? `${p.type} · ` : ''}{p.runs > 0 ? `派单 ${p.runs} · 成功 ${p.success} · 累计 ${fmtDur(p.ms)}` : '未派单'}
                   {p.last?.team_task && ` · 最近 ${p.last.team_task}（${p.last.status}）`}</div>
@@ -142,7 +165,7 @@ export default function TeamBoard({ sid, profile }: { sid: string; profile: stri
       {/* ③ 任务单 */}
       {data && data.source !== 'none' && (
         <section className="tb-sec">
-          <h4>任务单 <span className="hint">真源 work/team/{data.source}；卡上的派单由 Task(team_task=…) 自动联动</span></h4>
+          <h4>任务单 <span className="hint">真源 work/team/{data.source}；卡上的派单由 Task(team_task=…) 自动联动；列可横向滚动</span></h4>
           <div className="tb-cols">
             {COLS.map(c => {
               const items = data.tasks.filter(t => t.status === c.key);
@@ -158,8 +181,8 @@ export default function TeamBoard({ sid, profile }: { sid: string; profile: stri
                       <div className="tb-meta">验收 {t.reviewer || '周砚'} · 依赖 {t.depends_on || '—'}{(t.retries ?? 0) > 0 && ` · 退回 ${t.retries}`}</div>
                       {(t.linked_runs?.length ?? 0) > 0 && (
                         <div className="tb-runs">{t.linked_runs!.map(r => (
-                          <span key={r.id} className={`chip ghost ${r.status === 'success' ? 'tb-ok' : r.status === 'running' ? '' : 'tb-warn'}`} title={`${r.agent_name} · ${fmtDur(r.duration_ms)}`}>
-                            {r.agent_name} {r.status === 'running' ? '跑着' : r.status === 'success' ? '✓' : r.status}</span>))}
+                          <span key={r.id} className={`chip ghost ${r.status === 'success' && r.handoff_ok !== 0 ? 'tb-ok' : r.status === 'running' ? '' : 'tb-warn'}`} title={`${r.agent_name} · ${fmtDur(r.duration_ms)}${r.handoff_ok === 0 ? ' · 交接契约未过' : ''}`}>
+                            {r.agent_name} {r.status === 'running' ? '跑着' : r.status === 'success' ? (r.handoff_ok === 0 ? '⚠ 契约未过' : '✓') : r.status}</span>))}
                         </div>)}
                       {t.note && <div className="tb-note" title={t.note}>{t.note}</div>}
                     </div>

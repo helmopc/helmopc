@@ -290,3 +290,12 @@ resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
 已补；`claude_runner.py` 补 `test_adoption.py`；`engine.py` / `model_picker.py` / `cli.py` / `api/app.py` /
 `routes/turns.py` / `routes/sessions.py` 补 `test_fresh_install.py`。教训（本批）：**收养路径的终态判定此前零对赌**
 ——在线路径「rc=1 即 error」被当成共识，收养/补记账两条拿不到 rc 的分支各自写了一套「有 result 即成功」。
+
+### 团队多任务流程修复批对赌登记（2026-12-16，用户「全部修复」；来源=全面测试评审 `artifacts/multi-agent-task-flow-review.md` 13 条探针 12 红）
+
+| 新文件 | 例 | 盯的源码 | 映射到 |
+|---|---|---|---|
+| `tests/test_team_flow_fixes.py` | 21 | `team_task.on_dispatch/on_result` 状态机不变量（doing⇔有派单在跑；超时/契约未过→todo；评审派单不改被评任务、评审阻塞→todo；未知/终态 id→ToolError；重派计次与上限；工人阻塞不计；update+重派不双计；依赖提示在结果尾）、`TeamTaskTool` 负责人提示、`org.record_agent_run` 幂等键含 sub_session_id + running ended_at=NULL、`db._migrate` rev28 重建表、`org.session_team_usage` 评审时效、`org.close_orphan_runs`、`routes/team.py` 日历本地归日/from 别名/列表形态 | team_task.py / subagent.py / org.py / db.py / routes/team.py / app.py |
+| `tests/e2e_ui/test_team_board.py` | 1 | TeamBoard 名单∪临时工、甘特条数、关联派单 chip（⚠ 契约未过）、「全部成功」排除契约未过、接力拓扑排序（根 id 非最小编号）、日历本地时间有序+R5 角标、五 tab nowrap | TeamBoard.tsx / CalendarTab.tsx / RightPanel.tsx / index.css |
+
+教训（本批）：①**FastAPI 查询参数名避开关键字时要加 `Query(alias=…)`**——`frm` 没 alias，前端传了两天 `from` 全被忽略，现有用例只按「今天」断言所以没红；②**幂等键要覆盖「哪些是同一条」的全部维度**——(session, turn, prompt) 把双评审同 prompt 合并成一行，现有用例只测「重复到达=更新」没测「不同派单=各一行」；③**共享测试库里留 `running` 行会污染按名全局计数的用例**（org 树 `running==1` 变 2）——在跑行用专名。

@@ -678,13 +678,14 @@ async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, mon
         "评审", subagent_type="周砚", emit=emit3, team_task="T2")
     t2 = next(t for t in load_tasks(tmp_path) if t["id"] == "T2")
     assert t2["status"] == "blocked" and "阻塞" in t2["note"]
-    # 派单失败（超时）→ 状态不动、note 记失败
+    # 派单失败（超时）→ 回 todo（doing⇔有派单在跑）+ note 记失败；不存在的任务不再静默
     from loadn.core import team_task as _tt
-    assert _tt.on_result(tmp_path, "T2", "timeout", None, False, "周砚") is None
+    assert _tt.on_result(tmp_path, "T2", "timeout", None, False, "周砚") == "todo"
     assert "派单失败：timeout" in next(t for t in load_tasks(tmp_path) if t["id"] == "T2")["note"]
     assert _tt.first_line_blocked("[handoff ok]\n## 结论\n阻塞：缺数据") is False
     assert _tt.first_line_blocked("【部分成果｜超时】\n阻塞：被卡") is True
-    assert _tt.on_dispatch(tmp_path, "T9", "x") is None, "不存在的任务 no-op"
+    with pytest.raises(ToolError, match="不在任务单"):
+        _tt.on_dispatch(tmp_path, "T9", "x")
     assert mgr.budget.used_dispatch == 2 and mgr.dispatch_log[0]["name"] == "林知夏"
 
 
@@ -694,7 +695,8 @@ async def test_timeline_and_calendar_routes(client):
     sid = r.json()["session"]["id"]
     with db_mod.conn() as c:
         from loadn_webui import org as org_mod
-        now = __import__("datetime").datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        _dt = __import__("datetime")
+        now = _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds")   # 生产口径：webui 时间戳=UTC 带时区
         org_mod.record_agent_run(c, {"session_id": sid, "turn_id": 1, "prompt_hash": "h", "agent_name": "陈默",
                                      "subagent_type": "陈默", "status": "success", "duration_ms": 1500,
                                      "started_at": now, "ended_at": now, "team_task": "T1"})

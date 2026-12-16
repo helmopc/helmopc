@@ -1076,8 +1076,9 @@ def list_tasks_by_name(c: sqlite3.Connection, name: str,
 
 # ------------------------------------------------------- 派发账（rev26 agent_runs）
 def record_agent_run(c: sqlite3.Connection, row: dict) -> None:
-    """宿主从 Task 结果事件落一行派发账（幂等键 session_id+turn_id+prompt_hash：
-    同一 turn 同 prompt 重复到达=更新而非新增）。
+    """宿主从 Task 结果事件落一行派发账（幂等键 session_id+turn_id+prompt_hash+sub_session_id：
+    同一子会话同 prompt 重复到达=更新而非新增；不同派单——双评审同 prompt / 失败后同 prompt
+    重试——各自一行，rev28）。
 
     status 取引擎 summary.subtype：success/error_max_turns/error_stopped/
     error_during_execution → 归一 success/error/stopped/timeout（timeout 由宿主
@@ -1092,7 +1093,7 @@ def record_agent_run(c: sqlite3.Connection, row: dict) -> None:
         " subagent_type, status, prompt_hash, handoff_ok, handoff_missing,"
         " duration_ms, num_turns, usage_json, error, started_at, ended_at, team_task)"
         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
-        " ON CONFLICT(session_id, turn_id, prompt_hash) DO UPDATE SET"
+        " ON CONFLICT(session_id, turn_id, prompt_hash, sub_session_id) DO UPDATE SET"
         " team_task=COALESCE(excluded.team_task, team_task),"
         " status=excluded.status, handoff_ok=excluded.handoff_ok,"
         " handoff_missing=excluded.handoff_missing, duration_ms=excluded.duration_ms,"
@@ -1108,7 +1109,8 @@ def record_agent_run(c: sqlite3.Connection, row: dict) -> None:
          row.get("duration_ms"), row.get("num_turns"),
          (_json.dumps(usage, ensure_ascii=False) if usage else None),
          (str(row["error"])[:400] if row.get("error") else None),
-         row.get("started_at"), row.get("ended_at") or iso(),
+         row.get("started_at"),
+         (None if st == "running" else (row.get("ended_at") or iso())),   # 在跑行 ended_at=NULL（甘特在跑条延伸/日历不计固定时长）
          (str(row["team_task"])[:16] if row.get("team_task") else None)))
 
 
@@ -1119,6 +1121,18 @@ def note_agent_run(row: dict) -> None:
             record_agent_run(c, row)
     except sqlite3.Error as e:           # noqa: BLE001 可观测层失败不上抛
         log.warning("派发账落库失败：%s", e)
+
+
+def close_orphan_runs(c: sqlite3.Connection) -> int:
+    """webui 启动期孤儿清理（2026-12-16 团队流程修复）：仍在 running 的派单行标 stopped。
+
+    子代理不跨 webui 重启存活——不清理的话组织树「出勤中」与团队看板的在跑角标会永久亮着
+    （running_by_name 按名全局计数）。若该 turn 被收养后真的回传 subagent_end，幂等 upsert
+    会把状态改回真实结果。返回清理行数。"""
+    cur = c.execute(
+        "UPDATE agent_runs SET status='stopped', ended_at=?,"
+        " error=COALESCE(error, 'webui 重启时仍在跑（孤儿清理）') WHERE status='running'", (iso(),))
+    return int(cur.rowcount or 0)
 
 
 def running_by_name(c: sqlite3.Connection) -> dict[str, int]:
@@ -1163,16 +1177,20 @@ def agent_run_stats(c: sqlite3.Connection, limit_days: int = 30) -> dict[str, di
 
 def _iso_days_ago(days: int) -> str:
     import datetime as _dt
-    return (_dt.datetime.now() - _dt.timedelta(days=days)).isoformat(timespec="seconds")
+    # 与 ended_at（webui util.iso()=UTC 带时区）同口径比较；此前用本地 naive 时间差 8h
+    return (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=days)).isoformat(timespec="seconds")
 
 
 def session_team_usage(c: sqlite3.Connection, sid: str) -> tuple[dict, bool]:
-    """会话累计派单用量（预算基线）与「评审岗已成功派发」标记（团队复查 C2/C4）。"""
+    """会话累计派单用量（预算基线）与「评审岗已成功派发」标记（团队复查 C2/C4）。
+
+    评审态看时效（2026-12-16 团队流程修复）：评审成功派发的时刻必须不早于最后一个
+    工人派单——评审之后又有修复/新派单，完工门仍要求复审（此前一旦派过评审永久放行）。"""
     from loadn.constants import TEAM_REVIEWER_TYPES
     used = {"used_dispatch": 0, "used_tokens": 0, "used_hours": 0.0}
-    reviewed = False
+    last_work_at, last_review_at = "", ""
     for r in c.execute(
-            "SELECT subagent_type, status, duration_ms, usage_json FROM agent_runs"
+            "SELECT subagent_type, status, duration_ms, usage_json, started_at FROM agent_runs"
             " WHERE session_id=?", (sid,)):
         if r["status"] == "running":
             continue
@@ -1186,7 +1204,12 @@ def session_team_usage(c: sqlite3.Connection, sid: str) -> tuple[dict, bool]:
                     "cache_creation_input_tokens", "output_tokens")))
             except (ValueError, TypeError):
                 pass
-        if r["status"] == "success" and r["subagent_type"] in TEAM_REVIEWER_TYPES:
-            reviewed = True
+        at = str(r["started_at"] or "")
+        if r["subagent_type"] in TEAM_REVIEWER_TYPES:
+            if r["status"] == "success" and at > last_review_at:
+                last_review_at = at
+        elif at > last_work_at:
+            last_work_at = at
+    reviewed = bool(last_review_at) and last_review_at >= last_work_at
     used["used_hours"] = round(used["used_hours"], 4)
     return used, reviewed

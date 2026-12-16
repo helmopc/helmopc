@@ -3,11 +3,30 @@
 本项目的全部显著变更记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [0.7.99] - 2026-12-16
+## [Unreleased]
+
+- **团队多任务流程与逻辑修复（2026-12-16，用户「全面测试多任务的流程和逻辑，看整体和细节设计是否合理」→ 评审 P1×6/P2×10 →「全部修复」）**：
+  - **派发账幂等键含子会话（schema rev28，旧库重建 `agent_runs` 表，列不变）**：`UNIQUE(session_id, turn_id, prompt_hash, sub_session_id)`
+    ——同一 turn 同 prompt 的不同派单（双评审同 prompt / 失败后同 prompt 重试）此前被合并成一行（参与者「不全」、用量少记、关联派单丢）；
+    在跑行 `ended_at=NULL`（甘特在跑条延伸、日历不再显示固定时长）；启动期把重启时仍在跑的行标 `stopped`（组织树「出勤中」不再永久亮）。
+  - **任务单状态机不变量「doing ⇔ 此刻有派单在跑」**：超时/失败/契约未过 → `todo`（此前停留 doing，看板显示进行中却无人出勤）；
+    评审岗派单（任务在 review/done/failed）不改被评任务状态，评审「阻塞」→ 被评任务回 `todo` 重做（此前打成 blocked=等外部输入，语义错位）；
+    `team_task` 不在任务单或任务已终态 → `ToolError` 派单不发出（此前静默脱钩，看板「关联派单」永远空、lead 不知情）。
+  - **重做计次封口**：`retries` 此前只在 lead 显式 `update doing` 时 +1——评审后直接重派 / 契约未过重派 / 失败重派都不计，
+    「累计 3 次失败升级用户」可被绕过；现重派路径统一计次（工人报阻塞后重派不计；`update` 置 doing 后重派不双计），达上限 `ToolError`。
+  - **日历**：按本地日期归日（turns/messages/artifacts=UTC 带时区、agent_runs=引擎本地时区，此前按字符串前 10 位切片，
+    本地 00:00–08:00 的轮次与它的派单落在两天）；`from`/`to` 补 `Query(alias="from")`——此前参数名 `frm` 无 alias，
+    前端翻月传的 `from` 一直被忽略（历史月份永远空白）；条目时间按本地时区显示并按时刻排序；开着时每 60s 刷新。
+  - **看板**：接力顺序改拓扑排序（原比较器非全序：id 非拓扑编号/语义 id 时 202/240 种输入顺序违背依赖）；「全部成功」排除契约未过；
+    任务卡派单 chip 对契约未过显式「⚠ 契约未过」；评审态看时效（评审成功派发须不早于最后一个工人派单——评审后又有修复派单须复审，
+    此前一旦派过评审永久放行）；`/api/team/tasks` 兼容列表形态 tasks.json（此前 500）；`TeamTask create/update` 负责人不在员工清单即提示；
+    依赖未 done 的派单在结果尾附提示（不硬拦）；团队 tab 开着时右栏角标改读看板轮询（不再双请求）；
+    窄栏布局（h4 长 hint 改块级、头部 chip/日历标题 nowrap、看板列细滚动条）。
+  - 对赌：`tests/test_team_flow_fixes.py` 21 例（幂等键/rev28 迁移/状态机各分支/计次封口/评审时效/日历时区与 from-to/孤儿清理）
+    + `tests/e2e_ui/test_team_board.py` 浏览器对赌（名单/甘特/关联派单/拓扑接力/日历本地时间有序/五 tab 单行）；
+    `test_team_review.py` 两处断言随契约更新；突变映射补 `team.py/routes/org/db/app/subagent → test_team_flow_fixes`。
 
 ## [0.7.100] - 2026-12-16
-
-## [Unreleased]
 
 - **多智能体协作展示与执行机制（2026-12-16，用户：「team 模式对数字员工可视化很差……不能清晰感知谁参与、做了什么；
   Task 调用的 Agent 不全；要日历；产物 tab 折行」）**：
@@ -26,6 +45,8 @@
   - 对赌 +2（联动/无后缀/时间线/日历路由），API 面快照 +2 端点；`tsc -b` 零错误。
   - CI(3.11) 红定因：子会话后台 titlegen 会偷吃脚本化 provider 的轮次（timing 相关）→ 子代理跳过 titlegen
     （标题=description）+ 用例按次隔离 provider。
+
+## [0.7.99] - 2026-12-16
 
 - **团队功能复查五批改进（2026-12-16，用户「全部改进」）**：只读复查 `artifacts/team-feature-review.md`（5 P0/11 P1/12 P2-P3，
   生产只读探针实证三硬缺口：18/24 岗 duty 为空、19/24 岗 tools=NULL 回落通用面、五节契约零运行时校验）后全部落地：

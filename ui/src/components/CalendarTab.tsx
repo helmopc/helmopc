@@ -15,6 +15,15 @@ type Cal = { from: string; to: string; days: Day[]; entries: Entry[] };
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日'];
 const fmtDur = (s: number | null | undefined) => s == null ? '' : s >= 3600 ? `${(s / 3600).toFixed(1)}h` : s >= 60 ? `${Math.round(s / 60)}m` : `${Math.round(s)}s`;
+// 库里时间戳口径混合（webui=UTC 带时区 / 引擎=本地时区）：显示与排序都走 Date 解析，
+// 不能再切字符串（此前 UTC 行显示的是 UTC 时间，和本地时区的派单条目排序也错）
+const toMs = (ts: string | null | undefined) => { const m = ts ? Date.parse(ts) : NaN; return Number.isNaN(m) ? null : m; };
+const fmtTime = (ts: string | null | undefined) => {
+  const m = toMs(ts);
+  if (m == null) return (ts ?? '').slice(11, 16);
+  const d = new Date(m);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 
 export default function CalendarTab({ sid, onOpenFile }: { sid: string; onOpenFile?: (p: string) => void }) {
   const [cal, setCal] = useState<Cal | null>(null);
@@ -36,7 +45,12 @@ export default function CalendarTab({ sid, onOpenFile }: { sid: string; onOpenFi
     api<Cal>(`/api/team/calendar?sid=${encodeURIComponent(sid)}&from=${f(lo)}&to=${f(hi)}`)
       .then(d => { if (!stop) { setCal(d); setErr(''); } })
       .catch(e => { if (!stop) setErr(String(e)); });
-    return () => { stop = true; };
+    // 开着不动也要跟上新活动（此前只在切月/重挂载时拉一次）
+    const timer = setInterval(() => {
+      api<Cal>(`/api/team/calendar?sid=${encodeURIComponent(sid)}&from=${f(lo)}&to=${f(hi)}`)
+        .then(d => { if (!stop) setCal(d); }).catch(() => { /* 保持旧数据 */ });
+    }, 60000);
+    return () => { stop = true; clearInterval(timer); };
   }, [sid, month.y, month.m]);
 
   const grid = useMemo(() => {
@@ -49,13 +63,13 @@ export default function CalendarTab({ sid, onOpenFile }: { sid: string; onOpenFi
       const date = new Date(start); date.setDate(start.getDate() + i);
       if (date.getMonth() !== month.m && i > 6 && i < 35) { cells.push(null); continue; }
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      cells.push({ date, key, d: map.get(key) });     // key 按本地日期（与 API 的 created_at[:10] 同口径）
+      cells.push({ date, key, d: map.get(key) });     // API 按本地日期归日（服务端 _local_day），这里按本地日期取格子
     }
     return cells;
   }, [cal, month]);
   const maxAct = Math.max(1, ...(cal?.days.map(d => d.activity) ?? [1]));
   const entries = (cal?.entries ?? []).filter(e => e.day === sel)
-    .sort((a, b) => (a.ts ?? '').localeCompare(b.ts ?? ''));
+    .sort((a, b) => (toMs(a.ts) ?? 0) - (toMs(b.ts) ?? 0));
 
   const jump = (e: Entry) => {
     if (e.kind === 'turn') { setFocusTurnId(e.id); setMainTab('chat'); }
@@ -97,7 +111,7 @@ export default function CalendarTab({ sid, onOpenFile }: { sid: string; onOpenFi
             {entries.length === 0 && <div className="hint">当天无活动</div>}
             {entries.map(e => (
               <button key={`${e.kind}-${e.id}`} className={`cal-entry ${e.kind}`} onClick={() => jump(e)}>
-                <span className="cal-time">{(e.ts ?? '').slice(11, 16)}</span>
+                <span className="cal-time">{fmtTime(e.ts)}</span>
                 {e.kind === 'turn' && <span className="cal-kind">轮次 #{e.id}</span>}
                 {e.kind === 'run' && <><AgentAvatar name={e.agent ?? ''} size={16} /><span className="cal-kind">{e.agent}</span>
                   {e.task && <span className="chip ghost">{e.task}</span>}</>}

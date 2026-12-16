@@ -293,8 +293,9 @@ WebSearch/WebFetch/Task——落会话 `.claude/settings.json`
   `LOADN_TEAM_GATE=1`（纯文本收工前引擎侧确定性门：任务单终态 / REPORT 评审结论 / 评审岗派发，
   `loadn/core/team_gate.py`）；`team_budget: {max_dispatch,max_tokens,max_hours}` 下发
   `LOADN_TEAM_BUDGET`（用尽拒派、80% 提醒）；团队会话装配 `TeamTask` 工具（任务单真源
-  `work/team/tasks.json` → 渲染 TASKS.md；create 幂等、review→doing 退回计次 ≥3 升级用户）；
-  宿主看板 `GET /api/team/tasks|runs`，派发账 `agent_runs`（schema rev26）。
+  `work/team/tasks.json` → 渲染 TASKS.md；create 幂等；退回/重派计次 ≥3 升级用户；派单即 doing，回传自动落
+  review/blocked/todo——「doing ⇔ 此刻有派单在跑」）；宿主看板 `GET /api/team/tasks|runs|timeline|calendar`，
+  派发账 `agent_runs`（schema rev26；rev27 `team_task`；rev28 幂等键含 sub_session_id）。
 - 数字员工（`loadn_webui/org.py`，API `/api/org/*`：departments / employees /
   `mention` / `mention-list`）：正式员工 = 一份 agent 定义（tools 白名单 /
   model / persona），CRUD 同步落 `$LOADN_HOME/agents/<名>.md`，引擎天然

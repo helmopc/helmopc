@@ -64,9 +64,12 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
   const turns = useStore(s => s.turns);
   const sessInfo = useStore(s => s.sessions.find(x => x.id === s.currentSid));
   const [teamOpen, setTeamOpen] = useState<number | null>(null);
-  // 团队看板角标：未终态任务数（只在任务单存在时显示，避免非团队会话多一个数字）
+  // 团队看板角标：未终态任务数（只在任务单存在时显示，避免非团队会话多一个数字）。
+  // 团队 tab 开着时由 TeamBoard 的轮询回写（onOpenCount），这里停掉自己的轮询——不再双请求。
+  const teamTabOpen = tab === 'team';
   useEffect(() => {
     if (!currentSid || sessInfo?.profile !== 'team') { setTeamOpen(null); return; }
+    if (teamTabOpen) return;
     let stop = false;
     const load = async () => {
       try {
@@ -79,7 +82,7 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
     void load();
     const t = setInterval(load, 8000);
     return () => { stop = true; clearInterval(t); };
-  }, [currentSid, sessInfo?.profile]);
+  }, [currentSid, sessInfo?.profile, teamTabOpen]);
   const scope = useStore(s => s.artifactScope);
   const [tree, setTree] = useState<{ path: string; dir: boolean; size: number | null }[]>([]);
 
@@ -128,7 +131,7 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
         {tab === 'artifacts' && <ArtifactsTab onOpenFile={onOpenFile} />}
         {tab === 'files' && <WorkspaceTab tree={tree} onOpenFile={onOpenFile} refresh={refreshTree} />}
         {tab === 'team' && (currentSid
-          ? <TeamBoard sid={currentSid} profile={sessInfo?.profile || ''} />
+          ? <TeamBoard sid={currentSid} profile={sessInfo?.profile || ''} onOpenCount={setTeamOpen} />
           : <div className="tb-empty">选择一个会话</div>)}
         {tab === 'calendar' && (currentSid
           ? <CalendarTab sid={currentSid} onOpenFile={onOpenFile} />

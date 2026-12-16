@@ -3,11 +3,13 @@
 - GET /api/team/tasks?sid= ：读会话工作区 work/team/tasks.json（TeamTask 工具真源），
   缺则解析 TASKS.md 表格；按负责人并入 agent_runs 的在跑数/最近结果。
 - GET /api/team/runs?sid= ：派发账（agent_runs）——看板「派单记录」与员工成本。
+- GET /api/team/timeline?sid= ：协作时间线（turns × agent_runs，前端画甘特）。
+- GET /api/team/calendar?sid= ：日历（按本地日期聚合；库内时间戳口径混合须统一归日）。
 属主检查走 _get_session_or_404（他人会话 404，不暴露存在性）。
 """
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from ... import db as db_mod
 from ... import workspace as ws_mod
@@ -47,9 +49,11 @@ def team_tasks(sid: str = ""):
         try:
             import json
             data = json.loads(tj.read_text(encoding="utf-8"))
-            tasks = [t for t in (data.get("tasks") or []) if isinstance(t, dict)]
+            # 与 loadn.core.team_task.load_tasks / team_gate 同口径：{"tasks": [...]} 或裸列表
+            items = data.get("tasks") if isinstance(data, dict) else data
+            tasks = [t for t in (items or []) if isinstance(t, dict)]
             source = "tasks.json"
-        except (ValueError, OSError):
+        except (ValueError, OSError, AttributeError):
             tasks = []
     if not tasks and tm.is_file():
         tasks = _md_rows(tm.read_text(encoding="utf-8", errors="replace"))
@@ -90,7 +94,8 @@ def team_runs(sid: str = "", limit: int = 100):
         rows = [db_mod.to_dict(r) for r in c.execute(
             "SELECT id, turn_id, sub_session_id, agent_name, subagent_type, status,"
             " handoff_ok, handoff_missing, duration_ms, num_turns, usage_json, error,"
-            " started_at, ended_at FROM agent_runs WHERE session_id=? ORDER BY id DESC LIMIT ?",
+            " started_at, ended_at, team_task FROM agent_runs WHERE session_id=?"
+            " ORDER BY id DESC LIMIT ?",
             (sid, max(1, min(500, limit))))]
     return {"sid": sid, "runs": rows}
 
@@ -113,10 +118,27 @@ def team_timeline(sid: str = "", limit: int = 300):
     return {"sid": sid, "turns": turns[::-1], "runs": runs}
 
 
+def _local_day(ts) -> str:
+    """时间戳 → 本地日期。库里的时间戳有两种口径：webui util.iso()=UTC 带时区（turns/
+    messages/artifacts），引擎 _iso_now()=本地时区（agent_runs.started_at）；旧的 naive 串按 UTC。
+    此前直接切字符串前 10 位：本地 00:00–08:00 的轮次（UTC 还是前一天）与它的派单落在两天。"""
+    import datetime as _dt
+    s = str(ts or "")
+    if not s:
+        return ""
+    try:
+        d = _dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return s[:10]
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=_dt.UTC)
+    return d.astimezone().date().isoformat()
+
+
 @router.get("/team/calendar")
-def team_calendar(sid: str = "", frm: str = "", to: str = ""):
-    """日历（超长任务按天回看）：from/to=YYYY-MM-DD（缺省=会话最近 42 天）。
-    按天聚合 turns / agent runs / artifacts / 消息数 + 当天条目（可跳转：
+def team_calendar(sid: str = "", frm: str = Query("", alias="from"), to: str = ""):
+    """日历（超长任务按天回看）：from/to=YYYY-MM-DD（缺省=会话首条消息日期到今天，上限 370 天）。
+    按本地日期聚合 turns / agent runs / artifacts / 消息数 + 当天条目（可跳转：
     turn→对话定位，run→agent 视角，artifact→文件）。"""
     import datetime as _dt
 
@@ -124,7 +146,7 @@ def team_calendar(sid: str = "", frm: str = "", to: str = ""):
     with db_mod.conn() as c:
         row = c.execute("SELECT MIN(created_at) a, MAX(created_at) b FROM messages"
                         " WHERE session_id=?", (sid,)).fetchone()
-    lo = (frm or (row["a"] or "")[:10] if (row and row["a"]) else frm) or None
+    lo = frm or (_local_day(row["a"]) if (row and row["a"]) else "") or None
     hi = to or None
     if not lo or not hi:
         end = _dt.date.fromisoformat(hi) if hi else _dt.date.today()
@@ -132,22 +154,27 @@ def team_calendar(sid: str = "", frm: str = "", to: str = ""):
         if (end - start).days > 370:
             start = end - _dt.timedelta(days=370)
         lo, hi = start.isoformat(), end.isoformat()
-    lo_ts, hi_ts = f"{lo}T00:00:00", f"{hi}T23:59:59"
-    days: dict[str, dict] = {}
     d0 = _dt.date.fromisoformat(lo)
     d1 = _dt.date.fromisoformat(hi)
-    while d0 <= d1:
-        days[d0.isoformat()] = {"turns": 0, "runs": 0, "artifacts": 0, "msgs": 0,
-                                "agents": set(), "titles": []}
-        d0 += _dt.timedelta(days=1)
+    days: dict[str, dict] = {}
+    cur = d0
+    while cur <= d1:
+        days[cur.isoformat()] = {"turns": 0, "runs": 0, "artifacts": 0, "msgs": 0,
+                                 "agents": set(), "titles": []}
+        cur += _dt.timedelta(days=1)
+    # 库里时间戳口径混合（UTC 带时区 / 本地时区）：SQL 窗口按字符串比较各放宽一天，
+    # 精确归日交给 _local_day（否则本地 00:00–08:00 的 UTC 行会被字符串窗口漏掉）
+    lo_ts = f"{(d0 - _dt.timedelta(days=1)).isoformat()}T00:00:00"
+    hi_ts = f"{(d1 + _dt.timedelta(days=1)).isoformat()}T23:59:59"
     entries: list[dict] = []
     with db_mod.conn() as c:
         for r in c.execute("SELECT id, status, started_at, finished_at, duration_s FROM turns"
                            " WHERE session_id=? AND started_at>=? AND started_at<=? ORDER BY id",
                            (sid, lo_ts, hi_ts)):
-            day = (r["started_at"] or "")[:10]
-            if day in days:
-                days[day]["turns"] += 1
+            day = _local_day(r["started_at"])
+            if day not in days:
+                continue
+            days[day]["turns"] += 1
             entries.append({"kind": "turn", "day": day, "ts": r["started_at"], "id": r["id"],
                             "status": r["status"], "dur": r["duration_s"],
                             "title": _turn_title(c, sid, r["id"])})
@@ -155,11 +182,12 @@ def team_calendar(sid: str = "", frm: str = "", to: str = ""):
                            " ended_at, duration_ms, team_task, handoff_ok FROM agent_runs"
                            " WHERE session_id=? AND started_at>=? AND started_at<=? ORDER BY id",
                            (sid, lo_ts, hi_ts)):
-            day = (r["started_at"] or "")[:10]
-            if day in days:
-                days[day]["runs"] += 1
-                if r["agent_name"]:
-                    days[day]["agents"].add(r["agent_name"])
+            day = _local_day(r["started_at"])
+            if day not in days:
+                continue
+            days[day]["runs"] += 1
+            if r["agent_name"]:
+                days[day]["agents"].add(r["agent_name"])
             entries.append({"kind": "run", "day": day, "ts": r["started_at"], "id": r["id"],
                             "turn_id": r["turn_id"], "agent": r["agent_name"], "type": r["subagent_type"], "status": r["status"],
                             "dur": (r["duration_ms"] or 0) / 1000.0, "task": r["team_task"],
@@ -167,18 +195,20 @@ def team_calendar(sid: str = "", frm: str = "", to: str = ""):
         for r in c.execute("SELECT id, path, title, agent_name, created_at FROM artifacts"
                            " WHERE session_id=? AND created_at>=? AND created_at<=? ORDER BY id",
                            (sid, lo_ts, hi_ts)):
-            day = (r["created_at"] or "")[:10]
-            if day in days:
-                days[day]["artifacts"] += 1
-                if r["title"]:
-                    days[day]["titles"].append(r["title"][:40])
+            day = _local_day(r["created_at"])
+            if day not in days:
+                continue
+            days[day]["artifacts"] += 1
+            if r["title"]:
+                days[day]["titles"].append(r["title"][:40])
             entries.append({"kind": "artifact", "day": day, "ts": r["created_at"], "id": r["id"],
                             "path": r["path"], "title": r["title"], "agent": r["agent_name"]})
-        for r in c.execute("SELECT substr(created_at,1,10) d, COUNT(*) n FROM messages"
-                           " WHERE session_id=? AND created_at>=? AND created_at<=? GROUP BY d",
+        for r in c.execute("SELECT created_at FROM messages"
+                           " WHERE session_id=? AND created_at>=? AND created_at<=?",
                            (sid, lo_ts, hi_ts)):
-            if r["d"] in days:
-                days[r["d"]]["msgs"] = int(r["n"])
+            day = _local_day(r["created_at"])
+            if day in days:
+                days[day]["msgs"] += 1
     out_days = []
     for k in sorted(days):
         v = days[k]

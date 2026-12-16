@@ -53,7 +53,10 @@ from .config import PATHS
 #        usage/时长/交接契约状态；员工「出勤中」与成本面板的真源）+
 #        org_employees.max_turns/bash_mode/risk_tier（执行面三键）
 # rev27：协作展示批（2026-12-16）——agent_runs.team_task（派单↔任务单联动键）
-SCHEMA_REV = 27
+# rev28：团队流程修复 A 批（2026-12-16）——agent_runs 幂等键补 sub_session_id：同一 turn
+#       同 prompt 的不同派单（双评审同 prompt / 失败后同 prompt 重试）此前被合并成一行
+#       （参与者「不全」、用量少记、关联派单丢）；UNIQUE 是表级约束 → 旧库重建表（列不变）
+SCHEMA_REV = 28
 from .util import iso
 
 # PERF-1：已完成 executescript+_migrate 的库路径（进程内短路，见 conn()）
@@ -341,7 +344,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (         -- rev26：子代理派发账（
   error TEXT,
   started_at TEXT, ended_at TEXT,
   team_task TEXT,                    -- rev27：关联的任务单 id（Task(team_task=…)）
-  UNIQUE(session_id, turn_id, prompt_hash)
+  UNIQUE(session_id, turn_id, prompt_hash, sub_session_id)   -- rev28：幂等键含子会话（不同派单不合并）
 );
 CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id, id);
 CREATE TABLE IF NOT EXISTS org_mentions (        -- DW-12：员工 @ 提及统计
@@ -374,6 +377,9 @@ CREATE TABLE IF NOT EXISTS models (              -- T10：模型库（多模型�
   created_at TEXT, updated_at TEXT
 );
 """
+# rev28：agent_runs 的列清单直接从 SCHEMA 截取（重建表用；单一真源——SCHEMA 改列这里自动跟）
+_AGENT_RUNS_COLS = re.search(
+    r"CREATE TABLE IF NOT EXISTS agent_runs \((.*?)\n\);", SCHEMA, re.S).group(1)
 
 # 哨兵表集：SCHEMA 全部建表名单（executescript 后应全部在——缺任何一张
 # =库被换/旧备份/DROP 过，短路降级重跑）。从 SCHEMA 静态解析，新增表自动纳入。
@@ -601,6 +607,19 @@ def _migrate(c: sqlite3.Connection) -> None:
     rcols = {r["name"] for r in c.execute("PRAGMA table_info(agent_runs)")}
     if rcols and "team_task" not in rcols:
         c.execute("ALTER TABLE agent_runs ADD COLUMN team_task TEXT")
+    # rev28（团队流程修复 A 批）：幂等键补 sub_session_id——表级 UNIQUE 只能重建表。
+    # 列定义直接从 SCHEMA 的 agent_runs 段截取（单一真源，避免两份列清单漂移）；
+    # 数据照搬（INSERT OR IGNORE 去掉旧键下已合并的重复行以外的冲突）+ 重建会话索引。
+    arow = c.execute("SELECT sql FROM sqlite_master WHERE type='table'"
+                     " AND name='agent_runs'").fetchone()
+    if arow and "prompt_hash, sub_session_id)" not in str(arow[0] or ""):
+        c.execute("DROP TABLE IF EXISTS agent_runs_mig")
+        c.execute("CREATE TABLE agent_runs_mig (" + _AGENT_RUNS_COLS + "\n)")
+        c.execute("INSERT OR IGNORE INTO agent_runs_mig SELECT * FROM agent_runs")
+        c.execute("DROP TABLE agent_runs")
+        c.execute("ALTER TABLE agent_runs_mig RENAME TO agent_runs")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_agent_runs_session"
+                  " ON agent_runs(session_id, id)")
     # rev23（EX）：scheduled_jobs.exempt_dormant 值守豁免列（旧库补列；新表走
     # SCHEMA）。生产实证 c5cb 虚拟币 7×24 轻值守：无行情短回复是正常形态，
     # dormant 门（v0.7.72 宁可误暂停）对它就是误伤——每 5 轮停一次、用户手动

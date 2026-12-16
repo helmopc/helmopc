@@ -3040,8 +3040,10 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
 
 /* ---- 团队看板（TeamBoard，2026-12-16）---- */
 .team-board { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
-.tb-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
-.tb-cols { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 8px; overflow-x: auto; }
+.tb-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; color: var(--muted); }
+.tb-head .chip { white-space: nowrap; }   /* 2026-12-16 评审：窄栏「REPORT 未就绪」折成两行 */
+.tb-cols { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 8px; overflow-x: auto;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent; padding-bottom: 4px; }   /* 2026-12-16 评审：横滚无提示→细滚动条可见 */
 .tb-col { min-width: 120px; }
 .tb-col-h { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
 .tb-card { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; background: var(--panel); font-size: 12px; }
@@ -3070,7 +3072,8 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
 .org-engine-note { padding: 2px 12px 8px; }
 /* ---- 协作总览（TeamBoard 重做）/ 日历 / 定位高亮（2026-12-16 协作展示批）---- */
 .tb-sec { display: flex; flex-direction: column; gap: 6px; }
-.tb-sec h4 { margin: 6px 0 2px; font-size: 12px; color: var(--text); display: flex; gap: 8px; align-items: baseline; }
+.tb-sec h4 { margin: 6px 0 2px; font-size: 12px; color: var(--text); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.tb-sec h4 .hint { flex-basis: 100%; }   /* 2026-12-16 评审：长 hint 内联把「任务单」标题挤成竖排 */
 .tb-people { display: flex; flex-direction: column; gap: 4px; }
 .tb-person { display: flex; gap: 8px; align-items: center; text-align: left; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: var(--panel); cursor: pointer; }
 .tb-person:hover { border-color: var(--accent); }
@@ -3099,7 +3102,8 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
 .chip-all:hover { color: var(--accent); border-color: var(--accent); }
 /* 日历 */
 .cal { display: flex; flex-direction: column; gap: 8px; }
-.cal-head { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+.cal-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.cal-head b { white-space: nowrap; }   /* 2026-12-16 评审：「2026 年 12 月」在窄栏折行 */
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .cal-wd { font-size: 10px; color: var(--muted); text-align: center; }
 .cal-cell { position: relative; min-height: 40px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); cursor: pointer; text-align: left; padding: 3px 4px; font-size: 11px; }

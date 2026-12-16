@@ -189,6 +189,16 @@ async def lifespan(app: FastAPI):
     # 顺序关键：先恢复收养（claimed pids）再清孤儿——否则幸存 worker 被误杀
     recovered = ENGINE.recover_after_restart()
     reaped = reap_orphans(skip=recovered["claimed_pids"])
+    # 派发账孤儿（2026-12-16 团队流程修复）：webui 重启时仍在跑的子代理行永远是 running——
+    # 组织树「出勤中」与团队看板在跑角标会永久亮着；标 stopped（收养回传会幂等改回真实结果）
+    _orphan_runs = 0
+    try:
+        from .. import db as _dbc
+        from .. import org as _orgc
+        with _dbc.conn() as _c:
+            _orphan_runs = _orgc.close_orphan_runs(_c)
+    except Exception:                                      # noqa: BLE001 清理失败不阻断启动
+        log.warning("派发账孤儿清理失败（不阻断启动）", exc_info=True)
     sched = get_scheduler(ENGINE)
     # 测试树禁服务端循环（LOADN_TEST_NO_SCHEDULER）：测试自己 tick——
     # 服务端 20s 扫描与测试 tick 的 due_jobs/claim 窗口竞态是 fire_once
@@ -204,8 +214,8 @@ async def lifespan(app: FastAPI):
     _ch = get_service(ENGINE)
     if CONFIG.channels.telegram_enabled:
         _ch.start(loop=app.state.loop)
-    log.info("loadn webui 启动：孤儿清理 %d，收养 %s 补记账 %s interrupted %d requeue %s",
-             reaped, recovered["adopted"], recovered["finished"],
+    log.info("loadn webui 启动：孤儿清理 %d（派单 %d），收养 %s 补记账 %s interrupted %d requeue %s",
+             reaped, _orphan_runs, recovered["adopted"], recovered["finished"],
              recovered["interrupted"], recovered["requeued"])
     yield
     await sched.stop()

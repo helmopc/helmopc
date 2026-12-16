@@ -93,7 +93,8 @@ Task 工具（SubagentManager）在 `assistant`/`user` 事件里以三段形状�
 - 原生事件 `subagent_end`（v1.2 增补，纯增量，2026-12-16 团队复查；旧宿主不识即跳过）：在结束卡之前
   外发 `{type:"subagent_end", session_id, card_id:"sub_N", prompt_hash, sub_session_id, agent_name,
   subagent_type, status, usage, num_turns, duration_ms, error, handoff_ok, handoff_missing, started_at}`
-  ——宿主据此落派发账（`agent_runs`，幂等键 session+turn+prompt_hash）；`status` 取引擎 subtype
+  ——宿主据此落派发账（`agent_runs`，幂等键 session+turn+prompt_hash+sub_session_id（rev28：同一 turn 同 prompt
+  的不同派单各一行；在跑行 `ended_at=null`，启动期孤儿行标 `stopped`））；`status` 取引擎 subtype
   （success/error_max_turns/error_stopped/error_during_execution）或 `timeout`。结束卡 `content` 首行可能是
   引擎前置的机器头：`[handoff ok]` / `[handoff 未过｜缺节: …]`（五节契约确定性校验）或 `[团队预算] …`；
   超时/非正常结束时正文以 `【部分成果｜超时 Ns，子代理已停】` 或 `（子代理未正常结束：<subtype>）` 开头。
@@ -102,7 +103,8 @@ Task 工具（SubagentManager）在 `assistant`/`user` 事件里以三段形状�
 - 未知 `subagent_type`（含已停用员工）→ 不派发，结束卡 `is_error=true`、正文「未知子代理类型/数字员工: X」。
 - `agent_name` 后缀语义（v1.3，2026-12-16 协作展示批）：只有**临时工池名**撞名追加 `·N`；点名员工
   （自定义类型）同轮再次派发仍是员工名（身份唯一键=turn+`sub_N`）。`subagent_end` 增 `team_task`
-  （Task 入参，派单↔任务单联动键，宿主落 `agent_runs.team_task`）。
+  （Task 入参，派单↔任务单联动键，宿主落 `agent_runs.team_task`；不在任务单/已终态/退回达上限的 team_task
+  → Task 直接 `is_error`，不派发；派单/回传对任务单的自动落状态规则见 `core/team_task.py` 末尾状态机不变量）。
 - PreToolUse 钩子 payload 增补：子代理派发时附带 `hook_meta`（`agent_name` / `subagent_type` / `risk_tier` /
   `bash_readonly`），宿主 `policy-check` 据此对 R3/R4 员工的 Bash 命令硬门（见 docs/EXTENDING.md §6b）。
 - 宿主（webui）派生的 `agent_id`/`agent_n`/`agent_role` 等结构化字段不属

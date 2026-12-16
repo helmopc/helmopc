@@ -477,9 +477,11 @@ class SubagentManager:
           可用）+ workspace + scratch_dir；def max_turns / 入参 max_turns；
         - 软停（预算 85% 注入收束提示）+ 超时/非正常结束回填【部分成果】；
         - 五节交接契约确定性校验（handoff=five_section：def handoff 或入参）
-          → 结果前置机器头 `[handoff ok]` / `[handoff 缺节: …]`；
+          → 结果前置机器头 `[handoff ok]` / `[handoff 未过｜…]`；
         - 结果事件附 `agent_run`（幂等键/usage/时长/契约状态）供宿主落
           agent_runs；dispatch_log 供团队完工门判定。
+        - team_task：派单前任务单校验（不存在/终态/退回达上限 → ToolError，派单不发出）；
+          回传后按结果自动落状态（状态机不变量见 team_task 模块末尾）；依赖未 done 提示拼在结果尾。
         """
         stype = str(subagent_type or "general").strip() or "general"
         if stype not in self.types:
@@ -514,10 +516,16 @@ class SubagentManager:
             # 人卡合一：subagent_type 命中自定义类型时 agent_name 用员工名
             agent_name = self._pick_name(
                 forced=stype if stype in self.custom_types else None)
+            dep_warn = ""
             if team_task:
-                try:                                   # 任务单联动：派单即 doing
+                try:                                   # 任务单联动：派单即 doing（评审派单不改状态）
+                    from loadn.constants import TEAM_REVIEWER_TYPES
                     from loadn.core import team_task as _tt
-                    _tt.on_dispatch(self.cwd, str(team_task)[:16], agent_name)
+                    res = _tt.on_dispatch(self.cwd, str(team_task)[:16], agent_name,
+                                          is_reviewer=stype in TEAM_REVIEWER_TYPES)
+                    dep_warn = str(res.get("warn") or "")
+                except ToolError:                    # 任务单不存在/终态/退回达上限 → 派单不发出
+                    raise
                 except Exception as e:                 # noqa: BLE001 联动失败不伤派单
                     log.warning("team_task on_dispatch 失败：%s", e)
             if emit is not None:
@@ -696,14 +704,17 @@ class SubagentManager:
             text = text[:TASK_OUTPUT_MAX_CHARS] + "…[截断]"
         if team_task:
             try:                                   # 任务单联动：按结果自动落状态
+                from loadn.constants import TEAM_REVIEWER_TYPES
                 from loadn.core import team_task as _tt
                 _tt.on_result(self.cwd, str(team_task)[:16], run_status,
                               None if hres is None else bool(hres.ok),
                               _tt.first_line_blocked(text)
                               or bool(hres is not None and hres.blocked_not_first),
-                              agent_name)
+                              agent_name, is_reviewer=stype in TEAM_REVIEWER_TYPES)
             except Exception as e:                 # noqa: BLE001
                 log.warning("team_task on_result 失败：%s", e)
+        if dep_warn:                               # 依赖未 done：提示在结果尾（不扰机器头/首行判定）
+            text = text + "\n\n[" + dep_warn + "]"
         run_info = {
             "prompt_hash": phash, "sub_session_id": sub_sid,
             "agent_name": agent_name, "subagent_type": stype,

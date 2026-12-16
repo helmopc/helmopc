@@ -259,6 +259,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_tools_interactive.py",
     ],
     "loadn/core/subagent.py": [
+        "tests/test_team_flow_fixes.py",   # team_task 校验/依赖提示/评审角色透传（2026-12-16）
         "tests/test_subagent_custom.py",
         "tests/test_subagent_streamjson.py",
         "tests/test_plan.py",
@@ -279,6 +280,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     ],
     # ---- PERF-1：sessions 列表热路径（连接短路/批量函数/owner 下推/续期节流）
     "loadn_webui/db.py": [
+        "tests/test_team_flow_fixes.py",   # rev28 agent_runs 重建表迁移（2026-12-16）
         "tests/test_perf_sessions.py",
         "tests/test_session_eng.py",
         "tests/test_target_policy.py",
@@ -419,13 +421,14 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn_webui/org.py": [                   # 此前无映射（盲区）：种子/绑定/def 同步
         "tests/test_org.py", "tests/test_dw_engine.py", "tests/test_dw_bind.py",
         "tests/test_opc_bootstrap.py", "tests/test_team_review.py",   # 对齐白名单/派发账/执行面三键
+        "tests/test_team_flow_fixes.py",   # 派发账幂等键 rev28 / running ended_at / 评审时效 / 孤儿清理
     ],
+    "loadn_webui/api/routes/team.py": ["tests/test_team_review.py", "tests/test_team_flow_fixes.py"],   # 看板/时间线/日历（本地归日、from 别名、列表形态）
     "loadn/core/team_gate.py": ["tests/test_team_review.py"],        # 团队完工门五形态
     "loadn/core/handoff.py": ["tests/test_team_review.py", "tests/test_opc_bootstrap.py"],
-    "loadn/core/team_task.py": ["tests/test_team_review.py"],
+    "loadn/core/team_task.py": ["tests/test_team_review.py", "tests/test_team_flow_fixes.py"],   # 任务单工具 + 派单联动状态机
     "loadn/core/agent_defs.py": ["tests/test_subagent_custom.py", "tests/test_dw_bind.py",
                                  "tests/test_team_review.py"],
-    "loadn_webui/api/routes/team.py": ["tests/test_team_review.py"],
     "loadn_webui/api/routes/tools.py": ["tests/test_admin.py"],
     "loadn_webui/api/routes/settings.py": ["tests/test_settings.py", "tests/test_settings_admin.py"],
     "loadn_webui/api/routes/projects.py": ["tests/test_projects.py",
@@ -510,6 +513,7 @@ TARGET_TESTS: dict[str, list[str]] = {
     ],
     # 白标缝批（2026-12-12）——app.py 此前映射缺席；frontend_dist 解析/路由 entry point 挂载
     "loadn_webui/api/app.py": [
+        "tests/test_team_flow_fixes.py",   # 启动期派发账孤儿清理接线（2026-12-16）
         "tests/test_whitelabel_seams.py",
         "tests/test_w0_security.py",
         "tests/test_fresh_install.py",        # 401 路标 / OpenAPI securitySchemes
