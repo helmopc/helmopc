@@ -8,6 +8,7 @@ on:
     types: [published]
   workflow_dispatch: {}
 permissions:
+  contents: read     # 显式声明 permissions 后未列出的权限归 none——checkout 需要读（2026-12-17 自检评审指出）
   id-token: write     # PyPI OIDC 断言
 jobs:
   build-and-publish:
