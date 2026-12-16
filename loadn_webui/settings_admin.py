@@ -147,17 +147,21 @@ def convergence_snapshot() -> list[dict]:
     from . import profile as profile_mod
     return [{"name": p.name, "timeout_s": p.timeout_s,
              "stall_timeout_s": p.stall_timeout_s, "max_turns": p.max_turns,
-             "task_timeout_s": p.task_timeout_s}
+             "task_timeout_s": p.task_timeout_s,
+             "team_budget": dict(getattr(p, "team_budget", None) or {})}
             for p in profile_mod.load_registry().values()]
 
 
 def put_convergence(body: dict) -> dict:
     """批量写角色收敛度 → registry.yaml（round-trip + 备份），下一 turn 生效。
 
-    body 键：profiles={name:{四键}} 写值；reset=[name…] 恢复默认（pop 四键，
+    body 键：profiles={name:{四键[, team_budget]}} 写值；reset=[name…] 恢复默认（pop 四键，
     条目弹空保留空 dict——数据根 registry 遮蔽仓库层，删条目=删角色，红线）。
     两键可并存，reset 先应用。task_timeout_s（Task 子代理单次超时，秒）
     留空/null/0 = 跟随引擎缺省（不传 --task-timeout）。
+    team_budget（团队预算熔断：max_dispatch / max_tokens / max_hours，0=不限）只对 team
+    角色有意义；reset 时写回 profile.TEAM_BUDGET_DEFAULT（弹掉=不限，不是「默认」）。
+    2026-12-17：此前 UI 没有这个设置面，只能手改 registry.yaml——用户问「ui 的设置有地方吗」。
     """
     from . import profile as profile_mod
     reg = profile_mod.load_registry()
@@ -181,6 +185,11 @@ def put_convergence(body: dict) -> dict:
             continue
         for k in CONVERGE_RESET_KEYS:
             entry.pop(k, None)       # 弹空保留 entry 本体（防删角色）
+        if name == "team":
+            from .profile import TEAM_BUDGET_DEFAULT
+            entry["team_budget"] = dict(TEAM_BUDGET_DEFAULT)
+        else:
+            entry.pop("team_budget", None)
     for name, spec in updates.items():
         if name not in reg:
             raise ValueError(f"未知 profile: {name}")
@@ -218,6 +227,23 @@ def put_convergence(body: dict) -> dict:
                 entry.pop("task_timeout_s", None)
             else:
                 entry["task_timeout_s"] = n
+        if "team_budget" in spec:
+            tb = spec["team_budget"]
+            if not isinstance(tb, dict):
+                raise ValueError(f"{name}.team_budget 需为对象 {{max_dispatch, max_tokens, max_hours}}")
+            out = {}
+            for k, hi in (("max_dispatch", 10_000), ("max_tokens", 100_000_000_000)):
+                if k in tb and tb[k] not in (None, ""):
+                    n = int(float(tb[k]))
+                    if not 0 <= n <= hi:
+                        raise ValueError(f"{name}.team_budget.{k} 需在 0-{hi}，0=不限")
+                    out[k] = n
+            if "max_hours" in tb and tb["max_hours"] not in (None, ""):
+                h = float(tb["max_hours"])
+                if not 0 <= h <= 24 * 90:
+                    raise ValueError(f"{name}.team_budget.max_hours 需在 0-2160，0=不限")
+                out["max_hours"] = int(h) if h.is_integer() else h
+            entry["team_budget"] = out
     _dump_yaml_conf(path, data)
     profile_mod.reset_cache()
     log.info("设置更新收敛度: %s reset=%s", {k: v for k, v in updates.items()}, resets)

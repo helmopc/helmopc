@@ -24,6 +24,7 @@ import sqlite3
 from pathlib import Path
 
 from .config import BUILTIN_SKILLS_DIR
+from .profile import team_budget_yaml  # noqa: E402
 from .util import get_logger, iso
 
 log = get_logger(__name__)
@@ -290,11 +291,7 @@ TEAM_PROFILE_ENTRY = """  team:
     task_timeout_s: 7200
     task_type_help: full
     completion_gate: team
-    team_budget:
-      max_dispatch: 40
-      max_tokens: 4000000
-      max_hours: 8
-    rotate:
+""" + team_budget_yaml() + """    rotate:
       input_tokens: 500000
     disallowed_tools:
     - WebSearch
@@ -306,8 +303,7 @@ TEAM_PROFILE_PATCH = {
     "task_timeout_s": "    task_timeout_s: 7200\n",
     "task_type_help": "    task_type_help: full\n",
     "completion_gate": "    completion_gate: team\n",
-    "team_budget": ("    team_budget:\n      max_dispatch: 40\n"
-                    "      max_tokens: 4000000\n      max_hours: 8\n"),
+    "team_budget": team_budget_yaml(),
 }
 
 
@@ -341,7 +337,7 @@ def ensure_team_profile() -> dict:
     from . import profile as profile_mod
     from .config import BUILTIN_SKILLS_DIR, CODE_ROOT, behavior_dirs
 
-    out = {"appended": False, "team_md_copied": False}
+    out = {"appended": False, "team_md_copied": False, "budget_bumped": False}
     dirs = behavior_dirs("profiles")
     if not dirs:
         return out
@@ -365,15 +361,23 @@ def ensure_team_profile() -> dict:
         out["why"] = "registry.yaml 不可解析，不动"
         return out
     if "team" in (data.get("profiles") or {}):
+        # 旧缺省预算（40/400 万/8）一次性抬到 TEAM_BUDGET_DEFAULT：一轮三路只读审查就用尽，
+        # 把完工门要求的评审派单也拒了（2026-12-17 实证）；用户改过的不动
+        bumped = False
+        if (data["profiles"]["team"] or {}).get("team_budget") == profile_mod.TEAM_BUDGET_LEGACY_DEFAULT:
+            old_block = profile_mod.team_budget_yaml(profile_mod.TEAM_BUDGET_LEGACY_DEFAULT)
+            if old_block in text:
+                text = text.replace(old_block, profile_mod.team_budget_yaml())
+                bumped = True
         # 旧 team 条目缺控制面键 → 文本级加性补齐（先备份 .pre-team-gate.bak）
         new_text, missing = _patch_team_entry(text, data)
-        if missing:
+        if missing or bumped:
             bak2 = target.with_name("registry.yaml.pre-team-gate.bak")
             if not bak2.exists():
                 shutil.copy2(target, bak2)
             target.write_text(new_text, encoding="utf-8")
             profile_mod.reset_cache()
-            out.update(patched=missing, backup=str(bak2))
+            out.update(patched=missing, budget_bumped=bumped, backup=str(bak2))
         return out
     backup = target.with_name("registry.yaml.pre-opc-team.bak")
     shutil.copy2(target, backup)

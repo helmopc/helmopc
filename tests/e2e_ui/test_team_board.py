@@ -48,10 +48,13 @@ async def _seed(client) -> str:
          "depends_on": "—", "status": "review", "retries": 0},
     ]
     (d / "tasks.json").write_text(json.dumps({"tasks": tasks}, ensure_ascii=False, indent=1), encoding="utf-8")
-    now = dt.datetime.now().astimezone()
+    # 时刻钉在「今天」的固定钟点而非 now-N 分钟：全量跑到跨零点时 now-70 落到昨天，
+    # 「当天 5 条」变 3 条（首推全量实证）；日历不过滤未来时刻，固定钟点与当前几点无关
+    base = dt.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
 
     def ago(mins: int) -> str:
-        return (now - dt.timedelta(minutes=mins)).isoformat(timespec="seconds")
+        """今天第 mins 分钟（固定钟点；参数名沿用，语义=「今天第几分钟」）"""
+        return (base + dt.timedelta(minutes=mins)).isoformat(timespec="seconds")
 
     def run(ph, agent, st, s, e, tt=None, ok=None, ms=None, typ=None):
         return {"session_id": sid, "turn_id": 1, "prompt_hash": ph, "agent_name": agent,
@@ -62,11 +65,11 @@ async def _seed(client) -> str:
                 "started_at": s, "ended_at": e, "team_task": tt}
 
     with db_mod.conn() as c:
-        org_mod.record_agent_run(c, run("h0", "陈默", "success", ago(70), ago(64), "T9", ok=False))
-        org_mod.record_agent_run(c, run("h1", "陈默", "success", ago(30), ago(25), "T9", ok=True))
-        org_mod.record_agent_run(c, run("h5", "唐守拙", "success", ago(12), ago(7), "T5", ok=True))
-        org_mod.record_agent_run(c, run("h2", "江晓", "running", ago(6), None, "T2"))
-        org_mod.record_agent_run(c, run("h9", "临时工·乙", "success", ago(50), ago(45), None, ok=None,
+        org_mod.record_agent_run(c, run("h0", "陈默", "success", ago(10), ago(16), "T9", ok=False))
+        org_mod.record_agent_run(c, run("h1", "陈默", "success", ago(30), ago(35), "T9", ok=True))
+        org_mod.record_agent_run(c, run("h5", "唐守拙", "success", ago(40), ago(45), "T5", ok=True))
+        org_mod.record_agent_run(c, run("h2", "江晓", "running", ago(50), None, "T2"))
+        org_mod.record_agent_run(c, run("h9", "临时工·乙", "success", ago(20), ago(25), None, ok=None,
                                         ms=300000, typ="general"))
     return sid
 
@@ -132,10 +135,9 @@ async def test_team_board_and_calendar(server_url, client, logged_context):
             expect_sorted = sorted(times)
             if len(times) != 5 or times != expect_sorted:
                 probs.append(f"当天应 5 条且按时间有序：{times}")
-            # 最早一条是 70 分钟前（本地时间 HH:mm）
-            earliest = (dt.datetime.now().astimezone() - dt.timedelta(minutes=70)).strftime("%H:%M")
-            if times and times[0] != earliest:
-                probs.append(f"条目时间应按本地时区显示（期望首条 {earliest}）：{times[0]}")
+            # 最早一条=今天 00:10（本地时间 HH:mm）——显示走 Date 解析按本地时区格式化
+            if times and times[0] != "00:10":
+                probs.append(f"条目时间应按本地时区显示（期望首条 00:10）：{times[0]}")
             if flags != ["R5"]:
                 probs.append(f"当天格子角标应为 R5：{flags}")
             # ③ 窄视口：五 tab 仍单行可横滚

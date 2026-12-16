@@ -250,6 +250,46 @@ def test_put_convergence_reset(sa):
         teardown()
 
 
+def test_put_convergence_team_budget(sa):
+    """团队预算熔断在设置面可读写（2026-12-17 前只能手改 registry.yaml）：写值/快照透出/
+    reset 写回 TEAM_BUDGET_DEFAULT（team）或弹掉（其他角色）/非法值拒绝。"""
+    import pytest as _pt
+    import yaml as _y
+    mod, _, tmp = sa
+    profile_mod, teardown = _setup_registry(tmp, (
+        "profiles:\n"
+        "  team:\n"
+        "    description: 团队\n"
+        "    team_budget:\n"
+        "      max_dispatch: 40\n"
+        "      max_tokens: 4000000\n"
+        "      max_hours: 8\n"
+        "  coder:\n"
+        "    description: c\n"
+    ))
+    try:
+        out = mod.put_convergence({"profiles": {"team": {"team_budget": {
+            "max_dispatch": 120, "max_tokens": 30000000, "max_hours": 0}}}})
+        snap = {p["name"]: p for p in out["profiles"]}
+        assert snap["team"]["team_budget"] == {"max_dispatch": 120, "max_tokens": 30000000, "max_hours": 0}
+        assert snap["coder"]["team_budget"] == {}
+        raw = _y.safe_load((tmp / "profiles" / "registry.yaml").read_text())
+        assert raw["profiles"]["team"]["team_budget"]["max_tokens"] == 30000000
+        assert raw["profiles"]["team"]["description"] == "团队"
+        with _pt.raises(ValueError, match="max_tokens"):
+            mod.put_convergence({"profiles": {"team": {"team_budget": {"max_tokens": -1}}}})
+        with _pt.raises(ValueError, match="需为对象"):
+            mod.put_convergence({"profiles": {"team": {"team_budget": 5}}})
+        out = mod.put_convergence({"reset": ["team", "coder"]})
+        snap = {p["name"]: p for p in out["profiles"]}
+        from loadn_webui.profile import TEAM_BUDGET_DEFAULT
+        assert snap["team"]["team_budget"] == TEAM_BUDGET_DEFAULT
+        raw = _y.safe_load((tmp / "profiles" / "registry.yaml").read_text())
+        assert "team_budget" not in raw["profiles"]["coder"] and raw["profiles"]["coder"] == {"description": "c"}
+    finally:
+        teardown()
+
+
 def test_put_convergence_reset_coexist_and_guards(sa):
     """reset 与 profiles 同请求并存（reset 先应用）；未知角色/非数组/空 body 拒绝。"""
     mod, _, tmp = sa

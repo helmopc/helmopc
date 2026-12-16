@@ -57,6 +57,22 @@ class Profile:
         return self.profile_md
 
 
+# 团队预算熔断缺省（registry profiles.team.team_budget 的种子；引擎 TeamBudget 读 max_*，0=不限）。
+# 2026-12-17 从 40/4M/8h 上调：一轮三路只读审查子代理就吃 9M token，预算熔断把完工门
+# 要求的评审派单也拒了（两门互锁）。opencode 的 tokens 含 cache 读写，审查/大仓任务消耗快。
+TEAM_BUDGET_DEFAULT: dict = {"max_dispatch": 80, "max_tokens": 20_000_000, "max_hours": 16}
+# v0.7.99 写入的旧缺省（40/400 万/8）——升级时仍是它的条目一次性抬到 TEAM_BUDGET_DEFAULT（用户改过的不动）
+TEAM_BUDGET_LEGACY_DEFAULT: dict = {"max_dispatch": 40, "max_tokens": 4_000_000, "max_hours": 8}
+
+
+def team_budget_yaml(tb: dict | None = None, indent: str = "    ") -> str:
+    """dict → registry.yaml 片段（opc_bootstrap 种子与补丁共用，避免两份手写漂移）。"""
+    tb = tb or TEAM_BUDGET_DEFAULT
+    return (f"{indent}team_budget:\n{indent}  max_dispatch: {int(tb.get('max_dispatch') or 0)}\n"
+            f"{indent}  max_tokens: {int(tb.get('max_tokens') or 0)}\n"
+            f"{indent}  max_hours: {tb.get('max_hours', 0)}\n")
+
+
 _REGISTRY: dict[str, Profile] | None = None
 
 # 收敛四键的 registry 缺省值（单一真源）：条目缺键/被「恢复默认」弹掉后，

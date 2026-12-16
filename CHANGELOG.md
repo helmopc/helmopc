@@ -22,6 +22,14 @@
     此前一旦派过评审永久放行）；`/api/team/tasks` 兼容列表形态 tasks.json（此前 500）；`TeamTask create/update` 负责人不在员工清单即提示；
     依赖未 done 的派单在结果尾附提示（不硬拦）；团队 tab 开着时右栏角标改读看板轮询（不再双请求）；
     窄栏布局（h4 长 hint 改块级、头部 chip/日历标题 nowrap、看板列细滚动条）。
+- **团队预算熔断可配 + 缺省上调（2026-12-17，用户：「预算熔断怎么回事，ui 的设置有地方吗？先给我调整」）**：
+  一轮三路只读审查子代理吃掉 9M token，`team_budget` 400 万的缺省当场熔断，完工门要求的评审派单被拒——
+  两门互锁。①设置面：管理中心 → 设置 → 收敛度卡片 team 行新增派单/token（百万）/小时三个输入（此前 UI
+  无此设置，只能手改 registry.yaml），`PUT /api/settings/convergence` 认 `team_budget`、快照透出、reset 写回
+  缺省（其他角色弹掉）；②缺省单一真源 `profile.TEAM_BUDGET_DEFAULT`（80 / 2000 万 / 16h），
+  `opc_bootstrap` 种子与补丁、仓库 `profiles/registry.yaml` 均由它生成；0=不限。
+  对赌：`test_settings_admin::test_put_convergence_team_budget`、`test_opc_bootstrap` 种子一致性、e2e
+  `test_settings_budget.py`。
   - 对赌：`tests/test_team_flow_fixes.py` 21 例（幂等键/rev28 迁移/状态机各分支/计次封口/评审时效/日历时区与 from-to/孤儿清理）
     + `tests/e2e_ui/test_team_board.py` 浏览器对赌（名单/甘特/关联派单/拓扑接力/日历本地时间有序/五 tab 单行）；
     `test_team_review.py` 两处断言随契约更新；突变映射补 `team.py/routes/org/db/app/subagent → test_team_flow_fixes`。

@@ -253,9 +253,8 @@ def test_ensure_team_profile_patches_legacy_team_entry(tmp_path, monkeypatch):
     code_reg = (cfg.CODE_ROOT / "profiles" / "registry.yaml").read_text(encoding="utf-8")
     legacy_team = ob.TEAM_PROFILE_ENTRY
     for key in ("    task_timeout_s: 7200\n", "    task_type_help: full\n",
-                "    completion_gate: team\n",
-                "    team_budget:\n      max_dispatch: 40\n      max_tokens: 4000000\n      max_hours: 8\n"):
-        legacy_team = legacy_team.replace(key, "")
+                "    completion_gate: team\n", profile_mod.team_budget_yaml()):
+        legacy_team = legacy_team.replace(key, "")     # 预算块由 team_budget_yaml() 生成，别写死数值
     legacy = "profiles:\n  assistant:\n    description: 用户定制助手\n" + legacy_team
     (data_root / "profiles" / "registry.yaml").write_text(legacy, encoding="utf-8")
     monkeypatch.setattr(cfg, "ROOT", data_root)
@@ -266,10 +265,45 @@ def test_ensure_team_profile_patches_legacy_team_entry(tmp_path, monkeypatch):
     assert text.startswith("profiles:\n  assistant:\n    description: 用户定制助手\n"), "原文前段不动"
     d = yaml.safe_load(text)
     assert d["profiles"]["team"]["completion_gate"] == "team"
-    assert d["profiles"]["team"]["team_budget"]["max_dispatch"] == 40
+    from loadn_webui import opc_bootstrap as _opc
+    from loadn_webui.profile import TEAM_BUDGET_DEFAULT as _TB
+    from loadn_webui.profile import team_budget_yaml as _tby
+    assert d["profiles"]["team"]["team_budget"] == _TB, "种子/补丁由 profile.TEAM_BUDGET_DEFAULT 单一真源生成"
+    assert _opc.TEAM_PROFILE_PATCH["team_budget"] == _tby()
     assert d["profiles"]["assistant"]["description"] == "用户定制助手"
     assert (data_root / "profiles" / "registry.yaml.pre-team-gate.bak").read_text() == legacy
     res2 = ob.ensure_team_profile()
     assert res2.get("patched") is None and res2["appended"] is False
     assert (cfg.CODE_ROOT / "profiles" / "registry.yaml").read_text(encoding="utf-8") == code_reg
     profile_mod.reset_cache()
+
+
+def test_ensure_team_profile_bumps_legacy_budget(tmp_path, monkeypatch):
+    """数据根 team 条目仍是 v0.7.99 旧缺省预算（40/400 万/8）→ 一次性抬到 TEAM_BUDGET_DEFAULT；
+    用户改过（非旧缺省）不动；幂等。"""
+    import yaml
+
+    from loadn_webui import config as cfg
+    from loadn_webui import opc_bootstrap as ob
+    from loadn_webui import profile as profile_mod
+
+    data_root = tmp_path / "webui_home"
+    (data_root / "profiles").mkdir(parents=True)
+    legacy_block = profile_mod.team_budget_yaml(profile_mod.TEAM_BUDGET_LEGACY_DEFAULT)
+    reg = "profiles:\n" + ob.TEAM_PROFILE_ENTRY.replace(profile_mod.team_budget_yaml(), legacy_block)
+    (data_root / "profiles" / "registry.yaml").write_text(reg, encoding="utf-8")
+    monkeypatch.setattr(cfg, "ROOT", data_root)
+    res = ob.ensure_team_profile()
+    assert res["budget_bumped"] is True and res.get("patched", []) == []
+    d = yaml.safe_load((data_root / "profiles" / "registry.yaml").read_text(encoding="utf-8"))
+    assert d["profiles"]["team"]["team_budget"] == profile_mod.TEAM_BUDGET_DEFAULT
+    profile_mod.reset_cache()
+    res2 = ob.ensure_team_profile()
+    assert res2.get("budget_bumped") is False and res2.get("patched", []) == []
+    # 用户定制值不动
+    custom = reg.replace(legacy_block, profile_mod.team_budget_yaml({"max_dispatch": 7, "max_tokens": 7_000_000, "max_hours": 3}))
+    (data_root / "profiles" / "registry.yaml").write_text(custom, encoding="utf-8")
+    profile_mod.reset_cache()
+    res3 = ob.ensure_team_profile()
+    assert res3.get("budget_bumped") is False
+    assert yaml.safe_load((data_root / "profiles" / "registry.yaml").read_text(encoding="utf-8"))["profiles"]["team"]["team_budget"]["max_dispatch"] == 7

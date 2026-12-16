@@ -3123,3 +3123,8 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
 /* 日历跳转：定位到的 turn 首条消息高亮 */
 .turn-focus { animation: turn-focus 2.4s ease-out; }
 @keyframes turn-focus { 0% { box-shadow: 0 0 0 3px #6366f188; border-radius: 8px; } 100% { box-shadow: none; } }
+
+/* 2026-12-17：收敛度卡片里的团队预算行（派单/token/小时上限三输入 + 说明） */
+.conv-budget-row td { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 12px; }
+.conv-budget-row label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.conv-budget-row input { width: 92px; }

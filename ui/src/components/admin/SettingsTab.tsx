@@ -69,6 +69,8 @@ interface ConvRow {
   name: string; timeout_s: number; stall_timeout_s: number; max_turns: number | null;
   /** Task 子代理单次超时（秒）；null/缺键 = 跟随引擎缺省（不传 --task-timeout） */
   task_timeout_s?: number | null;
+  /** 团队预算熔断（仅 team 角色有；0=不限）——此前 UI 没有设置面，只能手改 registry.yaml */
+  team_budget?: { max_dispatch?: number; max_tokens?: number; max_hours?: number };
 }
 interface ConvDefaults { timeout_s: number; stall_timeout_s: number; max_turns: number | null;
   task_timeout_s?: number | null }
@@ -404,6 +406,7 @@ export default function SettingsTab() {
         body: JSON.stringify({ profiles: Object.fromEntries(conv.map(r => [r.name, {
           timeout_s: r.timeout_s, stall_timeout_s: r.stall_timeout_s, max_turns: r.max_turns,
           task_timeout_s: r.task_timeout_s ?? null,     // 空 = 跟随引擎缺省
+          ...(r.team_budget && Object.keys(r.team_budget).length ? { team_budget: r.team_budget } : {}),
         }])) }),
       });
       setConv(d.profiles);
@@ -657,7 +660,7 @@ export default function SettingsTab() {
       </div>}
 
       {conv && <div className="setting-card">
-        <h4>收敛度 <span className="muted">（防跑飞四闸，按角色：硬超时 / 静默判死 / 工具轮次上限 / 子代理超时）</span></h4>
+        <h4>收敛度 <span className="muted">（防跑飞四闸，按角色：硬超时 / 静默判死 / 工具轮次上限 / 子代理超时；团队角色另有预算熔断）</span></h4>
         <div className="tbl-wrap"><table className="mcp-table">
           <thead><tr><th>角色</th><th>硬超时（分）</th><th>静默判死（分）</th><th>工具轮次上限</th><th>子代理超时（分）</th><th>操作</th></tr></thead>
           <tbody>{conv.map(r => (
@@ -683,8 +686,22 @@ export default function SettingsTab() {
                 title={`弹掉该角色的收敛四键，回默认（${Math.round(convDef.timeout_s / 60)} 分 / ${Math.round(convDef.stall_timeout_s / 60)} 分 / ${convDef.max_turns ?? '不限'} / 子代理超时 引擎缺省 ${Math.round(taskDef / 60)} 分）`}
                 onClick={() => void resetConv(r.name)}>恢复默认</button></td>
             </tr>
-          ))}</tbody>
-        </table></div>
+          ))}
+          {conv.map(r => r.team_budget && Object.keys(r.team_budget).length > 0 && (
+            <tr key={`${r.name}-budget`} className="conv-budget-row">
+              <td colSpan={6}>
+                <span className="muted">团队预算熔断（{r.name}）：</span>
+                <label>派单上限 <input type="number" min={0} max={10000} value={r.team_budget.max_dispatch ?? 0} autoComplete="off"
+                  onChange={e => updConv(r.name, { team_budget: { ...r.team_budget, max_dispatch: Math.max(0, Math.round(Number(e.target.value)) || 0) } })} /></label>
+                <label>token 上限（百万） <input type="number" min={0} max={100000} step={0.5} value={Math.round((r.team_budget.max_tokens ?? 0) / 1e6 * 10) / 10} autoComplete="off"
+                  onChange={e => updConv(r.name, { team_budget: { ...r.team_budget, max_tokens: Math.round((Number(e.target.value) || 0) * 1e6) } })} /></label>
+                <label>小时上限 <input type="number" min={0} max={2160} step={0.5} value={r.team_budget.max_hours ?? 0} autoComplete="off"
+                  onChange={e => updConv(r.name, { team_budget: { ...r.team_budget, max_hours: Math.max(0, Number(e.target.value) || 0) } })} /></label>
+                <span className="muted"> 任一维度用尽即拒绝新派单，80% 起回传头提醒收束；token 含缓存读写——审查类子代理单个可达 3M。</span>
+              </td>
+            </tr>
+          ))}
+        </tbody></table></div>
         <div className="setting-row">
           <button className="btn primary sm" onClick={() => void saveConv()}>保存</button>
           {convMsg && <span className={convMsg.err ? 'admin-msg err' : 'admin-msg'}>{convMsg.t}</span>}

@@ -172,6 +172,14 @@ Task 调用的 `timeout_s` 入参（只能调小）> 会话 `params.task_timeout
 这是把它做成可配的那一处（引擎真源 `loadn/core/subagent.py`
 `resolve_task_timeout`）。
 
+**团队预算熔断**（`profiles.<角色>.team_budget`，缺省只有 `team` 角色有；引擎 `TeamBudget`）：
+`max_dispatch / max_tokens / max_hours` 三维度，**任一用尽即拒绝新的 Task 派发**，用到 80% 起回传头带
+「[团队预算] 已用 … 请收束」。`used_*` 由宿主按该会话 `agent_runs` 汇总（派单数 / token 含缓存读写 /
+小时）每轮下发。设置面：管理中心 → 设置 → 收敛度卡片，team 行下方的三个输入（2026-12-17 起；
+此前只能手改数据根 `profiles/registry.yaml`）。「恢复默认」写回 `profile.TEAM_BUDGET_DEFAULT`
+（80 次 / 2000 万 token / 16 小时——v0.7.99 的 40/400 万/8 在一轮三路只读审查下就用尽，把完工门
+要求的评审派单也拒了）；0 = 不限。
+
 ### 宿主接管配方（运维任务 / 跨项目资源访问）
 
 让某个会话「全面接管宿主机」的三件套（属性面板均可调）：
