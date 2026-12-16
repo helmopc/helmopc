@@ -304,26 +304,34 @@ async def _team_session(client, title: str) -> str:
 
 
 async def test_calendar_buckets_turn_and_its_run_on_same_local_day(client):
-    """同一时刻的轮次（UTC 口径）与它的派单（本地时区口径）必须落在同一天（本地日期）。"""
+    """同一时刻的轮次（UTC 口径）与它的派单（本地时区口径）必须落在同一天（本地日期）。
+    时刻取「本地 02:30」而非写死字符串：CI runner 是 UTC，写死 +08:00 的期望在 UTC 机器上必红
+    （首跑实证）；在 UTC runner 上两种口径同日，退化为一致性检查，在 UTC+8 本机上是真分日场景。"""
     from loadn_webui import db as db_mod
     from loadn_webui import org as org_mod
     sid = await _team_session(client, "时区对赌")
+    local = dt.datetime.now().astimezone().replace(hour=2, minute=30, second=0, microsecond=0)
+    utc_s = local.astimezone(dt.UTC).isoformat(timespec="seconds")
+    local_s = local.isoformat(timespec="seconds")
+    day = dt.datetime.fromisoformat(utc_s).astimezone().date().isoformat()
+    assert day == local.date().isoformat()
     with db_mod.conn() as c:
         cur = c.execute("INSERT INTO turns(session_id, status, started_at, finished_at, duration_s)"
                         " VALUES (?,?,?,?,?)",
-                        (sid, "done", "2026-12-15T18:30:00+00:00", "2026-12-15T18:31:00+00:00", 60))
+                        (sid, "done", utc_s, utc_s, 60))
         tid = cur.lastrowid
         org_mod.record_agent_run(c, {
             "session_id": sid, "turn_id": tid, "prompt_hash": "h", "agent_name": "陈默",
             "subagent_type": "陈默", "status": "success", "duration_ms": 60000,
-            "started_at": "2026-12-16T02:30:00+08:00", "ended_at": "2026-12-16T02:31:00+08:00",
-            "team_task": "T1"})
-    cal = (await client.get(f"/api/team/calendar?sid={sid}&from=2026-12-14&to=2026-12-17")).json()
+            "started_at": local_s, "ended_at": local_s, "team_task": "T1"})
+    d0 = (local.date() - dt.timedelta(days=1)).isoformat()
+    d1 = (local.date() + dt.timedelta(days=1)).isoformat()
+    cal = (await client.get(f"/api/team/calendar?sid={sid}&from={d0}&to={d1}")).json()
     turn_days = {e["day"] for e in cal["entries"] if e["kind"] == "turn"}
     run_days = {e["day"] for e in cal["entries"] if e["kind"] == "run"}
-    assert turn_days == run_days == {"2026-12-16"}, (turn_days, run_days)
-    # 只查 12-16：UTC 口径的轮次（字符串在 12-15）也要进来——字符串窗口放宽一天后按本地日期精确归日
-    only = (await client.get(f"/api/team/calendar?sid={sid}&from=2026-12-16&to=2026-12-16")).json()
+    assert turn_days == run_days == {day}, (turn_days, run_days)
+    # 只查该本地日：UTC 口径的轮次（字符串日期可能是前一天）也要进来——字符串窗口放宽一天后按本地日期精确归日
+    only = (await client.get(f"/api/team/calendar?sid={sid}&from={day}&to={day}")).json()
     kinds = sorted(e["kind"] for e in only["entries"])
     assert kinds == ["run", "turn"], kinds
     assert only["days"][0]["turns"] == 1 and only["days"][0]["runs"] == 1
