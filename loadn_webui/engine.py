@@ -554,6 +554,7 @@ class Engine:
     def __init__(self) -> None:
         self._queues: dict[str, asyncio.Queue[int]] = {}
         self._workers: dict[str, asyncio.Task] = {}
+        self._bg: set[asyncio.Task] = set()      # fire-and-forget 任务持引用（2026-12-17 改进清单 P0-1）
         self.active: dict[int, ActiveTurn] = {}
         self._subs: dict[str, set[asyncio.Queue]] = {}
         self._sem = asyncio.Semaphore(CONFIG.run.max_concurrent_turns)
@@ -563,6 +564,23 @@ class Engine:
         self._adopt_gates: dict[str, asyncio.Future] = {}
 
     # ------------------------------------------------------------ SSE hub
+    def _spawn(self, coro, *, name: str = "") -> asyncio.Task:
+        """后台任务统一入口：持引用（不持引用的 task 可能被 GC 中途回收——Python 文档明示；
+        重启恢复的收养/补记账/抢救三类任务恰是最不能丢的），异常落日志，完成自动移出。"""
+        task = asyncio.create_task(coro, name=name or None)
+        self._bg.add(task)
+        task.add_done_callback(self._on_bg_done)
+        return task
+
+    def _on_bg_done(self, task: asyncio.Task) -> None:
+        self._bg.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            log.warning("后台任务 %s 异常退出：%s", task.get_name(), exc)
+            log.debug("后台任务 %s 异常栈", task.get_name(), exc_info=exc)
+
     def subscribe(self, sid: str) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue()
         self._subs.setdefault(sid, set()).add(q)
@@ -830,12 +848,12 @@ class Engine:
             log.exception("turn_queued 事件发布失败（turn 照常入队）tid=%s", tid)
         if want_title:
             from .integrations import titlegen
-            asyncio.create_task(titlegen.maybe_auto_title(sid, text))
+            self._spawn(titlegen.maybe_auto_title(sid, text), name=f"titlegen:{sid}")
         # 子任务分类打标（rev10）：turn 一入队即后台分类——任务形态打已有/
         # 新建子任务标签，应答形态留主控。fire-and-forget 同 titlegen（失败
         # 静默不打标，绝不阻塞 turn）
         from .integrations import subtask as _subtask_mod
-        asyncio.create_task(_subtask_mod.maybe_tag(sid, tid, text))
+        self._spawn(_subtask_mod.maybe_tag(sid, tid, text), name=f"subtask-tag:{tid}")
         q = self._queues.get(sid)
         if q is None:
             q = asyncio.Queue()
@@ -1920,7 +1938,7 @@ class Engine:
             from . import artifacts as art
             art.scan_session(sid)
             # 中文标题/摘要回填（后台非关键路径——失败静默，titlegen 未启用即跳过）
-            asyncio.create_task(art.ensure_summaries(sid))
+            self._spawn(art.ensure_summaries(sid), name=f"summaries:{sid}")
         except Exception:
             log.exception("产物扫描失败 sid=%s", sid)
         await self._publish_files(sid, tid, at)
@@ -1981,12 +1999,12 @@ class Engine:
                         and pid_alive_for_turn(pid, t["id"]):
                     out["adopted"].append(t["id"])
                     out["claimed_pids"].add(pid)
-                    asyncio.create_task(self._adopt_turn(sid, t["id"]))
+                    self._spawn(self._adopt_turn(sid, t["id"]), name=f"adopt:{t['id']}")
                 else:
                     # pid 已死：日志里有 result 行 = 停机期间自然跑完 → 补记账
                     if self._has_result_line(log_out):
                         out["finished"].append(t["id"])
-                        asyncio.create_task(self._replay_and_finish_async(sid, t))
+                        self._spawn(self._replay_and_finish_async(sid, t), name=f"replay:{t['id']}")
                     else:
                         with db_mod.conn() as c:
                             db_mod.update_turn(c, t["id"], status="interrupted",
@@ -1994,7 +2012,7 @@ class Engine:
                         out["interrupted"] += 1
                         # 半程内容抢救（fire-and-forget）：turn 保持 interrupted，
                         # 但停机前已产出的 assistant 内容从输出日志补进 messages
-                        asyncio.create_task(self._salvage_interrupted(sid, t))
+                        self._spawn(self._salvage_interrupted(sid, t), name=f"salvage:{t['id']}")
             for t in ts:
                 if t["status"] == "queued":
                     self.requeue(sid, t["id"])

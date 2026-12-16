@@ -281,8 +281,11 @@ def decide(aid: int, approve: bool, by: str = "user") -> dict:
                 try:
                     from loadn.truststore import admit as _admit
                     _admit(ws_of(row["sid"]))
-                except Exception:                            # noqa: BLE001
-                    pass
+                except Exception as e:                        # noqa: BLE001
+                    # 此前静默：审批已执行、信任摘要却没刷新——新加的放行规则不生效，
+                    # 且没人知道（2026-12-17 改进清单 P0-2）
+                    log.warning("审批 %s 已执行但工作区信任 admit 失败（放行规则可能不生效）：%s", aid, e)
+                    audit("approval_admit_failed", {"id": aid, "error": str(e)[:200]}, sid=row["sid"])
                 c.execute("UPDATE approvals SET status='executed', decided_at=?,"
                           " decided_by=?, executed_at=? WHERE id=?",
                           (_now(), by, _now(), aid))

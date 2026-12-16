@@ -21,7 +21,11 @@ from datetime import UTC
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..util import get_logger
 from .audit import audit
+
+log = get_logger(__name__)
+_canary_err_seen = False       # canary 检测不可用：首次 warning+审计，之后 debug（避免逐命令刷屏）
 
 # ---------------------------------------------------------------- 决策
 
@@ -460,8 +464,19 @@ def check_command(cmd: str, *, source: str = "cli", _depth: int = 0) -> Decision
             audit("canary_hit", {"token": tok[:12] + "…", "subject": cmd[:200],
                                  "source": source})
             return d
-    except Exception:                                  # noqa: BLE001
-        pass                                            # canary 不可用不阻塞判定
+    except Exception as e:                             # noqa: BLE001
+        # canary 不可用不阻塞判定（fail-open 是有意的：蜜罐面坏不能把 Bash 全拦）——
+        # 但此前一行日志都没有，检测面失效不可见（2026-12-17 改进清单 P0-2）
+        global _canary_err_seen
+        if _canary_err_seen:
+            log.debug("canary 检测不可用（fail-open）：%s", e)
+        else:
+            _canary_err_seen = True
+            log.warning("canary 外渗检测不可用（fail-open，不阻塞判定，检测面已失效）：%s", e)
+            try:
+                audit("canary_error", {"error": str(e)[:200]})
+            except Exception:                          # noqa: BLE001 审计失败不再抛
+                pass
 
     # 2) bash AST（保守档：解析失败 = block）
     try:

@@ -30,12 +30,12 @@ log = get_logger(__name__)
 TYPES = (
     "auth",                  # 八轮多用户：登录/登出/建号/改密（失败也留痕）
     "permission_decision",   # policy.py 判定（allow/block/warn）
-    "approval_request", "approval_decision",
+    "approval_request", "approval_decision", "approval_admit_failed",
     "tool_call_blocked",
     "egress_request", "credential_use", "policy_change",
     "egress_policy",                 # 出口白名单变更/临时授权（allowlist-*/grant/revoke）
     "skill_install", "skill_scan",
-    "canary_hit", "sandbox_violation",
+    "canary_hit", "canary_error", "sandbox_violation",
     "sandbox_tier",                    # W2 档位解析留痕（启动时 requested/effective/reason）
     "rollback", "kill_switch", "snapshot",
     "vault",                      # 凭证库/资源密钥写入与迁移（W3）
