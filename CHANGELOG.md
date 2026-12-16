@@ -29,8 +29,10 @@
   - **审计链根因修复（全量实测顺带）**：`audit()` 链尾此前按 `ts` 取且 `ts` 在锁外取——两进程下插入序与 ts 序不一致，
     `verify()`（按 id）在该行报 `prev_hash 断链`（清空环境全量 5 例同链断在行 145、单跑不复现）。改为链尾按链序
     （表序+id，与 verify 同口径）取、`ts` 锁内取且单调（+1µs），对赌 `test_chain_tail_follows_insertion_order_and_ts_monotonic`。
+  - **修 CI 红（508b5dc）**：组织页「对齐岗位白名单」按钮两处 TS 类型错误（`askConfirm` 传字符串 / 未定义 `load`→`reload`）——根因是本地 `tsc --noEmit -p .`
+    对解决方案型 tsconfig 是空检查；前端本地验证改为 `npx tsc -b`（与 CI 同命令），记 KNOWN-ISSUES。
   - **收尾**：沈千绘 description 收窄（商用授权法律核查交顾聆）；`_historical_pristine` 哈希缓存；突变映射 +8 处；对赌 `tests/test_team_review.py`
-    20 例 + `tests/security/test_f1_risk_tier.py` 4 例；API 面快照重生成（+3 端点）。未做：子任务单条取消（E3）、真实端点「团队」端到端演练
+    18 例 + `tests/security/test_f1_risk_tier.py` 4 例；API 面快照重生成（+3 端点）。未做：子任务单条取消（E3）、真实端点「团队」端到端演练
     （待发版后做）；数字员工在 claude 引擎下仍不可见（文档明示）。
 
 ## [0.7.98] - 2026-12-16
