@@ -111,6 +111,10 @@ main 上 CI 为绿。
 - **不要在 loadn 会话里直接跑全量 pytest 来判断 CI**：平台注入的环境变量
   （如 `LOADN_STEALTH=cc`）会污染用例，产出 CI 上并不存在的假红。本地复现
   CI 用清空环境：`env -i PATH="$PATH" HOME=/tmp/x LOADN_PROVIDER=fake pytest …`。
+- **`release build` 之后核一行 RELEASE.json**（2026-12-17 起）：`python3 -c "import json; print(json.load(open('/opt/loadn/releases/vX.Y.Z/RELEASE.json')).get('schema_rev'))"`
+  应等于 `loadn_webui/db.py` 的 `SCHEMA_REV`——回滚门禁靠这个键比对；v0.7.101 及更早的
+  release 没有它（回滚门禁对它们不比对、只打 ℹ️ 提示）。本批之后的第一个 tag 是首个带键的
+  版本，发版时顺手确认 `_release_info` 的接线在真实 build 里生效（单测只到源码级断言）。
 
 前提（一次性）：pypi.org → 项目 `loadn` → Settings → Publishing →
 Add publisher：owner=`loadn-ai`, repository=`loadn`,

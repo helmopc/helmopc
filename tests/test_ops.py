@@ -199,6 +199,21 @@ def test_tree_schema_rev_matches_repo_constant():
     assert ops.tree_schema_rev(repo) == db.SCHEMA_REV
 
 
+def test_release_build_writes_release_info():
+    """接线护栏（T13 评审残余缺口）：`cmd_release_build` 必须经 `_release_info`
+    产出的字典写 RELEASE.json——改回内联 dict 就会让 schema_rev 再次静默缺键、
+    rollback 误报「旧版 build 产出」。现有 build 用例都停在 git archive 门禁
+    之前，走不到写文件那一步，所以这里做源码级断言。"""
+    import inspect
+    src = inspect.getsource(ops.cmd_release_build)
+    assert "release_info = _release_info(" in src
+    i_info = src.index("release_info = _release_info(")
+    i_write = src.index('(build_dir / "RELEASE.json").write_text(')
+    assert i_info < i_write, "先算 release_info 再写文件"
+    assert "json.dumps(release_info" in src[i_write:], \
+        "RELEASE.json 必须写 _release_info 返回的字典"
+
+
 def test_release_info_records_schema_rev(tmp_path, capsys):
     (tmp_path / "loadn_webui").mkdir()
     (tmp_path / "loadn_webui" / "db.py").write_text("SCHEMA_REV = 28\n")
