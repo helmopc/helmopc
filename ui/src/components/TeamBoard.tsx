@@ -159,13 +159,13 @@ export default function TeamBoard({ sid, profile, onOpenCount }: { sid: string; 
             ))}
             <div className="tb-axis"><span>{new Date(t0).toLocaleString()}</span><span>{new Date(t1).toLocaleString()}</span></div>
           </div>
-        ) : <div className="hint">暂无派单记录（v0.7.99 起的派单会落派发账）。</div>}
+        ) : <div className="hint">暂无派单记录——派发后会在这里画成时间条。</div>}
       </section>
 
       {/* ③ 任务单 */}
       {data && data.source !== 'none' && (
         <section className="tb-sec">
-          <h4>任务单 <span className="hint">真源 work/team/{data.source}；卡上的派单由 Task(team_task=…) 自动联动；列可横向滚动</span></h4>
+          <h4>任务单 <span className="hint">来自 work/team/{data.source}；派单自动联动到任务卡</span></h4>
           <div className="tb-cols">
             {COLS.map(c => {
               const items = data.tasks.filter(t => t.status === c.key);

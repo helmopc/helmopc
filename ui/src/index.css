@@ -271,6 +271,10 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .bubble-edit-ops { display: flex; gap: 8px; justify-content: flex-end; }
 
 .msg.assistant { display: flex; flex-direction: column; gap: 10px; }
+/* 回放时间线容器与 live 同构（2026-12-17 真浏览器双路径差分：此前 .replay 零规则，
+   过程项按 block 排布丢失父级 gap——同一 turn live 项间距 14–18px、回放只剩 4px，
+   相邻正文 0px 贴合，整条消息在 turn_done 后 300ms 切换时「缩一截」+滚动跳位） */
+.msg.assistant .replay { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 /* Markdown 排版系统（2026-10-21 设计稿 .loadn-prose 批：现代开发者级排版——
    标题层级呼吸感/h2 渐变竖条/行内代码胶囊（clone 断片）/自定义列表圆点/
    ol 计数徽标/深色终端代码块/引用条。全走双主题令牌；pre 深色为编辑器
@@ -644,8 +648,12 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .fn-size { color: var(--text-dim); font-size: var(--fs-sm); margin-left: 4px; }
 
 /* ---------------- 主区 tabs + 文件预览 ---------------- */
+/* tab 行 = tabs（可横滚）+ 右端 ≡ 目录钮（2026-12-17 视觉走查：目录钮此前绝对定位
+   top:46px 悬在内容区右上，盖住首条消息/工具卡右端；收进行内与 tab 底对齐） */
+.mtab-row { display: flex; align-items: flex-end; gap: 6px; padding-right: 12px;
+  background: var(--bg2); border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .main-tabs { display: flex; gap: 6px; align-items: flex-end; padding: 10px 16px 0;
-  background: var(--bg2); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto; }
+  flex: 1; min-width: 0; overflow-x: auto; }
 .mtab { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: var(--fs-md);
   color: var(--text-dim); border: 1px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, border-color .15s; }
@@ -1129,6 +1137,16 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   padding: 11px 13px; display: flex; flex-direction: column; gap: 5px;
   box-shadow: var(--shadow-sm); }   /* 风格统一批：卡片阴影与前台对齐 */
 .hub-card.slim { flex-direction: row; align-items: center; justify-content: space-between; }
+/* 窄屏（2026-12-17 多分辨率走查 390px 实证）：台账/记忆列表的 slim 卡三段
+   （头/标题/脚）挤在一行——标题竖排、会话 id 与「查看会话」逐字折行、脚部
+   溢出卡外 41px。≤700px 改为换行：标题与脚部各占整行 */
+@media (max-width: 700px) {
+  .admin-list .hub-card.slim { flex-wrap: wrap; row-gap: 4px; }
+  .admin-list .hub-card.slim > .sk-head { flex: 1 1 100%; flex-wrap: wrap; }
+  .admin-list .hub-card.slim > .sk-foot,
+  .admin-list .hub-card.slim > div:not(.sk-head):not(.sk-foot) { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  .admin-list .hub-card.slim .sk-actions { white-space: nowrap; }
+}
 .hub-card.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   background: var(--accent-soft); }
 .hub-card.off { opacity: .55; }
@@ -2422,8 +2440,8 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 
 /* ---------------- 悬浮任务目录（markdown TOC 风，替代顶部 tab 栏） ---------------- */
 .chat-col { position: relative; }
-.subtask-toc { position: absolute; top: 46px; right: 10px; z-index: 24;
-  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+.subtask-toc { position: relative; z-index: 24; flex: none; padding-top: 6px;
+  display: flex; flex-direction: column; align-items: flex-end;
   pointer-events: none; }
 .subtask-toc > * { pointer-events: auto; }
 .toc-fab { width: 34px; height: 34px; border-radius: var(--radius); border: 1px solid var(--border);
@@ -2434,7 +2452,8 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 .toc-fab-n { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px;
   border-radius: var(--radius-sm); background: var(--accent); color: var(--fg-on-accent);
   font-size: var(--fs-xs); line-height: 16px; padding: 0 4px; }
-.toc-panel { width: 208px; max-height: min(60vh, 480px); background: var(--bg2);
+.toc-panel { position: absolute; top: 100%; right: 0; margin-top: 6px;
+  width: 208px; max-height: min(60vh, 480px); background: var(--bg2);
   border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow-lg); display: flex; flex-direction: column; overflow: hidden; }
 .toc-head { display: flex; align-items: center; justify-content: space-between;
@@ -2463,7 +2482,6 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
   max-width: 18vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {
-  .subtask-toc { top: 40px; right: 8px; }
   .toc-panel { width: min(64vw, 240px); }
   .crumb-view { max-width: 24vw; }
 }
@@ -2578,6 +2596,8 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 .chip.ok { color: var(--green, #10b981); }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; border: none;
   background: none; color: var(--text-dim); cursor: pointer; padding: 3px; border-radius: 4px; }
+/* 点击目标下限 24px（走查：组织架构员工卡的岗位记忆/任务记录钮只有 18×18） */
+.org-card .icon-btn, .org-dept .icon-btn { min-width: 24px; min-height: 24px; }
 .icon-btn:hover { color: var(--text); background: var(--bg3); }
 /* 开关（在岗/停用） */
 .switch { position: relative; display: inline-flex; width: 30px; height: 17px; cursor: pointer; flex: none; }
@@ -3039,7 +3059,16 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
   color: var(--accent); flex: none; }
 
 /* ---- 团队看板（TeamBoard，2026-12-16）---- */
-.team-board { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
+.team-board { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px;
+  min-width: 0; max-width: 100%;        /* flex 子项 min-width:auto 会被六列撑到 760px 溢出右栏 */
+  container-type: inline-size; }
+/* 窄容器（右栏 320px）里的团队看板：六列横滚在窄栏里读不出任何一列——按
+   容器宽度改成竖排分组（2026-12-17 多分辨率走查）；宽容器（管理页）仍是看板 */
+@container (max-width: 520px) {
+  .team-board .tb-cols { grid-template-columns: 1fr; overflow-x: visible; }   /* 特异性要盖过下方 .tb-cols */
+  .team-board .tb-col { min-width: 0; }
+  .tb-sec h4 .hint { display: block; margin-top: 2px; }
+}
 .tb-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; color: var(--muted); }
 .tb-head .chip { white-space: nowrap; }   /* 2026-12-16 评审：窄栏「REPORT 未就绪」折成两行 */
 .tb-cols { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 8px; overflow-x: auto;

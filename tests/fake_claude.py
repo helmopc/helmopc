@@ -168,10 +168,22 @@ def main() -> int:
              "is_error": False}]}})
         _emit(_assistant_event([{"type": "text", "text": "图片已读完"}]))
 
+    # slow：块之间停 0.6s——浏览器 e2e 需要在 turn 终态前抓到 live 渲染态
+    # （默认各块瞬时连发，live 窗口只剩 turn_done 后的 300ms）
+    slow = 0.6 if has("slow") else 0
+    if has("twotext"):
+        # 两条相邻正文块（无工具间隔）——回放/实时相邻正文合并的对赌（浏览器 e2e）
+        _emit(_assistant_event([{"type": "text", "text": "第一段正文。\n\n- 要点一\n- 要点二"}]))
+        time.sleep(slow)
+        _emit(_assistant_event([{"type": "text", "text": "第二段正文：**相邻块**应与上一段合并为同一张正文卡。"}]))
+        time.sleep(slow)
+
     reply_file = ctrl / "reply"
     text = reply_file.read_text() if reply_file.exists() else \
         f"收到：{prompt[:60]}（fake claude）"
+    time.sleep(slow)
     _emit(_assistant_event([{"type": "text", "text": text}]))
+    time.sleep(slow)      # 终态前留 live 抓帧窗口
 
     usage = {"input_tokens": 1000, "output_tokens": 200,
              "cache_read_input_tokens": 10000, "cache_creation_input_tokens": 0}

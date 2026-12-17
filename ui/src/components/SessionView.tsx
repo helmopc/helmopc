@@ -139,6 +139,7 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
               tabs（✕ 可关）。子任务清单仍归 SubtaskToc（当初移除本栏的动因=
               子任务多时横向溢出——清单不进栏，只挂当前打开的那个；文件名
               溢出由 .main-tabs overflow-x 兜底） */}
+          <div className="mtab-row">
           <div className="main-tabs">
             <div className={`mtab ${active === 'chat' ? 'on' : ''}`}
                  title="主控对话" onClick={() => setActive('chat')}>
@@ -166,6 +167,7 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
             ))}
           </div>
           <SubtaskToc fileTabs={tabs} onCloseFile={closeTab} />
+          </div>
           {agentFilter && filterDispatches.length > 0 && (
             <div className="agent-filter-bar">
               <span className="muted">视角筛选</span>

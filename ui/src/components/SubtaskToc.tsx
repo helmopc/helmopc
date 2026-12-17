@@ -1,6 +1,7 @@
 // 悬浮目录（markdown TOC 风）：替代顶部 tab 栏——子任务多时 tab 横向溢出
 // 难看。目录列：主控 / 子任务（轮数+运行点）/ 打开的文件（可关）/
-// ＋新建子任务。右侧悬浮、可折叠（宽屏默认展开，记忆在 localStorage）。
+// ＋新建子任务。右侧悬浮、可折叠（默认收起——浮层会盖住聊天区右上；用户
+// 展开后记忆在 localStorage）。
 import { useEffect, useState } from 'react';
 import { useStore } from '../stores/sessions';
 import { DISPATCH_TEMPLATE } from './AgentChips';
@@ -20,7 +21,10 @@ export default function SubtaskToc({ fileTabs, onCloseFile }: {
   const [open, setOpen] = useState(() => {
     const saved = localStorage.getItem('wd_toc_open');
     if (saved === '0' || saved === '1') return saved === '1';
-    return typeof window !== 'undefined' && window.innerWidth > 900;
+    // 默认收起（2026-12-17 视觉走查：宽屏默认展开时 208px 浮层永久盖住聊天区
+    // 右上——首条消息/工具卡右半被遮；目录内容只在有子任务/文件 tab 时才有
+    // 导航价值，≡ 按钮带计数徽标已足够提示）。用户点开后记忆在 localStorage。
+    return false;
   });
   useEffect(() => {
     localStorage.setItem('wd_toc_open', open ? '1' : '0');

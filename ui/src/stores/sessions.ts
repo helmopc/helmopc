@@ -1303,16 +1303,24 @@ async function refreshExtras(get: () => Store, set: SetFn, sid: string) {
 }
 
 /** 文本/思考条目追加：delta=true 时续写到末条同类项（流式滚屏），
- *  否则整块新起一条（回放/无流式引擎的既有语义）。 */
+ *  否则整块新起一条（回放/无流式引擎的既有语义）。
+ *  例外：正文（kind=text）相邻整块也合并（以空行相接）——引擎 at.texts
+ *  本就以 "\n\n" 拼成一条 content，回放侧 mergeAdjacentText 同样合并，
+ *  否则 live 两张正文卡、重载后一张（或反之），用户感知「回放和实时不一样」。 */
 function appendText(items: StreamItem[], kind: 'text' | 'thinking',
                     text: string, delta?: boolean,
                     attrs?: { agent_id?: string | null; agent_n?: number | null;
                               agent_name?: string | null; cum?: number | null }): StreamItem[] {
-  if (delta && items.length) {
+  if (items.length) {
     const last = items[items.length - 1];
     // 归属一致才合并：主控 delta 不能拼到子代理聚合卡尾（反之亦然）
     if (last.kind === kind && (last as ThinkItem).agent_n === (attrs?.agent_n ?? undefined)) {
-      return [...items.slice(0, -1), { ...last, text: last.text + text }];
+      if (delta) {
+        return [...items.slice(0, -1), { ...last, text: last.text + text }];
+      }
+      if (kind === 'text') {
+        return [...items.slice(0, -1), { ...last, text: `${last.text}\n\n${text}` }];
+      }
     }
   }
   return [...items, { kind, text, ...attrs } as StreamItem];

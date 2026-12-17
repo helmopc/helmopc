@@ -138,6 +138,22 @@ export function parseBlocks(json: string | null | undefined): StreamItem[] {
       } as ToolItem);
 }
 
+/** 相邻主控正文块合并（子代理文字块/其它种类不合并）——与 live appendText 的
+ *  合并语义一致，回放/实时同一 turn 渲染出同一张正文卡 */
+function mergeAdjacentText<T extends StreamItem>(items: T[]): T[] {
+  const out: T[] = [];
+  for (const it of items) {
+    const last = out[out.length - 1];
+    if (it.kind === 'text' && last && last.kind === 'text'
+        && it.agent_n == null && last.agent_n == null) {
+      out[out.length - 1] = { ...last, text: `${last.text}\n\n${it.text}` } as T;
+    } else {
+      out.push(it);
+    }
+  }
+  return out;
+}
+
 /** Task 卡升级为拟人派发卡；其余走普通工具卡（含 子N· 归属徽标） */
 function ToolLine({ b, done, turnId }: {
   b: ToolEvent; done?: boolean; turnId: number | null;
@@ -282,7 +298,10 @@ const AssistantMsg = memo(function AssistantMsg({ text, blocks, ts, mid, hits, t
   // TodoList 同位）；块序列里全部跳过（避免中段冒出）。steer 块留在时间
   // 线原位渲染（与 live 插话卡同位）
   const lastTodos = [...blocks].reverse().find(b => b.kind === 'todos');
-  const flow = blocks.filter(b => b.kind !== 'todos');
+  // 相邻主控正文块合并成一个气泡（live 侧 appendText 同样合并相邻 text——
+  // 引擎 at.texts 也以 "\n\n" 拼成一条 content；回放若按块各起一个 .md 会
+  // 出现两张贴在一起的正文卡，与 live 不一致）
+  const flow = mergeAdjacentText(blocks.filter(b => b.kind !== 'todos'));
   // 穿插回放：flow 带正文段（新格式）→ 按真实顺序铺时间线（与 live 同构）；
   // 旧格式（无 text 块）→ 过程面板 + 合并正文，原样保留
   const interleaved = flow.some(b => b.kind === 'text');

@@ -211,7 +211,10 @@ async def test_browser_subtask_tab_appears(server_url, client, ws_root, logged_c
             (ctrl / "subagent").touch()
             await page.fill("textarea.cinput", "帮我深度调研竞品并写报告")
             await page.keyboard.press("Enter")
-            # 子任务进入悬浮目录（分类器打标 → SSE subtask → 目录条目出现）
+            # 子任务进入悬浮目录（分类器打标 → SSE subtask → ≡ 钮计数徽标出现）；
+            # 目录默认收起（2026-12-17：展开态浮层盖住聊天区右上），点 ≡ 展开
+            await page.wait_for_selector(".toc-fab-n")
+            await page.click(".toc-fab")
             await page.wait_for_selector(".toc-panel .toc-item:has-text('调研竞品')")
             # 点击 → 筛选视图：该 turn 的用户消息在视图内
             await page.click(".toc-panel .toc-item:has-text('调研竞品')")
