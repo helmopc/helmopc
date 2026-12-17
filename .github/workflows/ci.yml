@@ -245,7 +245,9 @@ jobs:
     # （全套 600+ 变异按台账队列本地跑；这里只守杀伤率不回退的底线）
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 2026-12-17 前 11 次定时 run 这个 job 都只跑了 16–20 秒就红（从未真扫过，见下）——
+    # 修后才是首跑真扫描：250+ 变异、存活者还要复验一遍，2 核 runner 按分钟级放宽
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7
@@ -256,6 +258,10 @@ jobs:
         # 路径须与 scripts/mutate.py 的 TARGET_TESTS 键一致——canary / net_policy
         # 已随安全平面迁入 loadn_webui/security/；旧路径文件不存在 → 脚本报
         # 「无结果」→ 下限门必红（与杀伤率无关）
+        # 解释器：CI 没有 .venv——脚本旧缺省硬指向 .venv/bin/python，首基线即
+        # FileNotFoundError，被这里的 `|| true` 吞掉、报告从未产出（定时门 11/11 红
+        # 的真因，2026-12-17 定因）；现由 resolve_interpreter() 回落到 sys.executable。
+        # `|| true` 保留：脚本总杀伤率 <85% 时自身退出 1，判定交给下一步的逐文件门。
         run: |
           python scripts/mutate.py \
             --files loadn_webui/security/canary.py loadn/tools/multiedit.py \
@@ -265,9 +271,12 @@ jobs:
                     loadn/providers/cassette.py \
             --report reports/ci-mutation.json || true
       - name: 逐文件杀伤率下限门
+        # 逐文件结果走 workflow command（::notice/::error 进 annotations，匿名 API 可读）
+        # ——此前只 print 到步骤日志，而日志要登录才能看：连红 11 周只看得到一行
+        # 「Process completed with exit code 1」，连「报告根本没产出」都看不出。
         run: |
           python - <<'EOF'
-          import json, sys
+          import json, os, sys
           floors = {"loadn_webui/security/canary.py": 55,        # 台账终值 62%
                     "loadn/tools/multiedit.py": 60,     # 71%
                     "loadn/core/turn_diff.py": 65,      # 79%
@@ -276,18 +285,25 @@ jobs:
                     "loadn/core/memory.py": 50,         # 57%
                     "loadn/providers/anthropic.py": 72, # 79%
                     "loadn/providers/cassette.py": 55}  # 63%
-          rep = json.load(open("reports/ci-mutation.json"))["results"]
+          path = "reports/ci-mutation.json"
+          if not os.path.exists(path):
+              print(f"::error::突变报告缺失（{path}）——扫描步骤没有产出任何文件的结果：看上一步日志（解释器不可用/脚本崩溃/被超时杀），不是杀伤率问题")
+              sys.exit(1)
+          rep = json.load(open(path))["results"]
           bad = []
           for f, floor in floors.items():
               r = rep.get(f)
               if not r or not r["total"]:
-                  bad.append(f"{f}: 无结果"); continue
+                  bad.append(f"{f}: 无结果（基线红或扫描未跑到——看上一步日志的『!!』行）"); continue
               kill = r["killed"] / r["total"] * 100
-              print(f"{f}: {kill:.0f}% (floor {floor}%)")
+              print(f"::notice::{f}: 杀伤率 {kill:.0f}%（下限 {floor}%）")
               if kill < floor:
                   bad.append(f"{f}: {kill:.0f}% < {floor}%")
           if bad:
-              print("\n".join(bad)); sys.exit(1)
+              for b in bad:
+                  print(f"::error::{b}")
+              sys.exit(1)
+          print(f"::notice::突变门：{len(floors)} 个文件全部不低于下限")
           EOF
         env:
           LOADN_PROVIDER: fake

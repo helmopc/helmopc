@@ -24,13 +24,31 @@ import ast
 import json
 import os
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-# CI 无 .venv（setup-python 直装）——env 覆盖解释器路径
-PY = os.environ.get("LOADN_MUT_PY", str(REPO / ".venv/bin/python"))
+
+
+def resolve_interpreter(repo: Path | None = None) -> str:
+    """跑测试用的解释器：LOADN_MUT_PY > 仓内 .venv > 当前解释器（sys.executable）。
+
+    CI 没有 .venv（setup-python 直装），而 ci.yml 的突变步骤一直没传
+    LOADN_MUT_PY——旧缺省硬指向不存在的 .venv/bin/python，首个基线就
+    FileNotFoundError，被步骤里的 `|| true` 吞掉后门禁读不到报告：定时突变门
+    自 2026-09-26 引入起 11/11 红、从未产出过一份报告（2026-12-17 定因：
+    两次定时 run 的 mutation job 都只跑了 16–20 秒）。当前解释器就是装了
+    [dev] 依赖、正在跑本脚本的那个——拿它兜底。"""
+    env = os.environ.get("LOADN_MUT_PY")
+    if env:
+        return env
+    venv_py = (repo or REPO) / ".venv" / "bin" / "python"
+    return str(venv_py) if venv_py.exists() else sys.executable
+
+
+PY = resolve_interpreter()
 
 # ---------------------------------------------------------------- 目标组
 GROUPS: dict[str, list[str]] = {
@@ -673,6 +691,9 @@ def run_tests(tests: list[str], timeout: float) -> tuple[int, float]:
     except subprocess.TimeoutExpired:
         _LAST_OUT["txt"] = f"timeout after {timeout}s"
         return -1, time.time() - t0
+    except OSError as e:                 # 解释器不存在/不可执行——说清楚，不炸整轮
+        _LAST_OUT["txt"] = f"测试解释器启动失败：{PY}（{e}）"
+        return -2, time.time() - t0
 
 
 def scan(files: list[str], report_path: Path, from_idx: int = 0,
@@ -687,6 +708,10 @@ def scan(files: list[str], report_path: Path, from_idx: int = 0,
             continue
         # 基线：未变异必须全绿（红基线=测试集本身坏）
         rc, dt = run_tests(tests, BASELINE_TIMEOUT_S)
+        if rc == -2:
+            print(f"!! {_LAST_OUT['txt']}——中止扫描（设 LOADN_MUT_PY 指向装了 "
+                  f"测试依赖的解释器，或在仓内建 .venv）")
+            break
         if rc != 0:
             print(f"!! 基线红 {rel}（rc={rc}）——跳过该文件（映射测试：{' '.join(tests)}）")
             # 2026-12-17：定时 CI 的突变门连红 11 周只露「无结果」——把 FAILED/ERROR 行打出来定因
@@ -794,6 +819,7 @@ def main() -> int:
     rp = REPO / (args.report or
                  f"reports/mutate-{int(time.time())}.json")
     rp.parent.mkdir(exist_ok=True)
+    print(f"测试解释器：{PY}")
     out = scan(files, rp, from_idx=args.from_idx, max_n=args.max)
     _restore_all()
     left = subprocess.run(["git", "status", "--porcelain", "--", *files],
