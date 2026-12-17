@@ -120,6 +120,53 @@ def verify_engine_version(build_dir: Path, tag: str) -> None:
                 f"先 bump 版本再打 tag（版本随功能提交进 git，单一真源）")
 
 
+def tree_schema_rev(root: Path) -> int | None:
+    """静态读源码树 `loadn_webui/db.py` 的 `SCHEMA_REV = <int>`（AST，不 import
+    ——build 时该树的 venv 刚建好，构建机解释器也未必与目标一致）。读不到 None。
+
+    只认模块顶层赋值：docstring/注释里的同名字样、函数内局部同名都不算。"""
+    import ast
+    f = root / "loadn_webui" / "db.py"
+    try:
+        tree = ast.parse(f.read_text())
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return None
+    for node in tree.body:
+        val = getattr(node, "value", None)
+        if not isinstance(val, ast.Constant) or isinstance(val.value, bool) \
+                or not isinstance(val.value, int):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if any(isinstance(t, ast.Name) and t.id == "SCHEMA_REV" for t in targets):
+            return val.value
+    return None
+
+
+def _release_info(tag: str, git_sha: str, lock_hash: str, build_dir: Path,
+                  build_py: str, py_ver: tuple[int, ...]) -> dict:
+    """RELEASE.json 内容（单一真源：repair-venv 与回滚门禁都读它）。
+
+    `schema_rev` 是 R7 回滚门禁的另一半（DB 侧 kv.schema_rev 每次连接都在记）——
+    此前 build 从不写它，`_schema_gate` 对每个现行 release 都走「缺省视为同版」
+    分支，门禁形同虚设（KNOWN-ISSUES「回滚 schema 门禁」）。读不到就不记并
+    提示（旧行为），不让发版因此失败。"""
+    from datetime import datetime
+    info = {
+        "version": tag, "git_sha": git_sha, "tag": tag,
+        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "lock_hash": lock_hash,
+        # venv 基础解释器（repair-venv 复用；无此键=3.10 时代的老 release）
+        "python": build_py, "python_version": ".".join(map(str, py_ver)),
+    }
+    rev = tree_schema_rev(build_dir)
+    if rev is None:
+        print("⚠️ 构建树读不到 loadn_webui/db.py 的 SCHEMA_REV——RELEASE.json "
+              "不记 schema_rev，回滚门禁对本版本退化为不比对", file=sys.stderr)
+    else:
+        info["schema_rev"] = rev
+    return info
+
+
 @contextmanager
 def _ops_lock():
     """flock 互斥——同一时刻只允许一个 ops 命令操作指针。"""
@@ -388,14 +435,8 @@ def cmd_release_build(tag: str, *, skip_ui: bool = False,
     _patch_entry_scripts(venv_dir)
 
     # 5) RELEASE.json + 冒烟
-    from datetime import datetime
-    release_info = {
-        "version": tag, "git_sha": git_sha, "tag": tag,
-        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "lock_hash": lock_hash,
-        # venv 基础解释器（repair-venv 复用；无此键=3.10 时代的老 release）
-        "python": build_py, "python_version": ".".join(map(str, py_ver)),
-    }
+    release_info = _release_info(tag, git_sha, lock_hash, build_dir,
+                                 build_py, py_ver)
     (build_dir / "RELEASE.json").write_text(
         json.dumps(release_info, ensure_ascii=False, indent=2))
 
@@ -1141,6 +1182,12 @@ def cmd_rollback(version: str | None = None, *, yes: bool = False) -> int:
 
         # schema_rev 门禁
         problems = _schema_gate(target)
+        if "schema_rev" not in _read_release_json(target):
+            # 2026-12-17 之前的 release build 不记 schema_rev——门禁无从比对
+            # （走「缺省视为同版」分支），如实说而不是静默放行
+            print(f"  ℹ️ {target} 的 RELEASE.json 未记 schema_rev（旧版 build 产出）"
+                  f"——门禁无法比对，跨 schema 大版本回滚前请确认该版本能读当前 DB",
+                  file=sys.stderr)
         if problems and not yes:
             for p in problems:
                 print(f"  ⚠️  {p}", file=sys.stderr)
@@ -1173,7 +1220,8 @@ def cmd_rollback(version: str | None = None, *, yes: bool = False) -> int:
 def _schema_gate(target: str) -> list[str]:
     """回滚 schema_rev 门禁：目标版本声明 rev < DB rev → 警告（additive-only
     契约下旧代码可跑新 schema，多余列无害）；目标缺列 → 无法检测（旧版
-    RELEASE.json 可能没写 schema_rev），仅在两者都有时比对。"""
+    RELEASE.json 可能没写 schema_rev——2026-12-17 起 release build 记它，见
+    _release_info），仅在两者都有时比对；缺侧不拦，由 cmd_rollback 打提示。"""
     problems = []
     db = DATA_ROOT / "var" / "loadn.db"
     try:

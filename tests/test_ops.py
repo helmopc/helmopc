@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -163,6 +165,73 @@ def test_schema_gate_same_rev_no_problem(fake_env):
     conn.execute("INSERT INTO kv VALUES('schema_rev','1')")
     conn.commit(); conn.close()
     assert ops._schema_gate("v1.0.0") == []
+
+
+# ---------------------------------------------------------------- build 侧记 schema_rev
+
+def test_tree_schema_rev_reads_only_top_level_int(tmp_path):
+    """release build 记 schema_rev（KNOWN-ISSUES「回滚 schema 门禁」根治）：
+    只认 db.py 顶层 `SCHEMA_REV = <int>`——docstring/注释/函数内同名/非整数
+    都不算；读不到/语法错一律 None（build 退回「不记」而不是炸）。"""
+    f = tmp_path / "loadn_webui" / "db.py"
+    f.parent.mkdir()
+    f.write_text(
+        '"""模块文档：SCHEMA_REV = 99 不算"""\n'
+        "import sqlite3\n"
+        "# SCHEMA_REV = 77\n"
+        "SCHEMA_REV = 28\n"
+        "def f():\n    SCHEMA_REV = 5\n    return SCHEMA_REV\n"
+        "OTHER: int = 3\n")
+    assert ops.tree_schema_rev(tmp_path) == 28
+    f.write_text("SCHEMA_REV: int = 29\nSCHEMA = 1\n")     # 注解赋值形态
+    assert ops.tree_schema_rev(tmp_path) == 29
+    f.write_text("SCHEMA_REV = 'x'\n")                      # 非整数
+    assert ops.tree_schema_rev(tmp_path) is None
+    f.write_text("def broken(:\n")                          # 语法错误
+    assert ops.tree_schema_rev(tmp_path) is None
+    assert ops.tree_schema_rev(tmp_path / "nope") is None    # 缺文件
+
+
+def test_tree_schema_rev_matches_repo_constant():
+    """仓内常量若改名/搬家，build 会静默退回「不记 schema_rev」——先在这里红。"""
+    from loadn_webui import db
+    repo = Path(ops.__file__).resolve().parent.parent
+    assert ops.tree_schema_rev(repo) == db.SCHEMA_REV
+
+
+def test_release_info_records_schema_rev(tmp_path, capsys):
+    (tmp_path / "loadn_webui").mkdir()
+    (tmp_path / "loadn_webui" / "db.py").write_text("SCHEMA_REV = 28\n")
+    info = ops._release_info("v9.9.9", "f" * 40, "lock1234", tmp_path,
+                             "/usr/bin/python3.12", (3, 12))
+    assert info["schema_rev"] == 28 and info["version"] == "v9.9.9"
+    assert info["python_version"] == "3.12" and info["tag"] == "v9.9.9"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    info2 = ops._release_info("v9.9.9", "f" * 40, "lock1234", empty,
+                              "/usr/bin/python3.12", (3, 12))
+    assert "schema_rev" not in info2            # 读不到：不记（旧行为）但不炸
+    assert "不记 schema_rev" in capsys.readouterr().err
+
+
+def test_rollback_old_release_without_rev_prints_hint(fake_env, monkeypatch,
+                                                      capsys):
+    """旧版 build（RELEASE.json 无 schema_rev）回滚：门禁不拦，但不再静默——
+    打「无从比对」提示（此前与有记录的版本走同一分支，用户看不出差别）。"""
+    d = _make_release(fake_env, "v1.0.0")
+    info = json.loads((d / "RELEASE.json").read_text())
+    info.pop("schema_rev")
+    (d / "RELEASE.json").write_text(json.dumps(info))
+    _make_release(fake_env, "v1.0.1")
+    ops._switch_current("v1.0.1")
+    ops._write_deploy_json(
+        {"current": "v1.0.1", "previous": "v1.0.0", "history": []})
+    monkeypatch.setattr(ops.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a[0], 0, "", ""))
+    monkeypatch.setattr(ops, "_healthcheck", lambda *a, **k: True)
+    monkeypatch.setattr(ops.time, "sleep", lambda s: None)
+    assert ops.cmd_rollback() == ops.EXIT_OK
+    assert "未记 schema_rev" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------- health

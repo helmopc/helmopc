@@ -192,3 +192,36 @@ def _trust_tmp_workspaces(request, tmp_path, monkeypatch):
         return ok, why
 
     monkeypatch.setattr(_trust, "gate", _auto_gate)
+
+
+def pause_leftover_jobs() -> int:
+    """共享库卫生：把遗留的非系统 active job 置 paused，返回处理行数（失败 0）。
+
+    `Scheduler.tick()` 返回的是**全共享库**本轮触发数——用例留下的到期
+    active job（断言失败/提前 return 没走到自己的收尾）会被后来者的同一轮
+    tick 一并触发，`tick() == N` 精确断言漂移（CI webui job 偶发
+    `assert 2 == 1`；同文件另有 12 处精确计数——KNOWN-ISSUES「调度用例 tick
+    计数」）。系统心跳（is_system=1）不动；库文件不存在（纯引擎单测的
+    tmp HOME）直接返回——不为每个用例建库、不触发 schema 初始化。
+    """
+    import sqlite3
+
+    from loadn_webui.config import PATHS
+    if not Path(PATHS["db"]).exists():
+        return 0
+    from loadn_webui import db as _db
+    try:
+        with _db.conn() as c:
+            cur = c.execute(
+                "UPDATE scheduled_jobs SET status='paused' "
+                "WHERE status='active' AND COALESCE(is_system,0)=0")
+            return cur.rowcount or 0
+    except sqlite3.Error:
+        return 0
+
+
+@pytest.fixture(autouse=True)
+def _shared_db_job_hygiene():
+    """每个用例收尾跑一次 pause_leftover_jobs()（零行为变更：只动测试库）。"""
+    yield
+    pause_leftover_jobs()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import datetime, timedelta
 
 import pytest
@@ -26,6 +27,22 @@ def _mk_cold(sid: str, n_msgs: int = 40) -> None:
 def _freelist() -> int:
     with db_mod.conn() as c:
         return int(c.execute("PRAGMA freelist_count").fetchone()[0])
+
+
+def _page_count() -> int:
+    with db_mod.conn() as c:
+        return int(c.execute("PRAGMA page_count").fetchone()[0])
+
+
+def _checkpoint_truncate_ok() -> bool:
+    """TRUNCATE checkpoint 是否完整完成——有读者占着快照（并行用例的服务
+    线程）时 SQLite 不等，返回行首列 busy=1。"""
+    raw = sqlite3.connect(str(db_mod.PATHS["db"]), timeout=5)
+    try:
+        row = raw.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    finally:
+        raw.close()
+    return bool(row) and row[0] == 0
 
 
 def _db_bytes() -> int:
@@ -88,6 +105,7 @@ def test_vacuum_weekly_and_shrink():
         c.execute("DELETE FROM messages WHERE session_id=?", (sid,))
     free_before = _freelist()
     assert free_before > 0, "前置：删行后必须留 free 页（否则断言无意义）"
+    pages_before = _page_count()
     size_before = _db_bytes()
 
     with db_mod.conn() as c:
@@ -98,7 +116,15 @@ def test_vacuum_weekly_and_shrink():
     assert vac["done"] is True
     assert vac["freelist_before"] == free_before
     assert _freelist() == 0, "VACUUM 后 freelist 必须归零"
-    assert _db_bytes() < size_before, "文件必须实际缩小（删行不缩文件）"
+    pages_after = _page_count()
+    assert pages_before - pages_after >= free_before // 2, \
+        "VACUUM 必须实际回收页（删行只进 freelist 不缩库）"
+    # 物理缩文件要等 checkpoint 完成：WAL 模式下 VACUUM 的新库先落 WAL，
+    # 有读者（并行用例的服务线程）占着快照时 checkpoint 让位、主文件不缩
+    # ——CI test(3.11) 偶发红即此，不是回归（KNOWN-ISSUES）。checkpoint
+    # 跑完再量字节数；跑不完（busy）由上面的页数断言兜底。
+    if _checkpoint_truncate_ok():
+        assert _db_bytes() < size_before, "文件必须实际缩小（删行不缩文件）"
     with db_mod.conn() as c:
         assert db_mod.kv_get(c, "vacuum_last_run") == datetime.now().strftime(
             "%Y-%m-%d")

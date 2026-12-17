@@ -211,9 +211,13 @@ loadn-web rollback v0.7.82
   `schema_rev`，**仅两者都有时比对**；目标 < 当前 → 警告（additive-only：旧代码
   可跑新 schema，多余列无害），需 `--yes` 确认，否则 exit 2；缺任一侧视为同版
   直接放行。没有 `--force` 开关。
-- **现状**：`release build` 写的 RELEASE.json 只含 version/git_sha/tag/built_at/
-  lock_hash（v0.7.85 起另记 venv 基础解释器 `python`/`python_version`），不记 schema_rev——该门禁对所有现行 release 等于不生效。回滚跨大版本
-  前请人工确认目标版本能读当前 DB。
+- **现状**：`release build` 自 2026-12-17 起在 RELEASE.json 记 `schema_rev`
+  （`ops._release_info` 静态读构建树 `loadn_webui/db.py` 的 `SCHEMA_REV`；读不到
+  则不记并在 build 输出提示）——此后 build 的 release 之间回滚，门禁真比对。
+  此前 build 的 release（v0.7.101 及更早）RELEASE.json 只有 version/git_sha/tag/
+  built_at/lock_hash（v0.7.85 起另记 `python`/`python_version`），没有
+  schema_rev：回滚到它们时门禁不比对，`rollback` 会打一行 ℹ️ 提示——跨 schema
+  大版本回滚前仍须人工确认目标版本能读当前 DB。
 
 ## 退出码
 

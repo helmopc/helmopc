@@ -59,11 +59,16 @@ async def test_activity_three_sources_and_filters(client):
 
 
 async def test_activity_pagination_and_bounds(client):
-    await _seed(client)
-    r = await client.get("/api/activity", params={"limit": 2, "offset": 0})
+    # sid 过滤把结果集闭在本会话（5 行）：不过滤时共享库里更早用例的后台 turn
+    # 会在两次分页请求之间写入更新的行（按 ts 倒序插到最前）→ offset 漂移、
+    # 两页重叠（2026-12-08 全量 2 跑 1 红，KNOWN-ISSUES「activity 分页用例」）
+    sid = await _seed(client)
+    r = await client.get("/api/activity",
+                         params={"sid": sid, "limit": 2, "offset": 0})
     d = r.json()
     assert len(d["items"]) == 2 and d["has_more"] is True
-    r2 = await client.get("/api/activity", params={"limit": 2, "offset": 2})
+    r2 = await client.get("/api/activity",
+                          params={"sid": sid, "limit": 2, "offset": 2})
     assert not (set(x["title"] for x in r2.json()["items"])
                 & set(x["title"] for x in d["items"]))          # 不重叠
     # 上限收口（limit>200 → 200；不炸）

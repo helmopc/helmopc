@@ -203,7 +203,10 @@ async def test_serial_gate_blocks_new_turns(client, ws_root, monkeypatch):
     r = await client.post("/api/sessions", json={"title": "串行闸"})
     sid = r.json()["session"]["id"]
     tid1 = await _drive_turn(ws_root, sid, "第一个")
-    await _wait_status(tid1, {"running"})
+    # 先等 spawn 完成（pid/log_out 已回写）再「停机」：running 在 spawn 之前
+    # 置位，高负载下 cancel 落在 pid=None 窗口 → recover 判 interrupted、
+    # adopted=[]（CI 全量 2 跑 1 红 `assert <tid> in []`，KNOWN-ISSUES）
+    await _wait_adoptable(tid1)
     await _cancel_session_workers(sid)
 
     out = ENGINE.recover_after_restart()

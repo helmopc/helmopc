@@ -67,6 +67,27 @@ async def test_fire_once(sched, client):
     assert job["status"] == "done" and job["fires"] == 1
 
 
+async def test_hygiene_pauses_leftover_jobs(sched, client):
+    """conftest autouse 收尾的共享库卫生：非系统 active job 置 paused、系统
+    心跳不动——否则别人留下的到期行会在本用例的 tick() 里一并触发。"""
+    from .conftest import pause_leftover_jobs
+    r = await client.post("/api/sessions", json={"title": "库卫生"})
+    sid = r.json()["session"]["id"]
+    from loadn_webui.util import iso
+    jid = _make_job(sid, iso())                    # 到期、active、非系统
+    sysid = _make_job(sid, iso(), is_system=1)     # 内置心跳形态
+    try:
+        assert pause_leftover_jobs() >= 1
+        with db_mod.conn() as c:
+            assert db_mod.get_job(c, jid)["status"] == "paused"
+            assert db_mod.get_job(c, sysid)["status"] == "active"
+            db_mod.delete_job(c, sysid)             # 心跳仍到期——别让它真触发
+        assert await sched.tick() == 0, "被置 paused 的到期 job 不再触发"
+    finally:
+        with db_mod.conn() as c:
+            db_mod.delete_job(c, sysid)
+
+
 async def test_recurring_advances_and_caps(sched, client):
     r = await client.post("/api/sessions", json={"title": "递归调度"})
     sid = r.json()["session"]["id"]
