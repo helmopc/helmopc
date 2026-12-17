@@ -92,6 +92,11 @@ class EngineSpec:
     def health(self) -> dict:
         """`<bin> --version` 探测（15s 超时；失败不抛，ok=False）。"""
         binp = self.resolve_bin()
+        if (isinstance(binp, str) and not binp.strip()) or (isinstance(binp, list) and not binp):
+            # 未安装的可选引擎（resolve_bin 约定返回空）：别去执行 ''——净室首装实证 doctor 报
+            # `[Errno 13] Permission denied: ''`，让人误以为权限问题（2026-12-17 自检）
+            return {"bin": "（未安装）", "version": "unavailable", "ok": False,
+                    "error": "未安装（可选引擎，不影响 loadn 引擎）"}
         cmd = binp if isinstance(binp, list) else [binp]
         label = " ".join(cmd)
         try:

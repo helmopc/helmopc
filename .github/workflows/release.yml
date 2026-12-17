@@ -21,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7
         with:
           ref: ${{ inputs.tag || github.ref }}   # dispatch 补建时用输入 tag
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 #v3
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           generate_release_notes: true   # 按 commit/PR 自动生成 notes
@@ -44,13 +44,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7
         with:
           ref: ${{ github.ref }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce #v7
         with:
           node-version: '20'
       - name: Build web UI into wheel data
@@ -65,6 +65,5 @@ jobs:
           pip install build
           python -m build
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-# 说明：详细发版流程（本地 release build → upgrade → 回滚）见
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 #说明：详细发版流程（本地 release build → upgrade → 回滚）见
 # docs/RELEASE.md；publish.yml 保留 workflow_dispatch 手动重发通道。
