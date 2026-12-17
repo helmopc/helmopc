@@ -132,6 +132,21 @@ loadn-web release versions    # 列全部 release（版本/git_sha/built_at/curr
 loadn-web release status      # current/previous/git_sha/部署根磁盘可用/仍引用旧 release 的进程
 ```
 
+### 官网与 GitHub Pages（两条部署路径，一份源）
+
+官网源是仓内 `site/`（单文件 `index.html` + `assets/*.webp` + `media/`），**loadn.net 与 GitHub Pages 都从它发布**——
+改官网只改 `site/`，不要在服务器上手改 index。
+
+| 路径 | 触发 | 做什么 |
+|---|---|---|
+| loadn.net（主域） | 发版后手动 | 线上 index 与本地快照逐字节核对 → 备份 `index.v<上一版>.bak.html` → 上传新 webp → `index.html.<v>-new` 指纹核对后 `mv` 原子切换 → 浏览器校验（版本口径 / 唯一「最新」行 / 中英 i18n 键 / 1440·390 零溢出 / console 零 error） |
+| GitHub Pages（镜像） | `main` 上 `site/**` 变更自动（`.github/workflows/pages.yml`，也可手动 dispatch） | `upload-pages-artifact(path: site)` → `deploy-pages`；权限只有 `pages: write` + `id-token: write` |
+
+首次启用 Pages 需要仓库 admin：Settings → Pages → Source 选 **GitHub Actions**（或 `POST /repos/{owner}/{repo}/pages {"build_type":"workflow"}`）。
+自定义域若要指到 Pages，需加 DNS CNAME 到 `loadn-ai.github.io` 并在 Pages 设置里填 Custom domain——**本仓未做**，loadn.net 仍在自有服务器上。
+
+发版核对加一条：官网「当前最新版」与 tag 一致（两处都是），否则先改 `site/` 再发。
+
 ### 回滚
 
 ```bash

@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>loadn — Coding Agent Engine and Self-Hostable Platform</title>
+<meta name="description" content="loadn: a self-contained coding-agent engine in pure Python, grown into a self-hostable multi-session agent platform. Tools, MCP, subagents, plan mode, digital employees, session persistence, context compaction — speaking the Claude Code stream-json dialect.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='22' fill='%230a0f1e'/%3E%3Ctext x='50' y='68' font-size='52' font-family='ui-monospace,monospace' font-weight='700' text-anchor='middle' fill='url(%23g)'%3En%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#05070f; --bg2:#0a0f1e; --panel:rgba(148,163,184,.055);
+  --line:rgba(148,163,184,.14); --line2:rgba(148,163,184,.26);
+  --text:#e6eaf3; --muted:#9aa7bc; --dim:#64748b;
+  --indigo:#6366f1; --violet:#8b5cf6; --cyan:#22d3ee; --amber:#fbbf24;
+  --grad:linear-gradient(105deg,#818cf8 0%,#a78bfa 45%,#22d3ee 100%);
+  --mono:ui-monospace,"SF Mono","JetBrains Mono","Cascadia Code",Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --serif:Georgia,"Times New Roman","Songti SC","SimSun",serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.7;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(99,102,241,.4)}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1360px;margin:0 auto;padding:0 36px}
+
+/* ---------- nav ---------- */
+nav{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(5,7,15,.75);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid transparent;transition:border-color .3s}
+nav.scrolled{border-bottom-color:var(--line)}
+.nav-in{display:flex;align-items:center;justify-content:space-between;height:64px;gap:18px}
+.logo{display:flex;align-items:center;gap:11px;font-family:var(--mono);font-weight:700;font-size:20px;letter-spacing:.5px;flex-shrink:0}
+.logo-mark{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--indigo),var(--cyan));
+  display:grid;place-items:center;color:#fff;font-size:16px;font-weight:800;box-shadow:0 0 18px rgba(99,102,241,.45)}
+.nav-links{display:flex;gap:28px;font-size:14.5px;color:var(--muted)}
+.nav-links a{transition:color .2s}
+.nav-links a:hover{color:var(--text)}
+.nav-right{display:flex;align-items:center;gap:12px;margin-left:auto}
+.lang{display:flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;font-size:12.5px;font-weight:600}
+.lang button{padding:6px 13px;background:transparent;border:none;color:var(--dim);cursor:pointer;font-family:var(--sans);transition:all .2s}
+.lang button.on{background:rgba(99,102,241,.18);color:var(--text)}
+.gh-btn{display:inline-flex;align-items:center;gap:8px;padding:7px 15px;border-radius:9px;border:1px solid var(--line2);
+  font-size:13.5px;color:var(--text);transition:border-color .2s,box-shadow .2s;background:var(--panel)}
+.gh-btn:hover{border-color:rgba(129,140,248,.55);box-shadow:0 0 16px rgba(99,102,241,.25)}
+.gh-btn svg{width:16px;height:16px;fill:var(--text)}
+@media(max-width:920px){.nav-links{display:none}}
+
+/* ---------- hero ---------- */
+header{position:relative;padding:158px 0 90px;text-align:center;overflow:hidden}
+.bg-grid{position:absolute;inset:0;
+  background-image:linear-gradient(rgba(148,163,184,.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(148,163,184,.05) 1px,transparent 1px);
+  background-size:52px 52px;
+  -webkit-mask-image:radial-gradient(ellipse 75% 62% at 50% 38%,#000 25%,transparent 72%);
+  mask-image:radial-gradient(ellipse 75% 62% at 50% 38%,#000 25%,transparent 72%)}
+.glow{position:absolute;border-radius:50%;filter:blur(110px);opacity:.5;pointer-events:none}
+.glow-a{width:660px;height:660px;left:50%;top:-300px;transform:translateX(-78%);background:radial-gradient(circle,rgba(99,102,241,.34),transparent 65%)}
+.glow-b{width:560px;height:560px;left:50%;top:-230px;transform:translateX(-8%);background:radial-gradient(circle,rgba(34,211,238,.2),transparent 65%)}
+.hero-badge{position:relative;display:inline-flex;align-items:center;gap:9px;padding:6px 16px 6px 9px;
+  border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--muted);background:var(--panel);margin-bottom:30px}
+.hero-badge .dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 10px #34d399;animation:pulse 2.2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+h1{position:relative;font-size:clamp(38px,5.6vw,68px);font-weight:800;line-height:1.18;letter-spacing:-.02em}
+h1 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-sub{position:relative;max-width:680px;margin:24px auto 0;font-size:clamp(15px,1.5vw,18px);color:var(--muted)}
+.hero-sub b{color:var(--text);font-weight:600}
+.motto{position:relative;margin-top:30px;padding:14px 30px;display:inline-block;
+  border-left:2px solid rgba(129,140,248,.55);border-right:2px solid rgba(34,211,238,.4);
+  font-family:var(--serif);font-style:italic;font-size:clamp(16px,1.9vw,21px);letter-spacing:.06em;color:#c7d2fe;
+  background:linear-gradient(90deg,rgba(99,102,241,.07),rgba(34,211,238,.05))}
+.install-bar{position:relative;display:inline-flex;align-items:center;gap:14px;margin-top:34px;padding:13px 20px;
+  border:1px solid var(--line2);border-radius:13px;background:var(--bg2);font-family:var(--mono);font-size:15px;cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.install-bar:hover{border-color:rgba(129,140,248,.6);box-shadow:0 0 24px rgba(99,102,241,.22)}
+.install-bar .ps{color:var(--dim)}
+.install-bar .pip{color:#a5b4fc}
+.install-bar .pkg{color:#67e8f9}
+.install-bar .cpy{color:var(--dim);font-size:12px;border:1px solid var(--line);border-radius:6px;padding:2px 8px;margin-left:6px;transition:color .2s}
+.install-bar:hover .cpy{color:var(--text)}
+.hero-ctas{position:relative;display:flex;gap:16px;justify-content:center;margin-top:32px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:9px;padding:13px 28px;border-radius:11px;font-size:15px;font-weight:600;
+  transition:transform .18s,box-shadow .18s;cursor:pointer}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:linear-gradient(105deg,var(--indigo),var(--violet));box-shadow:0 8px 28px rgba(99,102,241,.35)}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 12px 34px rgba(99,102,241,.48)}
+.btn-ghost{border:1px solid var(--line2);background:var(--panel);color:var(--text)}
+.btn-ghost:hover{transform:translateY(-2px);border-color:rgba(148,163,184,.45)}
+
+/* ---------- shot frame（浏览器窗） ---------- */
+.shot{border:1px solid var(--line2);border-radius:16px;overflow:hidden;background:#070b16;
+  box-shadow:0 30px 90px rgba(2,6,23,.7),0 0 0 1px rgba(99,102,241,.08);transition:transform .3s,border-color .3s}
+.shot:hover{transform:translateY(-4px);border-color:rgba(129,140,248,.45)}
+.shot-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--line);background:rgba(148,163,184,.045)}
+.shot-bar i{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.shot-bar i:nth-child(1){background:#ff5f57}.shot-bar i:nth-child(2){background:#febc2e}.shot-bar i:nth-child(3){background:#28c840}
+.shot-bar .url{margin-left:10px;font-family:var(--mono);font-size:12px;color:var(--dim);background:rgba(5,7,15,.6);
+  padding:3px 14px;border-radius:7px;border:1px solid var(--line)}
+.shot img{display:block;width:100%;height:auto}
+.hero-shot{position:relative;margin-top:72px}
+
+/* ---------- hero 轮播 ---------- */
+.carousel{position:relative}
+.slides{position:relative;aspect-ratio:16/9;background:#070b16;overflow:hidden}
+.slide{position:absolute;inset:0;opacity:0;transition:opacity .65s ease;pointer-events:none}
+.slide.on{opacity:1;pointer-events:auto}
+.slide img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+.slide figcaption{position:absolute;left:0;right:0;bottom:0;padding:26px 22px 14px;
+  background:linear-gradient(180deg,transparent,rgba(3,6,16,.88) 62%);
+  font-size:13.5px;color:#cbd5e1;letter-spacing:.01em}
+.slide figcaption b{color:#fff;font-weight:600}
+.car-dots{margin-left:auto;display:flex;gap:7px;align-items:center}
+.car-dot{width:7px;height:7px;border-radius:50%;border:none;padding:0;cursor:pointer;
+  background:rgba(148,163,184,.35);transition:width .25s,background .25s}
+.car-dot:hover{background:rgba(148,163,184,.7)}
+.car-dot.on{width:20px;border-radius:5px;background:linear-gradient(90deg,var(--indigo),var(--cyan))}
+.car-btn{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:40px;height:40px;border-radius:50%;
+  border:1px solid rgba(148,163,184,.25);background:rgba(7,11,22,.72);color:#cbd5e1;font-size:20px;line-height:1;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .25s}
+.carousel:hover .car-btn,.car-btn:focus-visible{opacity:1}
+.car-btn:hover{border-color:rgba(129,140,248,.6);color:#fff}
+.car-btn.prev{left:14px}.car-btn.next{right:14px}
+@media(max-width:760px){.slide figcaption{font-size:12px;padding:20px 14px 10px}.car-btn{width:34px;height:34px}}
+
+/* ---------- stats ---------- */
+.stats{position:relative;border-block:1px solid var(--line);background:rgba(10,15,30,.5)}
+.stats-in{display:grid;grid-template-columns:repeat(4,1fr);padding:32px 0}
+.stat{text-align:center;padding:0 14px}
+.stat+.stat{border-left:1px solid var(--line)}
+.stat .n{font-family:var(--mono);font-size:clamp(25px,2.8vw,34px);font-weight:700;background:var(--grad);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.stat .l{font-size:13px;color:var(--dim);margin-top:4px}
+@media(max-width:760px){.stats-in{grid-template-columns:repeat(2,1fr);row-gap:22px}.stat:nth-child(3){border-left:none}}
+
+/* ---------- sections ---------- */
+section{padding:92px 0}
+.sec-head{text-align:center;max-width:740px;margin:0 auto 52px}
+.kicker{display:inline-block;font-family:var(--mono);font-size:12.5px;letter-spacing:.22em;text-transform:uppercase;
+  color:#818cf8;margin-bottom:16px;padding:5px 14px;border:1px solid rgba(99,102,241,.3);border-radius:999px;background:rgba(99,102,241,.07)}
+h2{font-size:clamp(27px,3.5vw,40px);font-weight:800;letter-spacing:-.015em;line-height:1.25}
+.sec-head p{margin-top:14px;color:var(--muted);font-size:16.5px}
+
+/* architecture */
+.arch-wrap{border:1px solid var(--line);border-radius:18px;padding:26px;background:linear-gradient(180deg,rgba(10,15,30,.7),rgba(5,7,15,.45))}
+.arch-wrap svg{display:block;width:100%;height:auto}
+.arch-note{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+@media(max-width:900px){.arch-note{grid-template-columns:1fr}}
+.arch-note .an{padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.arch-note .an b{display:block;font-size:14.5px;margin-bottom:5px}
+.arch-note .an span{font-size:13px;color:var(--dim)}
+
+/* formulas */
+.formulas{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+@media(max-width:1000px){.formulas{grid-template-columns:1fr}}
+.f-card{position:relative;padding:32px 28px 26px;border:1px solid var(--line);border-radius:18px;
+  background:linear-gradient(180deg,rgba(148,163,184,.06),rgba(148,163,184,.015));
+  transition:transform .25s,border-color .25s,box-shadow .25s;overflow:hidden}
+.f-card:hover{transform:translateY(-6px);border-color:rgba(129,140,248,.4);box-shadow:0 18px 46px rgba(2,6,23,.6)}
+.f-card::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--grad);opacity:0;transition:opacity .25s}
+.f-card:hover::before{opacity:1}
+.f-num{font-family:var(--mono);font-size:13px;color:var(--dim);letter-spacing:.15em}
+.f-eq{font-family:var(--mono);font-size:clamp(15.5px,1.4vw,17.5px);font-weight:700;margin:13px 0 5px;line-height:1.5}
+.f-eq .op{color:#818cf8}.f-eq .hl{color:#67e8f9}
+.f-name{font-size:14px;color:#a5b4fc;margin-bottom:14px;font-weight:600}
+.f-card p{font-size:14px;color:var(--muted)}
+
+/* showcase 交替 */
+.show{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.show+.show{margin-top:84px}
+.show.flip .show-txt{order:2}
+@media(max-width:980px){.show{grid-template-columns:1fr;gap:26px}.show.flip .show-txt{order:0}}
+.show-txt .tag{font-family:var(--mono);font-size:12px;color:#67e8f9;letter-spacing:.18em;text-transform:uppercase}
+.show-txt h3{font-size:clamp(21px,2.2vw,27px);font-weight:800;margin:10px 0 12px;letter-spacing:-.01em}
+.show-txt p{font-size:15px;color:var(--muted)}
+.show-txt ul{margin-top:14px;list-style:none}
+.show-txt li{font-size:13.8px;color:var(--muted);padding:5px 0 5px 24px;position:relative}
+.show-txt li::before{content:"";position:absolute;left:4px;top:13px;width:9px;height:2px;background:var(--grad);border-radius:2px}
+
+/* features */
+.features{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+@media(max-width:1080px){.features{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.features{grid-template-columns:1fr}}
+.ft{padding:24px 22px;border:1px solid var(--line);border-radius:15px;background:var(--panel);transition:transform .22s,border-color .22s}
+.ft:hover{transform:translateY(-4px);border-color:rgba(103,232,249,.38)}
+.ft .ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;margin-bottom:14px;
+  background:linear-gradient(135deg,rgba(99,102,241,.2),rgba(34,211,238,.14));border:1px solid rgba(129,140,248,.25)}
+.ft .ic svg{width:20px;height:20px;stroke:#a5b4fc;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ft h3{font-size:15.5px;font-weight:700;margin-bottom:6px}
+.ft p{font-size:13.2px;color:var(--muted)}
+.ft code{font-family:var(--mono);font-size:12px;color:#67e8f9;background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px}
+@media(min-width:1081px){.ft.wide{grid-column:span 2}}
+
+/* releases（更新日志） */
+.rel{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,rgba(10,15,30,.7),rgba(5,7,15,.45))}
+.rel-row{display:grid;grid-template-columns:214px 1fr;gap:22px;padding:24px 28px;border-top:1px solid var(--line)}
+.rel-row:first-child{border-top:none}
+.rel-row.latest{background:rgba(99,102,241,.07)}
+.rel-meta{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.rel-tag{font-family:var(--mono);font-weight:700;font-size:17.5px;color:#a5b4fc;letter-spacing:.01em}
+.rel-tag.sm{font-size:14.5px;color:#8f9ec2;padding-top:3px}
+.rel-row.latest .rel-tag{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rel-date{font-family:var(--mono);font-size:12.5px;color:var(--dim)}
+.rel-badge{font-size:11.5px;color:#34d399;border:1px solid rgba(52,211,153,.38);border-radius:999px;padding:2px 10px;letter-spacing:.04em}
+.rel-badge.batch{color:var(--amber);border-color:rgba(251,191,36,.4)}
+.rel-items{list-style:none}
+.rel-items li{font-size:14px;color:var(--muted);padding:4px 0 4px 18px;position:relative;line-height:1.65}
+.rel-items li::before{content:"";position:absolute;left:2px;top:14px;width:8px;height:2px;background:var(--grad);border-radius:2px}
+.rel-items li b{color:var(--text);font-weight:600}
+.rel-items li code{font-family:var(--mono);font-size:12.2px;color:#67e8f9;background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px}
+.rel-more{margin-top:20px;text-align:center;font-size:14px;color:var(--dim)}
+.rel-more a{color:#a5b4fc;border-bottom:1px solid rgba(165,180,252,.35);transition:border-color .2s}
+.rel-more a:hover{border-color:rgba(165,180,252,.8)}
+@media(max-width:760px){.rel-row{grid-template-columns:1fr;gap:10px;padding:18px 16px}.rel-meta{flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px}.rel-tag.sm{padding-top:0}}
+
+/* security */
+.sec-wrap{position:relative;border:1px solid var(--line);border-radius:20px;padding:40px 32px;
+  background:linear-gradient(180deg,rgba(10,15,30,.85),rgba(5,7,15,.6));overflow:hidden}
+.sec-wrap::before{content:"";position:absolute;top:-140px;left:50%;transform:translateX(-50%);width:520px;height:280px;
+  border-radius:50%;filter:blur(90px);background:radial-gradient(circle,rgba(251,191,36,.13),transparent 68%)}
+.pipe{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-top:32px;position:relative}
+@media(max-width:1000px){.pipe{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:640px){.pipe{grid-template-columns:repeat(2,1fr)}}
+.pipe-node{padding:16px 12px;border:1px solid var(--line);border-radius:13px;text-align:center;background:rgba(5,7,15,.65);
+  transition:border-color .2s,transform .2s}
+.pipe-node:hover{border-color:rgba(251,191,36,.5);transform:translateY(-3px)}
+.pipe-node .lv{font-family:var(--mono);font-size:11.5px;color:var(--amber);letter-spacing:.1em}
+.pipe-node .nm{font-size:14px;font-weight:700;margin-top:5px}
+.pipe-node .ds{font-size:11.8px;color:var(--dim);margin-top:4px;line-height:1.5}
+.sec-note{margin-top:24px;text-align:center;font-size:14px;color:var(--muted)}
+.sec-note b{color:var(--amber)}
+.sec-shot{margin-top:32px}
+
+/* terminal */
+.term{max-width:800px;margin:0 auto;border:1px solid var(--line2);border-radius:15px;overflow:hidden;background:#070b16;
+  box-shadow:0 24px 70px rgba(2,6,23,.65)}
+.term-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:rgba(148,163,184,.045)}
+.term-bar i{width:12px;height:12px;border-radius:50%}
+.term-bar i:nth-child(1){background:#ff5f57}.term-bar i:nth-child(2){background:#febc2e}.term-bar i:nth-child(3){background:#28c840}
+.term-bar .ttl{margin-left:10px;font-family:var(--mono);font-size:12.5px;color:var(--dim)}
+.demo-video{max-width:960px;margin:34px auto 0}.demo-video video{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line2);border-radius:15px;background:#000}.demo-video .cap{margin-top:14px;text-align:center;font-size:14px;color:var(--muted)}
+.term-body{padding:24px 26px;font-family:var(--mono);font-size:14.2px;line-height:2.05}
+.step{display:flex;gap:16px;align-items:baseline}
+.step+.step{margin-top:6px}
+.step .no{color:var(--dim);flex-shrink:0}
+.step .cm{color:#6a9955}
+.step .in{color:#e6eaf3}
+.step .out{color:#94a3b8;padding-left:34px;display:block;font-size:13.2px}
+
+/* cta */
+.cta-band{text-align:center;border:1px solid var(--line);border-radius:22px;padding:60px 34px;position:relative;overflow:hidden;
+  background:linear-gradient(180deg,rgba(99,102,241,.09),rgba(34,211,238,.045))}
+.cta-band::before{content:"";position:absolute;inset:-1px;border-radius:22px;padding:1px;
+  background:linear-gradient(120deg,rgba(99,102,241,.5),transparent 30%,transparent 70%,rgba(34,211,238,.5));
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.cta-band h2{margin-bottom:12px}
+.cta-band p{color:var(--muted);max-width:540px;margin:0 auto 28px}
+
+/* footer */
+footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,15,30,.4)}
+.foot{display:flex;justify-content:space-between;align-items:flex-start;gap:30px;flex-wrap:wrap}
+.foot-brand{max-width:360px}
+.foot-brand .logo{margin-bottom:14px}
+.foot-brand p{font-size:13.5px;color:var(--dim)}
+.foot-brand .fmotto{margin-top:14px;font-family:var(--serif);font-style:italic;font-size:13px;color:#8f9ec2;letter-spacing:.05em}
+.foot-cols{display:flex;gap:60px;flex-wrap:wrap}
+.foot-col h4{font-size:13px;color:var(--text);letter-spacing:.08em;margin-bottom:13px;font-weight:700}
+.foot-col a{display:block;font-size:13.5px;color:var(--dim);padding:4px 0;transition:color .2s}
+.foot-col a:hover{color:var(--text)}
+.foot-base{margin-top:38px;padding-top:20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;
+  font-size:12.5px;color:var(--dim);flex-wrap:wrap;gap:10px}
+
+/* reveal */
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}
+.reveal.on{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.reveal{transition:none;opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<nav id="nav">
+  <div class="wrap nav-in">
+    <a class="logo" href="#top"><span class="logo-mark">n</span>loadn</a>
+    <div class="nav-links">
+      <a href="#architecture" data-i18n="nav_arch">架构</a>
+      <a href="#showcase" data-i18n="nav_case">平台实景</a>
+      <a href="#features" data-i18n="nav_feat">功能</a>
+      <a href="#security" data-i18n="nav_sec">安全</a>
+      <a href="#start" data-i18n="nav_start">快速开始</a>
+      <a href="#changelog" data-i18n="nav_rel">更新日志</a>
+    </div>
+    <div class="nav-right">
+      <div class="lang" id="lang">
+        <button data-l="zh" class="on">中文</button>
+        <button data-l="en">EN</button>
+      </div>
+      <a class="gh-btn" href="https://github.com/loadn-ai/loadn" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<header id="top">
+  <div class="bg-grid"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
+  <div class="wrap">
+    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.7.101 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+</span></div>
+    <h1 data-i18n-html="h1">自研编码 Agent 引擎，<br><span class="grad">可自托管的多会话 Agent 平台</span></h1>
+    <p class="hero-sub" data-i18n-html="hero_sub">一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，获得具备工具、MCP、子代理、会话持久化与上下文压缩的完整 agent。CLI 原生兼容 Claude Code <b>stream-json</b> 契约，既有宿主可作为子进程引擎直接替换。</p>
+    <div class="motto" data-i18n="motto">天行健，OldMan；地势坤，LoadN。</div>
+    <div class="install-bar" id="installbar" title="Copy">
+      <span class="ps">$</span><span class="pip">pip install</span><span class="pkg">"loadn[webui]"</span>
+      <span class="cpy" id="cpy" data-i18n="copy">复制</span>
+    </div>
+    <div class="hero-ctas">
+      <a class="btn btn-primary" href="#start" data-i18n="cta_start">快速开始</a>
+      <a class="btn btn-ghost" href="https://github.com/loadn-ai/loadn" target="_blank" rel="noopener" data-i18n="cta_gh">源码与文档</a>
+    </div>
+    <div class="hero-shot reveal">
+      <div class="carousel" id="heroCar" tabindex="0" aria-label="product tour">
+        <div class="shot">
+          <div class="shot-bar"><i></i><i></i><i></i><span class="url" id="carUrl">loadn-web · 127.0.0.1:8792</span>
+            <span class="car-dots" id="carDots"></span>
+          </div>
+          <div class="slides" id="carSlides">
+            <figure class="slide on"><img src="assets/hero-workbench.webp" alt="workbench: mock project with subagents and artifacts" fetchpriority="high" width="3840" height="2160">
+              <figcaption data-i18n-html="hs1"><b>虚拟项目实拍</b> — 双子代理并行派发、任务清单、工具调用与产物面板同屏</figcaption></figure>
+            <figure class="slide"><img src="assets/chat-workspace.webp" alt="session stream with thinking and tool cards" loading="lazy" width="3840" height="2160">
+              <figcaption data-i18n-html="hs2"><b>多会话工作台</b> — 思考卡、任务派发与子代理产出署名回流</figcaption></figure>
+            <figure class="slide"><img src="assets/org-page.webp" alt="digital workers org chart" loading="lazy" width="3840" height="2160">
+              <figcaption data-i18n-html="hs3"><b>数字员工组织</b> — 部门树、职责与按名派发</figcaption></figure>
+            <figure class="slide"><img src="assets/resource-hub.webp" alt="resource hub cards" loading="lazy" width="3840" height="2160">
+              <figcaption data-i18n-html="hs4"><b>资源 Hub</b> — 端点、服务与凭证结构化管理</figcaption></figure>
+            <figure class="slide"><img src="assets/security-center.webp" alt="security center" loading="lazy" width="3840" height="2160">
+              <figcaption data-i18n-html="hs5"><b>安全中心</b> — 七面态势与出口白名单</figcaption></figure>
+            <figure class="slide"><img src="assets/skills-page.webp" alt="skills library" loading="lazy" width="3840" height="2160">
+              <figcaption data-i18n-html="hs6"><b>技能库</b> — 本地与市场双源，纠正即教学</figcaption></figure>
+          </div>
+        </div>
+        <button class="car-btn prev" id="carPrev" aria-label="previous">‹</button>
+        <button class="car-btn next" id="carNext" aria-label="next">›</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="wrap stats-in">
+    <div class="stat"><div class="n">1</div><div class="l" data-i18n="st1">一次 pip install，引擎与平台全量</div></div>
+    <div class="stat"><div class="n">3</div><div class="l" data-i18n="st2">使用通道：CLI · TUI · Web 工作台</div></div>
+    <div class="stat"><div class="n">7</div><div class="l" data-i18n="st3">层确定性执行安全栈</div></div>
+    <div class="stat"><div class="n">6</div><div class="l" data-i18n="st4">类不可逆操作受确认码审批门管制</div></div>
+  </div>
+</div>
+
+<section id="architecture">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kicker">Architecture</span>
+      <h2 data-i18n="arch_h">系统架构</h2>
+      <p data-i18n="arch_p">三种产品形态共享同一个引擎内核；Provider 层与模型解耦；安全平面贯穿引擎全程。</p>
+    </div>
+    <div class="arch-wrap reveal">
+      <svg viewBox="0 0 1240 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="loadn architecture">
+        <defs>
+          <linearGradient id="ag" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#6366f1" stop-opacity=".85"/><stop offset="1" stop-color="#22d3ee" stop-opacity=".7"/>
+          </linearGradient>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" fill="#64748b"/>
+          </marker>
+        </defs>
+        <!-- 产品形态层 -->
+        <text x="30" y="34" font-family="ui-monospace,monospace" font-size="13" fill="#64748b" letter-spacing="2">PRODUCT FORMS</text>
+        <g font-family="-apple-system,'PingFang SC','Noto Sans SC',sans-serif">
+          <rect x="30" y="50" width="360" height="92" rx="12" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
+          <text x="54" y="86" font-size="16" font-weight="700" fill="#e6eaf3">loadn <tspan fill="#818cf8">CLI</tspan></text>
+          <text x="54" y="112" font-size="12.5" fill="#94a3b8">TUI / REPL / headless -p · stream-json</text>
+          <rect x="440" y="50" width="360" height="92" rx="12" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
+          <text x="464" y="86" font-size="16" font-weight="700" fill="#e6eaf3">loadn-web <tspan fill="#818cf8">平台</tspan></text>
+          <text x="464" y="112" font-size="12.5" fill="#94a3b8">多会话工作台 · 组织 · 资源 · 调度 · 成本</text>
+          <rect x="850" y="50" width="330" height="92" rx="12" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
+          <text x="874" y="86" font-size="16" font-weight="700" fill="#e6eaf3">loadn <tspan fill="#818cf8">desktop</tspan></text>
+          <text x="874" y="112" font-size="12.5" fill="#94a3b8">Tauri 壳 + Linux VM 执行域</text>
+          <!-- 连线 -->
+          <line x1="210" y1="142" x2="470" y2="208" stroke="#475569" stroke-width="1.4" marker-end="url(#ar)"/>
+          <line x1="620" y1="142" x2="620" y2="208" stroke="#475569" stroke-width="1.4" marker-end="url(#ar)"/>
+          <line x1="1015" y1="142" x2="770" y2="208" stroke="#475569" stroke-width="1.4" marker-end="url(#ar)"/>
+        </g>
+        <!-- 引擎内核 -->
+        <text x="30" y="238" font-family="ui-monospace,monospace" font-size="13" fill="#64748b" letter-spacing="2">ENGINE CORE</text>
+        <rect x="30" y="252" width="1040" height="200" rx="14" fill="rgba(99,102,241,.05)" stroke="url(#ag)" stroke-width="1.4"/>
+        <g font-family="-apple-system,'PingFang SC','Noto Sans SC',sans-serif" font-size="13">
+          <g>
+            <rect x="54" y="278" width="238" height="68" rx="10" fill="#0d1526" stroke="rgba(129,140,248,.35)"/>
+            <text x="74" y="305" font-weight="700" fill="#c7d2fe" font-size="14">Agent Loop</text>
+            <text x="74" y="327" font-size="11.5" fill="#94a3b8">循环控制 · 权限引擎 · 事件方言</text>
+            <rect x="316" y="278" width="238" height="68" rx="10" fill="#0d1526" stroke="rgba(129,140,248,.35)"/>
+            <text x="336" y="305" font-weight="700" fill="#c7d2fe" font-size="14">Tools</text>
+            <text x="336" y="327" font-size="11.5" fill="#94a3b8">文件 · Bash · 搜索 · 交互终端</text>
+            <rect x="578" y="278" width="238" height="68" rx="10" fill="#0d1526" stroke="rgba(129,140,248,.35)"/>
+            <text x="598" y="305" font-weight="700" fill="#c7d2fe" font-size="14">MCP</text>
+            <text x="598" y="327" font-size="11.5" fill="#94a3b8">stdio · streamable HTTP</text>
+            <rect x="840" y="278" width="206" height="68" rx="10" fill="#0d1526" stroke="rgba(129,140,248,.35)"/>
+            <text x="860" y="305" font-weight="700" fill="#c7d2fe" font-size="14">Subagents</text>
+            <text x="860" y="327" font-size="11.5" fill="#94a3b8">数字员工 · 按名派发</text>
+            <rect x="54" y="362" width="320" height="68" rx="10" fill="#0d1526" stroke="rgba(34,211,238,.3)"/>
+            <text x="74" y="389" font-weight="700" fill="#a5f3fc" font-size="14">Context Engineering</text>
+            <text x="74" y="411" font-size="11.5" fill="#94a3b8">上下文压缩 · 记忆三域 · repomap</text>
+            <rect x="398" y="362" width="320" height="68" rx="10" fill="#0d1526" stroke="rgba(34,211,238,.3)"/>
+            <text x="418" y="389" font-weight="700" fill="#a5f3fc" font-size="14">Sessions</text>
+            <text x="418" y="411" font-size="11.5" fill="#94a3b8">transcript 持久化 · 字节级回放</text>
+            <rect x="742" y="362" width="304" height="68" rx="10" fill="#0d1526" stroke="rgba(34,211,238,.3)"/>
+            <text x="762" y="389" font-weight="700" fill="#a5f3fc" font-size="14">Skills</text>
+            <text x="762" y="411" font-size="11.5" fill="#94a3b8">SKILL.md 标准 · 纠错学习环</text>
+          </g>
+        </g>
+        <!-- 连线 -->
+        <line x1="550" y1="452" x2="550" y2="492" stroke="#475569" stroke-width="1.4" marker-end="url(#ar)"/>
+        <!-- Provider 层 -->
+        <text x="30" y="522" font-family="ui-monospace,monospace" font-size="13" fill="#64748b" letter-spacing="2">PROVIDERS</text>
+        <g font-family="-apple-system,'PingFang SC','Noto Sans SC',sans-serif">
+          <rect x="30" y="534" width="330" height="52" rx="10" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
+          <text x="54" y="566" font-size="13.5" fill="#e6eaf3" font-weight="600">Anthropic 形态 <tspan fill="#64748b" font-weight="400">（Z.AI / 官方 / 网关）</tspan></text>
+          <rect x="386" y="534" width="330" height="52" rx="10" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
+          <text x="410" y="566" font-size="13.5" fill="#e6eaf3" font-weight="600">OpenAI 兼容 <tspan fill="#64748b" font-weight="400">（GLM / DeepSeek / vLLM）</tspan></text>
+          <rect x="742" y="534" width="304" height="52" rx="10" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
+          <text x="766" y="566" font-size="13.5" fill="#e6eaf3" font-weight="600">fake <tspan fill="#64748b" font-weight="400">（零 token 测试回放）</tspan></text>
+        </g>
+        <!-- 安全平面 -->
+        <rect x="1104" y="252" width="106" height="334" rx="12" fill="rgba(251,191,36,.05)" stroke="rgba(251,191,36,.4)" stroke-width="1.2"/>
+        <text x="1157" y="400" font-family="ui-monospace,monospace" font-size="14" fill="#fbbf24" font-weight="700"
+          transform="rotate(-90 1157 400)" text-anchor="middle" letter-spacing="4">SECURITY L1–L7</text>
+        <text x="1157" y="428" font-family="ui-monospace,monospace" font-size="10" fill="#a16207"
+          transform="rotate(-90 1157 428)" text-anchor="middle" letter-spacing="2">DETERMINISTIC · FAIL-CLOSED</text>
+      </svg>
+      <div class="arch-note">
+        <div class="an reveal"><b data-i18n="an1t">三形态一内核</b><span data-i18n="an1d">CLI、Web 平台与桌面版共享同一引擎内核与 transcript 格式；会话在形态间可迁移。</span></div>
+        <div class="an reveal"><b data-i18n="an2t">Provider 无关</b><span data-i18n="an2d">Anthropic 形态与 OpenAI 兼容端点可配置切换；模型层是租用的，harness 是自己的。</span></div>
+        <div class="an reveal"><b data-i18n="an3t">安全贯穿全程</b><span data-i18n="an3d">L1–L7 安全平面约束引擎每一次工具调用与网络出口，与产品形态无关。</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="formulas" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kicker">Design Principles</span>
+      <h2 data-i18n="dp_h">设计原则</h2>
+      <p data-i18n="dp_p">三个公式定义平台的术语边界；每一项显式命名、可独立替换。</p>
+    </div>
+    <div class="formulas">
+      <div class="f-card reveal">
+        <div class="f-num">01</div>
+        <div class="f-eq">Agent = Model + <span class="hl">Harness</span> + <span class="hl">Resource</span></div>
+        <div class="f-name" data-i18n="f1n">可组合的运行时</div>
+        <p data-i18n="f1d">模型是租用的；harness 是围绕模型的工程纪律（循环、权限、压缩、事件方言）；资源是世界允许 agent 使用的一切——端点、凭证、出口路径。三者解耦，各自可换。</p>
+      </div>
+      <div class="f-card reveal">
+        <div class="f-num">02</div>
+        <div class="f-eq">Employee = Agent + <span class="hl">Skills</span> + <span class="hl">Memory</span></div>
+        <div class="f-name" data-i18n="f2n">组织化协作</div>
+        <p data-i18n="f2d">平台运行的是一个组织：部门与实名数字员工，每人有职责、技能与岗位记忆；按名派发任务，思考与产物署名回流。</p>
+      </div>
+      <div class="f-card reveal">
+        <div class="f-num">03</div>
+        <div class="f-eq">Security = Sandbox <span class="op">×</span> <span class="hl">Control</span> <span class="op">×</span> <span class="hl">Vault</span> <span class="op">×</span> <span class="hl">Audit</span></div>
+        <div class="f-name" data-i18n="f3n">乘法安全</div>
+        <p data-i18n="f3d">沙箱圈住可逆工作，控制点把关不可逆动作，金库全程加密，审计逐条哈希链。任何一项为零，整体为零。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="showcase" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kicker">In Practice</span>
+      <h2 data-i18n="sc_h">平台实景</h2>
+      <p data-i18n="sc_p">以下均为生产界面截图，非概念图。</p>
+    </div>
+
+    <div class="show reveal">
+      <div class="show-txt">
+        <div class="tag">WORKBENCH</div>
+        <h3 data-i18n="sc1h">多会话工作台</h3>
+        <p data-i18n="sc1p">会话流内完整呈现代理过程，重载与实时字节级同构。</p>
+        <ul>
+          <li data-i18n="sc1a">任务清单实时同步（TodoWrite / TaskCreate）</li>
+          <li data-i18n="sc1b">思考卡按代理署名，子代理思考带实时字数</li>
+          <li data-i18n="sc1c">运行中插话（steer）：下一轮 LLM 调用前注入</li>
+          <li data-i18n="sc1d">GFM 表格 / 代码块 / mermaid 流程图 / 产物折叠区</li>
+        </ul>
+      </div>
+      <div class="shot"><div class="shot-bar"><i></i><i></i><i></i><span class="url">session · chat stream</span></div>
+        <img src="assets/chat-workspace.webp" alt="workbench" loading="lazy" width="3840" height="2160"></div>
+    </div>
+
+    <div class="show flip reveal">
+      <div class="show-txt">
+        <div class="tag">ORGANIZATION</div>
+        <h3 data-i18n="sc2h">数字员工组织</h3>
+        <p data-i18n="sc2p">部门树与实名员工，职责、技能、绑定资源与岗位记忆一体化管理。</p>
+        <ul>
+          <li data-i18n="sc2a">员工即代理定义：人格、职责、技能面热注入注册表</li>
+          <li data-i18n="sc2b">按名派发：Task(subagent_type=...) 直达责任人</li>
+          <li data-i18n="sc2c">岗位记忆域跨会话沉淀工作惯例</li>
+          <li data-i18n="sc2d">@ 提及选择器：按选择频次与近期程度排序，键鼠双通道</li>
+        </ul>
+      </div>
+      <div class="shot"><div class="shot-bar"><i></i><i></i><i></i><span class="url">org · departments & employees</span></div>
+        <img src="assets/org-page.webp" alt="organization" loading="lazy" width="3840" height="2160"></div>
+    </div>
+
+    <div class="show reveal">
+      <div class="show-txt">
+        <div class="tag">SKILLS</div>
+        <h3 data-i18n="sc3h">技能库与学习环</h3>
+        <p data-i18n="sc3p">agentskills.io 标准 SKILL.md 包，本地与市场双源；纠正即教学。</p>
+        <ul>
+          <li data-i18n="sc3a">技能建议卡：来源引用、规则编辑、双视图审阅</li>
+          <li data-i18n="sc3b">教导与纠错沉淀为可审计、可回滚的长期技能</li>
+          <li data-i18n="sc3c">生命周期状态与来源徽章全程可见</li>
+        </ul>
+      </div>
+      <div class="shot"><div class="shot-bar"><i></i><i></i><i></i><span class="url">skills · library</span></div>
+        <img src="assets/skills-page.webp" alt="skills" loading="lazy" width="3840" height="2160"></div>
+    </div>
+
+    <div class="show flip reveal">
+      <div class="show-txt">
+        <div class="tag">RESOURCES</div>
+        <h3 data-i18n="sc4h">资源 Hub</h3>
+        <p data-i18n="sc4p">端点、服务与凭证是一等公民：结构化表单与 Resource.md 双向同步。</p>
+        <ul>
+          <li data-i18n="sc4a">探测状态（在线 / 延迟 / 需检查）持续巡检</li>
+          <li data-i18n="sc4b">密钥经金库 vault_ref 引用，明文不进任务环境</li>
+          <li data-i18n="sc4c">注入预览：任务环境将看到的 env 一目了然</li>
+        </ul>
+      </div>
+      <div class="shot"><div class="shot-bar"><i></i><i></i><i></i><span class="url">resources · hub & drawer</span></div>
+        <img src="assets/resource-hub.webp" alt="resource hub" loading="lazy" width="3840" height="2160"></div>
+    </div>
+  </div>
+</section>
+
+<section id="features" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kicker">Capabilities</span>
+      <h2 data-i18n="ft_h">能力总览</h2>
+    </div>
+    <div class="features">
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+        <h3 data-i18n="ft1h">多会话工作台</h3><p data-i18n="ft1d">并发会话、排队消息、产物交付与回放同构；文件预览支持内联编辑。</p></div>
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 7V3m6 4V3M8 21v-4a4 4 0 0 1 8 0v4M7 11h.01M17 11h.01"/><rect x="4" y="7" width="16" height="14" rx="3"/></svg></div>
+        <h3 data-i18n="ft2h">数字员工</h3><p data-i18n="ft2d">部门树、职责、技能与记忆绑定；@ 提及或按名派发，名单热更新。</p></div>
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg></div>
+        <h3 data-i18n="ft3h">引擎可插拔</h3><p data-i18n="ft3d">claude / loadn / opencode 三引擎逐会话切换。</p></div>
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div>
+        <h3 data-i18n="ft4h">CLI 契约兼容</h3><p data-i18n="ft4d">argv 与 stream-json 方言对齐 claude CLI。</p></div>
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></div>
+        <h3 data-i18n="ft5h">MCP 原生</h3><p data-i18n="ft5d">stdio / streamable HTTP 懒加载，与内建工具同权限治理。</p></div>
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v1a4 4 0 0 0-2 7v1a5 5 0 0 0 10 0v-1a4 4 0 0 0-2-7V6a3 3 0 0 0-3-3z"/></svg></div>
+        <h3 data-i18n="ft6h">记忆三域</h3><p data-i18n="ft6d">用户 / 项目 / 工作区，git 版本化可回滚。</p></div>
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></div>
+        <h3 data-i18n="ft7h">调度与定时</h3><p data-i18n="ft7d">模板库定时投递，冷却重考巡检齐备；值守类任务可豁免休眠暂停。</p></div>
+      <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h12"/><circle cx="18.5" cy="17" r="2.5"/></svg></div>
+        <h3 data-i18n="ft8h">成本核算</h3><p data-i18n="ft8d">逐 turn token 记账，按人按项目聚合。</p></div>
+      <div class="ft wide reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 4h11M9 12h11M9 20h11"/><path d="M4 4l1 1 2-2M4 12l1 1 2-2M4 20l1 1 2-2"/></svg></div>
+        <h3 data-i18n="ft9h">规划模式</h3><p data-i18n="ft9d">复杂任务先产出结构化计划卡（目标 / 步骤 / 涉及文件 / 风险 / 待确认问题），新会话默认开启；规划轮只读由平台强制，批准后才动手；不满意直接「打回修改」，计划 v2、v3 对齐后再执行。</p></div>
+      <div class="ft wide reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div>
+        <h3 data-i18n="ft10h">自动续跑</h3><p data-i18n="ft10d">会话级开关；每轮回复后由轻量模型判断任务是否还需要继续（在等你确认、已最终交付即停），不再靠清单规则硬续；判定期间你发消息即接管，逐字重复的回复确定性拦截。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="security" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kicker">Security Stack</span>
+      <h2 data-i18n="sec_h">七层执行安全栈</h2>
+      <p data-i18n="sec_p">从工具调用到 exec，每一层确定性执法、fail-closed；没有 LLM 坐在执法路径上。</p>
+    </div>
+    <div class="sec-wrap reveal">
+      <div class="pipe">
+        <div class="pipe-node"><div class="lv">L1</div><div class="nm" data-i18n="l1n">凭证金库</div><div class="ds" data-i18n-html="l1d">AES-GCM<br>明文不进环境</div></div>
+        <div class="pipe-node"><div class="lv">L2</div><div class="nm" data-i18n="l2n">Bash AST 策略</div><div class="ds" data-i18n-html="l2d">L0 红线<br>token 覆盖规则</div></div>
+        <div class="pipe-node"><div class="lv">L3</div><div class="nm" data-i18n="l3n">出口白名单</div><div class="ds" data-i18n-html="l3d">代理强制<br>私网拒止</div></div>
+        <div class="pipe-node"><div class="lv">L4</div><div class="nm" data-i18n="l4n">文件系统沙箱</div><div class="ds" data-i18n-html="l4d">bwrap 绑定<br>netns 隔离</div></div>
+        <div class="pipe-node"><div class="lv">L5</div><div class="nm" data-i18n="l5n">审批门</div><div class="ds" data-i18n-html="l5d">一次性确认码<br>绑定参数哈希</div></div>
+        <div class="pipe-node"><div class="lv">L6</div><div class="nm" data-i18n="l6n">蜜罐与审计链</div><div class="ds" data-i18n-html="l6d">外渗检测<br>哈希链锚点</div></div>
+        <div class="pipe-node"><div class="lv">L7</div><div class="nm" data-i18n="l7n">供应链信任门</div><div class="ds" data-i18n-html="l7d">skills 内容锁<br>项目级信任</div></div>
+      </div>
+      <p class="sec-note"><span data-i18n="secn">六类不可逆操作（邮件 / 短信 / 微信 / 支付 / 账号写入与删除 / 浏览器导出）恒走</span> <b data-i18n="secn2">确认码审批门</b><span data-i18n="secn3">；宪法红线不可配置、不可关闭。</span></p>
+    </div>
+    <div class="sec-shot reveal" style="margin-top:26px">
+      <div class="shot"><div class="shot-bar"><i></i><i></i><i></i><span class="url">security · posture & panels</span></div>
+        <img src="assets/security-center.webp" alt="security center" loading="lazy" width="3840" height="2160"></div>
+    </div>
+  </div>
+</section>
+
+<section id="start" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kicker">Quick Start</span>
+      <h2 data-i18n="qs_h">快速开始</h2>
+      <p data-i18n="qs_p">Linux / macOS，Python 3.11+。</p>
+    </div>
+    <div class="term reveal">
+      <div class="term-bar"><i></i><i></i><i></i><span class="ttl">bash</span></div>
+      <div class="term-body">
+        <div class="step"><span class="no">1&gt;</span><span class="cm" data-i18n="qs1c"># 安装引擎与平台</span></div>
+        <div class="step"><span class="no">&nbsp;</span><span class="in">pip install "loadn[webui]"</span></div>
+        <div class="step"><span class="no">2&gt;</span><span class="cm" data-i18n="qs2c"># 初始化并完成首跑引导（端点 / 密钥 / 模型）</span></div>
+        <div class="step"><span class="no">&nbsp;</span><span class="in">loadn-web init --base-url https://… --model glm-4.6</span></div>
+        <span class="out" data-i18n="qs2o">config.yaml 与 config.json（0600）就绪，配置即刻生效</span>
+        <div class="step"><span class="no">3&gt;</span><span class="cm" data-i18n="qs3c"># 启动服务，打开工作台</span></div>
+        <div class="step"><span class="no">&nbsp;</span><span class="in">loadn-web serve</span></div>
+        <span class="out" data-i18n="qs3o">http://127.0.0.1:8792 — 仅需 CLI 时，直接运行 loadn 进入 TUI</span>
+      </div>
+    </div>
+    <div class="demo-video reveal">
+      <video controls preload="metadata" playsinline poster="media/loadn-fresh-install-poster.jpg">
+        <source src="media/loadn-fresh-install-720p.mp4" type="video/mp4">
+      </video>
+      <p class="cap" data-i18n="vid_p">全程实录：python:3.12-slim 空容器按上面三步从零到能用——安装、init、填密钥、启动、首次打开创建管理员、对话与 Bash 工具、抓网页、远程访问（安装段 ×25 加速；密钥已脱敏）。</p>
+    </div>
+  </div>
+</section>
+
+<section id="changelog" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kicker">Releases</span>
+      <h2 data-i18n="cl_h">更新日志</h2>
+      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.7.101（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
+    </div>
+    <div class="rel reveal">
+      <div class="rel-row latest">
+        <div class="rel-meta"><span class="rel-tag">v0.7.101</span><span class="rel-date">2026-12-17</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r101a"><b>团队多任务流程修复批</b>：派单账幂等键含子会话（同一 turn 同 prompt 的不同派单不再被合并成一行）；任务单状态机不变量「doing ⇔ 此刻有派单在跑」，超时/失败/契约未过回到 todo；重做计次封口——累计 3 次自动升级给用户，不再能被绕过。</li>
+          <li data-i18n-html="r101b"><b>日历与看板</b>：日历按本地日期归日、翻月参数修复（此前历史月份永远空白）、在跑派单条目延伸到当下并每 60s 刷新；看板接力顺序改拓扑排序，「全部成功」排除契约未过，契约未过显式 ⚠。</li>
+          <li data-i18n-html="r101c"><b>团队预算熔断可配 + 缺省上调</b>：管理中心 → 设置 → 收敛度新增派单 / token / 小时三个输入（此前只能手改 registry.yaml）；缺省 80 次 / 6000 万 token / 16 小时。</li>
+          <li data-i18n-html="r101d"><b>改进清单 P0 批</b>：后台任务持引用（重启恢复三路径不再可能被 GC 中途回收）、canary / admit 失败不再静默、dependabot 10 个 PR 合入 + npm audit 门、突变脚本加固（脏树拒跑 / 信号兜底还原 / 收尾复核零变更）、桌面产件门诊断重排。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.100</span><span class="rel-date">2026-12-16</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r100a"><b>多智能体协作展示与执行机制</b>：参与者 chips 跨轮聚合（此前只渲染焦点轮，跨轮参与者消失）；<code>Task(team_task=…)</code> 派单↔任务单联动——派发即把任务置 doing，回传按结果自动落 review / blocked / 退回。</li>
+          <li data-i18n-html="r100b"><b>团队面板</b>：看板 / 协作时间线（同一行=同一个人，重叠=同时在跑）/ 日历 / 接力顺序一屏可见；产物 tab 计数不再折行。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.99</span><span class="rel-date">2026-12-16</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r99a"><b>团队功能复查五批改进</b>：种子员工空字段回填 + 定义陈旧检测、岗位矩阵（tools / bash 模式 / 风险级）预览与一键对齐、组织页「未设限 / 出勤中 / 风险级」徽标与近 30 天派单统计。</li>
+          <li data-i18n-html="r99b"><b>五节交接契约运行时校验</b> + 派单账（schema rev26）：每次派单的成功 / 契约 / 用量落库，看板「派单记录」与员工成本有据可查。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.98</span><span class="rel-date">2026-12-16</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r98a"><b>24 个岗位主 Skill 重写：专业内容逐条留源</b>：每岗先查市面现成的同领域 skill / agent 模板与领域方法论权威页，再整合重写——147 个来源 URL、145 份抓取快照，SOP 每一步、每条质量门都标来源，无源条目如实标「自拟·待审」；工具白名单、审批点、交接契约等平台硬约束逐字不变。升级后自动刷新到引擎可见根。</li>
+          <li data-i18n-html="r98b"><b>触发评测过门</b>：新版 description 对 24 岗 × 6 正例 + 12 干扰项、每题 3 次、新旧同轮对照——宏平均召回 0.935→0.951、精度 0.951→0.960，24 岗无一退化，闲聊/翻译类干扰项拒触 36/36。</li>
+          <li data-i18n-html="r98c"><b>桌面壳 CI 可诊断</b>：macOS / Windows 产件门红时把 bundle 目录、find 结果与 tauri 构建日志关键行逐条抬进 annotations，不再只有一句「exit code 1」。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.97</span><span class="rel-date">2026-12-15</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r97a"><b>OPC 控制面：24 岗岗位主 Skill</b>：一人公司 OPC 控制台落地第一步。调研先行（五种协作拓扑、多 agent 失败三分类、Agent Skills 开放规范三方交叉），再给 24 个数字员工岗位各绑定一个主 Skill——使命 / 触发 / SOP / 输出契约 / 工具边界 / 审批点 / 质量门 / 交接契约，配交付物模板、调研依据回链与交接契约校验脚本，随包发布并同步到引擎可见根。全员统一五节交接契约（结论 / 交付物 / 证据 / 未完成与原因 / 建议下一步）与 R0–R4 风险分级。</li>
+          <li data-i18n-html="r97b"><b>组织升级</b>：种子 10 部门 24 人——补上调度、销售、客户成功、财务、安全治理五个经营闭环缺口岗；一人一主 Skill 加公共技能的角色绑定，工具白名单由平台硬执行。存量安装升级后幂等补齐（按名判存、不动已定制内容）。</li>
+          <li data-i18n-html="r97c"><b>「团队」任务类型</b>：会话即团队负责人——任务单先行（每条有负责人 / 交付契约 / 验收判据）→ 按职责点名员工派单 → 回传按交接契约校验（缺节退回，至多两轮）→ 独立评审门必过（默认测试工程师，涉合规 / 发布 / 数据口径加签）→ 综合交付。仅「团队 / 组队 / 多人协作 / 分工协作 / 智能体团队」触发，其他任务类型不受影响。</li>
+          <li data-i18n-html="r97d"><b>v0.7.96 一并包含</b>：完工自检不再被「写法不同的同名文件」咬住（工作区任何位置的同名文件都算交付物在，续战提示附写法指引）；桌面壳 macOS / Windows 产件门——零 dmg / msi 即红，不再假绿。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.95</span><span class="rel-date">2026-12-15</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r95a"><b>首跑体验大修（净室复验批）</b>：把 PyPI 真包放进 Python 3.11–3.14 与 Ubuntu 24.04 的干净容器里按 README 逐字验证——安装、初始化、启动、真对话全通；顺手修掉一串首跑暗坑：未配端点时首条消息从「空转一分多钟、报错像半行乱码」改成秒级拒绝并给出具体修法（doctor 同步亮红指路）；重启后收养的任务真失败了不再被记成「已完成」；/docs API 文档补鉴权路标与 Authorize 按钮；服务日志不再每行打两遍。</li>
+          <li data-i18n-html="r95b"><b>子代理超时可配</b>：Task 子代理的 300 秒写死保险丝改为缺省 3600 秒，且可按需调整——单次派发入参 &gt; 命令行 --task-timeout / 员工档案 / 会话参数 &gt; 环境变量 &gt; 缺省；超时被掐时同步回收子代理拉起的子进程，不再留孤儿。</li>
+          <li data-i18n-html="r95c"><b>执行安全收紧</b>：用 heredoc 把代码喂给 python3/bash 等「免检通道」的做法失效——喂解释器的代码体按命令同权判定；plan 模式下的 Bash 只读判定与生产策略同尺；API 文档重复 operation ID 修复。</li>
+          <li data-i18n-html="r95d"><b>v0.7.90–94 一并包含</b>：聊天框直接切换模型、定时任务入口直达与已完成任务再查看/再启用、多用户列表可见性与事件流属主收口、macOS/Windows 桌面壳 CI 修复、「定时任务」换 calendar-clock 图标、完工自检两类误判修复。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.89</span><span class="rel-date">2026-12-09</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r89a"><b>全新环境开箱即用</b>：在空的 python:3.12-slim 容器里按 README 走一遍，把「按 init 模板填 OpenAI 兼容端点必败」（平台不注入 provider → 用错协议打端点 404，真实错误又被掩盖）修成同一写法 8 秒得到回复；init 模板重写——沙箱按本机环境写、两种端点写法、白名单同源渲染、provider 按端点形态自动识别；远程访问 403 带路标、抓取通道指路、首次打开引导创建管理员账号；新会话在首条消息前就显示真实引擎。</li>
+          <li data-i18n-html="r89b"><b>升级后任务自动续跑</b>：服务升级时被优雅停下的任务，升级完成即由平台投递「从中断处继续」，不再只剩一个等人点的「继续」按钮（v0.7.88 升级实证）。</li>
+          <li data-i18n-html="r89c"><b>全新环境全程实录</b>：快速开始区块新增「从零到能用」录屏——安装、初始化、填密钥、启动、浏览器首登与对话、工具调用、抓网页、远程访问，一条命令接着一条命令。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.88</span><span class="rel-date">2026-12-08</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r88a"><b>数字员工修复批</b>：组织架构页可能整体卡死（临时工池存在退役记录时的死循环）与子代理会话串台（新派单继承同父会话旧子任务的对话）两处 P0 根治；员工增删改全套校验（重名/非法值返回明确错误而非 500），改名不再留下幽灵档案；临时工有真实档案、按最久未出勤轮换并显示「最近出勤」；绑定技能的员工真正拿到只含绑定集的 Skill 工具。</li>
+          <li data-i18n-html="r88b"><b>自动续跑换轻量模型判定</b>：每轮回复后由轻量模型读任务与回复判断是否需要继续——在等你确认或已最终交付即停，替代旧的清单规则循环；判定期间你发消息即接管。会话头的规划三态按钮去掉，新会话默认自动规划档（存量关闭档一次性归为自动）。</li>
+          <li data-i18n-html="r88c"><b>分享/导出的 mermaid 图服务端预渲染</b>：分享页、预览与导出 html 中的 mermaid 在服务端渲染成 SVG 内嵌，零脚本零外链，任何内核直接出图（此前依赖客户端脚本，环境稍异即只剩代码块）；零脚本分享页 CSP 收紧为纯 sandbox。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.87</span><span class="rel-date">2026-12-07</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r87a"><b>产物置顶</b>：产物卡新增图钉按钮，关键交付物钉到面板顶部的「置顶」区，不再被中间产物淹没；多个置顶按最近置顶在前，重新扫描文件不丢置顶。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.86</span><span class="rel-date">2026-12-04</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r86a"><b>修复「重复回显」</b>：自己发出的消息在任务完成或切回页面后不再出现两份（历史分页的窗口拼接误把刚发出的消息当作更早历史拼回，自 v0.7.50 起潜伏）。</li>
+          <li data-i18n-html="r86b"><b>插话不再重复显示</b>：运行中的插话若没赶上注入窗口、被转为排队消息，原插话卡同步移除——同一段话只出现一次。</li>
+          <li data-i18n-html="r86c"><b>测试</b>：消息流竞态回归工具进仓（12 场景一键跑），改动消息合并路径必须复跑。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.85</span><span class="rel-date">2026-12-02</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r85a"><b>Python 3.10 退役</b>：安装要求提升到 Python ≥ 3.11——3.10 上的 Pillow / soupsieve 存在已知漏洞，上游修复版要求 3.11+。CI 矩阵改为 3.11 / 3.12。</li>
+          <li data-i18n-html="r85b"><b>发布流水线</b>：release build 自动选择 ≥ 3.11 的基础解释器构建 venv（wheel 缓存按解释器版本分键）；生产环境随本版迁到 Python 3.12。</li>
+          <li data-i18n-html="r85c"><b>修复</b>：预览区文件编辑器宽度——此前缩成工具栏宽度（1440 视口下仅 140px），现与预览同宽。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.84</span><span class="rel-date">2026-12-01</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r84a"><b>审批批准即注码</b>：在 Web 上批准后，一次性确认码由平台自动送进会话（插进正在运行的轮次或排到下一轮）；打开或回到会话时自动补拉待处理审批。</li>
+          <li data-i18n-html="r84b"><b>规划模式升级</b>：新会话默认「自动」档——复杂任务先出结构化计划卡；规划轮只读由平台强制；计划卡可「打回修改」，修订后再执行。</li>
+          <li data-i18n-html="r84c"><b>稳定性</b>：CI 全线转绿（修复 5 例测试隔离缺陷、依赖审计与突变扫描配置）；修复 Grep 工具带目录前缀的过滤失效。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.83</span><span class="rel-date">2026-11-20</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r83a"><b>@ 提及数字员工</b>：输入 @ 弹出选择器，按选择频次与时间衰减排序点名员工（DW-12）。</li>
+          <li data-i18n-html="r83b"><b>数字员工名单热更新</b>：存量会话即时可见组织新增员工，无需新开会话（DW-11）。</li>
+          <li data-i18n-html="r83c"><b>调度修复</b>：机器 slug 不再直出用户面；已完成 job 保留 7 天后清理；<code>schedule add --replace-same-label</code> 防重复投递。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.82</span><span class="rel-date">2026-11-17</span><span class="rel-badge batch" data-i18n="rel_batch">稳定性止血批</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r82a"><b>记忆抽取通道跨会话边界死锁</b>：已修复——锚失效回落全量并留审计痕，直写 / 忘掉分流不再依赖抽取通道；附 5 条跨会话回归用例。</li>
+          <li data-i18n-html="r82b"><b>审批接线</b>：子命令 → 动作类型注册表单一真源 + 统一 flag 注入；门函数 fail-fast（接线错误即刻拒绝并审计）；<code>--del</code> 补 account_delete 门；新增 9 条用例，含 roundtrip e2e 契约测试。</li>
+          <li data-i18n-html="r82c"><b>Webhook 触发文案</b>对齐 GC-4 对账口径：目标先对账，证伪路线不重走。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.81</span><span class="rel-date">2026-11-12</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r81a"><b>定时任务值守豁免</b>（exempt_dormant）：7×24 盯盘 / 监控类任务不再被休眠门误暂停。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag sm">v0.7.74 – v0.7.80</span><span class="rel-date">2026-11-05 – 2026-11-10</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r74a"><b>规划模式</b>（Plan Mode）：复杂任务先出结构化计划卡，批准后执行；v0.7.75 增三态（关 / 一律 / 自动）、步骤勾选与行内编辑、待确认问题逐条答复。</li>
+          <li data-i18n-html="r74b"><b>预览内联编辑</b>（零依赖语法高亮，Ctrl+S 保存）；产物卡元信息；自动续跑三层根治（清单纪律注入 / 催促判定放宽 / 降阈接管）。</li>
+          <li data-i18n-html="r74c">点名派发「人卡合一」；技能建议卡价值门（reusable 判定，fail-closed）；上传上限 2GB + 前端预检；CLI 保险库写入死锁修复。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag sm">v0.7.71 – v0.7.73</span><span class="rel-date">2026-11-02 – 2026-11-03</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r71a"><b>平台验收 gate</b>（AV：Done = 验收绿）；<b>目标契约</b>（Goal Contract）；egress 会话通道端口回收（EG-R1）。</li>
+          <li data-i18n-html="r71b"><b>值守轮平台兜底</b>（DORMANT）；会话文件树截断修复。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag sm">v0.7.53 – v0.7.70</span><span class="rel-date">2026-10-27 – 2026-11-02</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r53a"><b>自动续跑</b>首发（v0.7.53）、跨 turn 断链修复（v0.7.56）与「继续」意图接管（v0.7.59）；mermaid 流程图渲染与预览目录导航。</li>
+          <li data-i18n-html="r53b">搜索资源通道扩展（DeepSeek / Kimi / Tavily）；技能学习卡 LLM 精判；首响限时兜底修复。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag sm">v0.7.35 – v0.7.52</span><span class="rel-date">2026-10-21 – 2026-10-26</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r35a"><b>PyPI 包内嵌完整 Web UI</b>（v0.7.38）；工作区文件管理写面；资源 Hub v2 → 统一资源模型 v3；凭证库统一管理面。</li>
+          <li data-i18n-html="r35b">搜索资源按供应商拆分；历史会话分页加载；前端偶发「吞消息」根治；品牌标记 WORKDADDY_* → LOADN_*。</li>
+        </ul>
+      </div>
+    </div>
+    <p class="rel-more reveal"><a href="https://github.com/loadn-ai/loadn/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="rel_more">完整更新日志（仓库 CHANGELOG）</a> · <a href="https://github.com/loadn-ai/loadn/releases" target="_blank" rel="noopener">GitHub Releases</a></p>
+  </div>
+</section>
+
+<section style="padding-top:24px;padding-bottom:100px">
+  <div class="wrap">
+    <div class="cta-band reveal">
+      <h2 data-i18n="cta_h">开始自托管部署</h2>
+      <p data-i18n="cta_p">数据不出你的机器；任选端点与模型。一条命令起步。</p>
+      <a class="btn btn-primary" href="https://github.com/loadn-ai/loadn" target="_blank" rel="noopener" data-i18n="cta_btn">前往 GitHub</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div class="foot-brand">
+        <a class="logo" href="#top"><span class="logo-mark">n</span>loadn</a>
+        <p data-i18n="foot_d">纯 Python 编码 Agent 引擎与可自托管多会话 Agent 平台。引擎拼搏，平台承载。</p>
+        <div class="fmotto" data-i18n="motto">天行健，OldMan；地势坤，LoadN。</div>
+      </div>
+      <div class="foot-cols">
+        <div class="foot-col">
+          <h4 data-i18n="fc1">产品</h4>
+          <a href="https://github.com/loadn-ai/loadn" target="_blank" rel="noopener" data-i18n="fc1a">loadn 引擎</a>
+          <a href="https://github.com/loadn-ai/loadn" target="_blank" rel="noopener" data-i18n="fc1b">loadn-web 平台</a>
+          <a href="#changelog" data-i18n="fc1c">更新日志</a>
+          <a href="https://github.com/loadn-ai/loadn/releases" target="_blank" rel="noopener">GitHub Releases</a>
+        </div>
+        <div class="foot-col">
+          <h4 data-i18n="fc2">文档</h4>
+          <a href="https://github.com/loadn-ai/loadn/blob/main/README.zh-CN.md" target="_blank" rel="noopener">README</a>
+          <a href="https://github.com/loadn-ai/loadn/blob/main/docs/CONFIG.md" target="_blank" rel="noopener" data-i18n="fc2a">配置参考</a>
+          <a href="https://github.com/loadn-ai/loadn/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+        </div>
+        <div class="foot-col">
+          <h4 data-i18n="fc3">生态</h4>
+          <a href="https://pypi.org/project/loadn/" target="_blank" rel="noopener">PyPI</a>
+          <a href="https://github.com/loadn-ai" target="_blank" rel="noopener">loadn-ai</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-base">
+      <span>© 2026 loadn-ai · Apache-2.0</span>
+      <span>v0.7.101 · 2026-12-17</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+const I18N = {
+zh: {
+  badge:"v0.7.101 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+",
+  h1:'自研编码 Agent 引擎，<br><span class="grad">可自托管的多会话 Agent 平台</span>',
+  hero_sub:'一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，获得具备工具、MCP、子代理、会话持久化与上下文压缩的完整 agent。CLI 原生兼容 Claude Code <b>stream-json</b> 契约，既有宿主可作为子进程引擎直接替换。',
+  motto:"天行健，OldMan；地势坤，LoadN。",
+  copy:"复制", cta_start:"快速开始", cta_gh:"源码与文档",
+  st1:"一次 pip install，引擎与平台全量", st2:"使用通道：CLI · TUI · Web 工作台",
+  st3:"层确定性执行安全栈", st4:"类不可逆操作受确认码审批门管制",
+  hs1:"<b>虚拟项目实拍</b> — 双子代理并行派发、任务清单、工具调用与产物面板同屏",
+  hs2:"<b>多会话工作台</b> — 思考卡、任务派发与子代理产出署名回流",
+  hs3:"<b>数字员工组织</b> — 部门树、职责与按名派发",
+  hs4:"<b>资源 Hub</b> — 端点、服务与凭证结构化管理",
+  hs5:"<b>安全中心</b> — 七面态势与出口白名单",
+  hs6:"<b>技能库</b> — 本地与市场双源，纠正即教学",
+  nav_arch:"架构", nav_case:"平台实景", nav_feat:"功能", nav_sec:"安全", nav_start:"快速开始", nav_rel:"更新日志",
+  arch_h:"系统架构", arch_p:"三种产品形态共享同一个引擎内核；Provider 层与模型解耦；安全平面贯穿引擎全程。",
+  an1t:"三形态一内核", an1d:"CLI、Web 平台与桌面版共享同一引擎内核与 transcript 格式；会话在形态间可迁移。",
+  an2t:"Provider 无关", an2d:"Anthropic 形态与 OpenAI 兼容端点可配置切换；模型层是租用的，harness 是自己的。",
+  an3t:"安全贯穿全程", an3d:"L1–L7 安全平面约束引擎每一次工具调用与网络出口，与产品形态无关。",
+  dp_h:"设计原则", dp_p:"三个公式定义平台的术语边界；每一项显式命名、可独立替换。",
+  f1n:"可组合的运行时", f1d:"模型是租用的；harness 是围绕模型的工程纪律（循环、权限、压缩、事件方言）；资源是世界允许 agent 使用的一切——端点、凭证、出口路径。三者解耦，各自可换。",
+  f2n:"组织化协作", f2d:"平台运行的是一个组织：部门与实名数字员工，每人有职责、技能与岗位记忆；按名派发任务，思考与产物署名回流。",
+  f3n:"乘法安全", f3d:"沙箱圈住可逆工作，控制点把关不可逆动作，金库全程加密，审计逐条哈希链。任何一项为零，整体为零。",
+  sc_h:"平台实景", sc_p:"以下均为生产界面截图，非概念图。",
+  sc1h:"多会话工作台", sc1p:"会话流内完整呈现代理过程，重载与实时字节级同构。",
+  sc1a:"任务清单实时同步（TodoWrite / TaskCreate）", sc1b:"思考卡按代理署名，子代理思考带实时字数",
+  sc1c:"运行中插话（steer）：下一轮 LLM 调用前注入", sc1d:"GFM 表格 / 代码块 / mermaid 流程图 / 产物折叠区",
+  sc2h:"数字员工组织", sc2p:"部门树与实名员工，职责、技能、绑定资源与岗位记忆一体化管理。",
+  sc2a:"员工即代理定义：人格、职责、技能面热注入注册表", sc2b:"按名派发：Task(subagent_type=...) 直达责任人",
+  sc2c:"岗位记忆域跨会话沉淀工作惯例",
+  sc2d:"@ 提及选择器：按选择频次与近期程度排序，键鼠双通道",
+  sc3h:"技能库与学习环", sc3p:"agentskills.io 标准 SKILL.md 包，本地与市场双源；纠正即教学。",
+  sc3a:"技能建议卡：来源引用、规则编辑、双视图审阅", sc3b:"教导与纠错沉淀为可审计、可回滚的长期技能",
+  sc3c:"生命周期状态与来源徽章全程可见",
+  sc4h:"资源 Hub", sc4p:"端点、服务与凭证是一等公民：结构化表单与 Resource.md 双向同步。",
+  sc4a:"探测状态（在线 / 延迟 / 需检查）持续巡检", sc4b:"密钥经金库 vault_ref 引用，明文不进任务环境",
+  sc4c:"注入预览：任务环境将看到的 env 一目了然",
+  ft_h:"能力总览",
+  ft1h:"多会话工作台", ft1d:"并发会话、排队消息、产物交付与回放同构；文件预览支持内联编辑。",
+  ft2h:"数字员工", ft2d:"部门树、职责、技能与记忆绑定；@ 提及或按名派发，名单热更新。",
+  ft3h:"引擎可插拔", ft3d:"claude / loadn / opencode 三引擎逐会话切换。",
+  ft4h:"CLI 契约兼容", ft4d:"argv 与 stream-json 方言对齐 claude CLI。",
+  ft5h:"MCP 原生", ft5d:"stdio / streamable HTTP 懒加载，与内建工具同权限治理。",
+  ft6h:"记忆三域", ft6d:"用户 / 项目 / 工作区，git 版本化可回滚。",
+  ft7h:"调度与定时", ft7d:"模板库定时投递，冷却重考巡检齐备；值守类任务可豁免休眠暂停。",
+  ft8h:"成本核算", ft8d:"逐 turn token 记账，按人按项目聚合。",
+  ft9h:"规划模式", ft9d:"复杂任务先产出结构化计划卡（目标 / 步骤 / 涉及文件 / 风险 / 待确认问题），新会话默认开启；规划轮只读由平台强制，批准后才动手；不满意直接「打回修改」，计划 v2、v3 对齐后再执行。",
+  ft10h:"自动续跑", ft10d:"会话级开关；每轮回复后由轻量模型判断任务是否还需要继续（在等你确认、已最终交付即停），不再靠清单规则硬续；判定期间你发消息即接管，逐字重复的回复确定性拦截。",
+  sec_h:"七层执行安全栈", sec_p:"从工具调用到 exec，每一层确定性执法、fail-closed；没有 LLM 坐在执法路径上。",
+  l1n:"凭证金库", l1d:"AES-GCM<br>明文不进环境", l2n:"Bash AST 策略", l2d:"L0 红线<br>token 覆盖规则",
+  l3n:"出口白名单", l3d:"代理强制<br>私网拒止", l4n:"文件系统沙箱", l4d:"bwrap 绑定<br>netns 隔离",
+  l5n:"审批门", l5d:"一次性确认码<br>绑定参数哈希", l6n:"蜜罐与审计链", l6d:"外渗检测<br>哈希链锚点",
+  l7n:"供应链信任门", l7d:"skills 内容锁<br>项目级信任",
+  secn:"六类不可逆操作（邮件 / 短信 / 微信 / 支付 / 账号写入与删除 / 浏览器导出）恒走", secn2:"确认码审批门", secn3:"；宪法红线不可配置、不可关闭。",
+  vid_p:"全程实录：python:3.12-slim 空容器按上面三步从零到能用——安装、init、填密钥、启动、首次打开创建管理员、对话与 Bash 工具、抓网页、远程访问（安装段 ×25 加速；密钥已脱敏）。",
+  qs_h:"快速开始", qs_p:"Linux / macOS，Python 3.11+。",
+  qs1c:"# 安装引擎与平台", qs2c:"# 初始化：端点 / 模型一步给齐，provider 按端点形态自动识别",
+  qs2o:"config.yaml 就绪（0600）— 填入 api_key 即可；沙箱与出口白名单已按本机环境写好",
+  qs3c:"# 启动服务，打开工作台", qs3o:"http://127.0.0.1:8792 — 仅需 CLI 时，直接运行 loadn 进入 TUI",
+  cta_h:"开始自托管部署", cta_p:"数据不出你的机器；任选端点与模型。一条命令起步。", cta_btn:"前往 GitHub",
+  foot_d:"纯 Python 编码 Agent 引擎与可自托管多会话 Agent 平台。引擎拼搏，平台承载。",
+  fc1:"产品", fc1a:"loadn 引擎", fc1b:"loadn-web 平台", fc1c:"更新日志", fc2:"文档", fc2a:"配置参考", fc3:"生态",
+  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.7.101（PyPI 同步）。完整历史见仓库 CHANGELOG。",
+  rel_latest:"最新", rel_batch:"稳定性止血批", rel_more:"完整更新日志（仓库 CHANGELOG）",
+  r84a:"<b>审批批准即注码</b>：在 Web 上批准后，一次性确认码由平台自动送进会话（插进正在运行的轮次或排到下一轮）；打开或回到会话时自动补拉待处理审批。",
+  r84b:"<b>规划模式升级</b>：新会话默认「自动」档——复杂任务先出结构化计划卡；规划轮只读由平台强制；计划卡可「打回修改」，修订后再执行。",
+  r84c:"<b>稳定性</b>：CI 全线转绿（修复 5 例测试隔离缺陷、依赖审计与突变扫描配置）；修复 Grep 工具带目录前缀的过滤失效。",
+  r85a:"<b>Python 3.10 退役</b>：安装要求提升到 Python ≥ 3.11——3.10 上的 Pillow / soupsieve 存在已知漏洞，上游修复版要求 3.11+。CI 矩阵改为 3.11 / 3.12。",
+  r85b:"<b>发布流水线</b>：release build 自动选择 ≥ 3.11 的基础解释器构建 venv（wheel 缓存按解释器版本分键）；生产环境随本版迁到 Python 3.12。",
+  r85c:"<b>修复</b>：预览区文件编辑器宽度——此前缩成工具栏宽度（1440 视口下仅 140px），现与预览同宽。",
+  r86a:"<b>修复「重复回显」</b>：自己发出的消息在任务完成或切回页面后不再出现两份（历史分页的窗口拼接误把刚发出的消息当作更早历史拼回，自 v0.7.50 起潜伏）。",
+  r86b:"<b>插话不再重复显示</b>：运行中的插话若没赶上注入窗口、被转为排队消息，原插话卡同步移除——同一段话只出现一次。",
+  r86c:"<b>测试</b>：消息流竞态回归工具进仓（12 场景一键跑），改动消息合并路径必须复跑。",
+  r101a:"<b>团队多任务流程修复批</b>：派单账幂等键含子会话（同一 turn 同 prompt 的不同派单不再被合并成一行）；任务单状态机不变量「doing ⇔ 此刻有派单在跑」，超时/失败/契约未过回到 todo；重做计次封口——累计 3 次自动升级给用户，不再能被绕过。",
+  r101b:"<b>日历与看板</b>：日历按本地日期归日、翻月参数修复（此前历史月份永远空白）、在跑派单条目延伸到当下并每 60s 刷新；看板接力顺序改拓扑排序，「全部成功」排除契约未过，契约未过显式 ⚠。",
+  r101c:"<b>团队预算熔断可配 + 缺省上调</b>：管理中心 → 设置 → 收敛度新增派单 / token / 小时三个输入（此前只能手改 registry.yaml）；缺省 80 次 / 6000 万 token / 16 小时。",
+  r101d:"<b>改进清单 P0 批</b>：后台任务持引用（重启恢复三路径不再可能被 GC 中途回收）、canary / admit 失败不再静默、dependabot 10 个 PR 合入 + npm audit 门、突变脚本加固（脏树拒跑 / 信号兜底还原 / 收尾复核零变更）、桌面产件门诊断重排。",
+  r100a:"<b>多智能体协作展示与执行机制</b>：参与者 chips 跨轮聚合（此前只渲染焦点轮，跨轮参与者消失）；<code>Task(team_task=…)</code> 派单↔任务单联动——派发即把任务置 doing，回传按结果自动落 review / blocked / 退回。",
+  r100b:"<b>团队面板</b>：看板 / 协作时间线（同一行=同一个人，重叠=同时在跑）/ 日历 / 接力顺序一屏可见；产物 tab 计数不再折行。",
+  r99a:"<b>团队功能复查五批改进</b>：种子员工空字段回填 + 定义陈旧检测、岗位矩阵（tools / bash 模式 / 风险级）预览与一键对齐、组织页「未设限 / 出勤中 / 风险级」徽标与近 30 天派单统计。",
+  r99b:"<b>五节交接契约运行时校验</b> + 派单账（schema rev26）：每次派单的成功 / 契约 / 用量落库，看板「派单记录」与员工成本有据可查。",
+  r98a:"<b>24 个岗位主 Skill 重写：专业内容逐条留源</b>：每岗先查市面现成的同领域 skill / agent 模板与领域方法论权威页，再整合重写——147 个来源 URL、145 份抓取快照，SOP 每一步、每条质量门都标来源，无源条目如实标「自拟·待审」；工具白名单、审批点、交接契约等平台硬约束逐字不变。升级后自动刷新到引擎可见根。",
+  r98b:"<b>触发评测过门</b>：新版 description 对 24 岗 × 6 正例 + 12 干扰项、每题 3 次、新旧同轮对照——宏平均召回 0.935→0.951、精度 0.951→0.960，24 岗无一退化，闲聊/翻译类干扰项拒触 36/36。",
+  r98c:"<b>桌面壳 CI 可诊断</b>：macOS / Windows 产件门红时把 bundle 目录、find 结果与 tauri 构建日志关键行逐条抬进 annotations，不再只有一句「exit code 1」。",
+  r97a:"<b>OPC 控制面：24 岗岗位主 Skill</b>：一人公司 OPC 控制台落地第一步。调研先行（五种协作拓扑、多 agent 失败三分类、Agent Skills 开放规范三方交叉），再给 24 个数字员工岗位各绑定一个主 Skill——使命 / 触发 / SOP / 输出契约 / 工具边界 / 审批点 / 质量门 / 交接契约，配交付物模板、调研依据回链与交接契约校验脚本，随包发布并同步到引擎可见根。全员统一五节交接契约（结论 / 交付物 / 证据 / 未完成与原因 / 建议下一步）与 R0–R4 风险分级。",
+  r97b:"<b>组织升级</b>：种子 10 部门 24 人——补上调度、销售、客户成功、财务、安全治理五个经营闭环缺口岗；一人一主 Skill 加公共技能的角色绑定，工具白名单由平台硬执行。存量安装升级后幂等补齐（按名判存、不动已定制内容）。",
+  r97c:"<b>「团队」任务类型</b>：会话即团队负责人——任务单先行（每条有负责人 / 交付契约 / 验收判据）→ 按职责点名员工派单 → 回传按交接契约校验（缺节退回，至多两轮）→ 独立评审门必过（默认测试工程师，涉合规 / 发布 / 数据口径加签）→ 综合交付。仅「团队 / 组队 / 多人协作 / 分工协作 / 智能体团队」触发，其他任务类型不受影响。",
+  r97d:"<b>v0.7.96 一并包含</b>：完工自检不再被「写法不同的同名文件」咬住（工作区任何位置的同名文件都算交付物在，续战提示附写法指引）；桌面壳 macOS / Windows 产件门——零 dmg / msi 即红，不再假绿。",
+  r95a:"<b>首跑体验大修（净室复验批）</b>：把 PyPI 真包放进 Python 3.11–3.14 与 Ubuntu 24.04 的干净容器里按 README 逐字验证——安装、初始化、启动、真对话全通；顺手修掉一串首跑暗坑：未配端点时首条消息从「空转一分多钟、报错像半行乱码」改成秒级拒绝并给出具体修法（doctor 同步亮红指路）；重启后收养的任务真失败了不再被记成「已完成」；/docs API 文档补鉴权路标与 Authorize 按钮；服务日志不再每行打两遍。",
+  r95b:"<b>子代理超时可配</b>：Task 子代理的 300 秒写死保险丝改为缺省 3600 秒，且可按需调整——单次派发入参 &gt; 命令行 --task-timeout / 员工档案 / 会话参数 &gt; 环境变量 &gt; 缺省；超时被掐时同步回收子代理拉起的子进程，不再留孤儿。",
+  r95c:"<b>执行安全收紧</b>：用 heredoc 把代码喂给 python3/bash 等「免检通道」的做法失效——喂解释器的代码体按命令同权判定；plan 模式下的 Bash 只读判定与生产策略同尺；API 文档重复 operation ID 修复。",
+  r95d:"<b>v0.7.90–94 一并包含</b>：聊天框直接切换模型、定时任务入口直达与已完成任务再查看/再启用、多用户列表可见性与事件流属主收口、macOS/Windows 桌面壳 CI 修复、「定时任务」换 calendar-clock 图标、完工自检两类误判修复。",
+  r89a:"<b>全新环境开箱即用</b>：在空的 python:3.12-slim 容器里按 README 走一遍，把「按 init 模板填 OpenAI 兼容端点必败」（平台不注入 provider → 用错协议打端点 404，真实错误又被掩盖）修成同一写法 8 秒得到回复；init 模板重写——沙箱按本机环境写、两种端点写法、白名单同源渲染、provider 按端点形态自动识别；远程访问 403 带路标、抓取通道指路、首次打开引导创建管理员账号；新会话在首条消息前就显示真实引擎。",
+  r89b:"<b>升级后任务自动续跑</b>：服务升级时被优雅停下的任务，升级完成即由平台投递「从中断处继续」，不再只剩一个等人点的「继续」按钮（v0.7.88 升级实证）。",
+  r89c:"<b>全新环境全程实录</b>：快速开始区块新增「从零到能用」录屏——安装、初始化、填密钥、启动、浏览器首登与对话、工具调用、抓网页、远程访问，一条命令接着一条命令。",
+  r88a:"<b>数字员工修复批</b>：组织架构页可能整体卡死（临时工池存在退役记录时的死循环）与子代理会话串台（新派单继承同父会话旧子任务的对话）两处 P0 根治；员工增删改全套校验（重名/非法值返回明确错误而非 500），改名不再留下幽灵档案；临时工有真实档案、按最久未出勤轮换并显示「最近出勤」；绑定技能的员工真正拿到只含绑定集的 Skill 工具。",
+  r88b:"<b>自动续跑换轻量模型判定</b>：每轮回复后由轻量模型读任务与回复判断是否需要继续——在等你确认或已最终交付即停，替代旧的清单规则循环；判定期间你发消息即接管。会话头的规划三态按钮去掉，新会话默认自动规划档（存量关闭档一次性归为自动）。",
+  r88c:"<b>分享/导出的 mermaid 图服务端预渲染</b>：分享页、预览与导出 html 中的 mermaid 在服务端渲染成 SVG 内嵌，零脚本零外链，任何内核直接出图（此前依赖客户端脚本，环境稍异即只剩代码块）；零脚本分享页 CSP 收紧为纯 sandbox。",
+  r87a:"<b>产物置顶</b>：产物卡新增图钉按钮，关键交付物钉到面板顶部的「置顶」区，不再被中间产物淹没；多个置顶按最近置顶在前，重新扫描文件不丢置顶。",
+  r83a:"<b>@ 提及数字员工</b>：输入 @ 弹出选择器，按选择频次与时间衰减排序点名员工（DW-12）。",
+  r83b:"<b>数字员工名单热更新</b>：存量会话即时可见组织新增员工，无需新开会话（DW-11）。",
+  r83c:"<b>调度修复</b>：机器 slug 不再直出用户面；已完成 job 保留 7 天后清理；<code>schedule add --replace-same-label</code> 防重复投递。",
+  r82a:"<b>记忆抽取通道跨会话边界死锁</b>：已修复——锚失效回落全量并留审计痕，直写 / 忘掉分流不再依赖抽取通道；附 5 条跨会话回归用例。",
+  r82b:"<b>审批接线</b>：子命令 → 动作类型注册表单一真源 + 统一 flag 注入；门函数 fail-fast（接线错误即刻拒绝并审计）；<code>--del</code> 补 account_delete 门；新增 9 条用例，含 roundtrip e2e 契约测试。",
+  r82c:"<b>Webhook 触发文案</b>对齐 GC-4 对账口径：目标先对账，证伪路线不重走。",
+  r81a:"<b>定时任务值守豁免</b>（exempt_dormant）：7×24 盯盘 / 监控类任务不再被休眠门误暂停。",
+  r74a:"<b>规划模式</b>（Plan Mode）：复杂任务先出结构化计划卡，批准后执行；v0.7.75 增三态（关 / 一律 / 自动）、步骤勾选与行内编辑、待确认问题逐条答复。",
+  r74b:"<b>预览内联编辑</b>（零依赖语法高亮，Ctrl+S 保存）；产物卡元信息；自动续跑三层根治（清单纪律注入 / 催促判定放宽 / 降阈接管）。",
+  r74c:"点名派发「人卡合一」；技能建议卡价值门（reusable 判定，fail-closed）；上传上限 2GB + 前端预检；CLI 保险库写入死锁修复。",
+  r71a:"<b>平台验收 gate</b>（AV：Done = 验收绿）；<b>目标契约</b>（Goal Contract）；egress 会话通道端口回收（EG-R1）。",
+  r71b:"<b>值守轮平台兜底</b>（DORMANT）；会话文件树截断修复。",
+  r53a:"<b>自动续跑</b>首发（v0.7.53）、跨 turn 断链修复（v0.7.56）与「继续」意图接管（v0.7.59）；mermaid 流程图渲染与预览目录导航。",
+  r53b:"搜索资源通道扩展（DeepSeek / Kimi / Tavily）；技能学习卡 LLM 精判；首响限时兜底修复。",
+  r35a:"<b>PyPI 包内嵌完整 Web UI</b>（v0.7.38）；工作区文件管理写面；资源 Hub v2 → 统一资源模型 v3；凭证库统一管理面。",
+  r35b:"搜索资源按供应商拆分；历史会话分页加载；前端偶发「吞消息」根治；品牌标记 WORKDADDY_* → LOADN_*。",
+  title:"loadn — 编码 Agent 引擎与可自托管多会话 Agent 平台"
+},
+en: {
+  badge:"v0.7.101 · released 2026-12-17 · Apache-2.0 · Python 3.11+",
+  h1:'A self-contained coding-agent engine,<br><span class="grad">grown into a self-hostable platform</span>',
+  hero_sub:'One <b>pip install</b>, any Anthropic-form or OpenAI-compatible endpoint, and you get a full agent with tools, MCP, subagents, session persistence, and context compaction. The CLI natively speaks the Claude Code <b>stream-json</b> dialect — existing harnesses can drive it as a drop-in subprocess engine.',
+  motto:"As heaven moves with vigor — OldMan; as earth lies receptive — LoadN.",
+  copy:"Copy", cta_start:"Get Started", cta_gh:"Source & Docs",
+  st1:"pip install ships engine + platform", st2:"interfaces: CLI · TUI · Web workbench",
+  st3:"-layer deterministic security stack", st4:"classes of irreversible actions gated by approval codes",
+  hs1:"<b>Mock project, real interface</b> — two subagents dispatched in parallel, todos, tool calls, and the artifacts panel in one view",
+  hs2:"<b>Multi-session workbench</b> — thinking cards, task dispatch, attributed subagent output",
+  hs3:"<b>Digital-workforce org</b> — departments, duties, dispatch by name",
+  hs4:"<b>Resource hub</b> — endpoints, services, and credentials as first-class citizens",
+  hs5:"<b>Security center</b> — seven posture cards and the egress allowlist",
+  hs6:"<b>Skill library</b> — local + market sources; corrections become teaching",
+  nav_arch:"Architecture", nav_case:"In Practice", nav_feat:"Capabilities", nav_sec:"Security", nav_start:"Quick Start", nav_rel:"Changelog",
+  arch_h:"System Architecture", arch_p:"Three product forms share one engine core; the provider layer is decoupled from models; the security plane spans the entire engine.",
+  an1t:"One core, three forms", an1d:"CLI, web platform, and desktop share the same engine core and transcript format; sessions migrate across forms.",
+  an2t:"Provider-agnostic", an2d:"Anthropic-form and OpenAI-compatible endpoints are a config switch away. The model is rented; the harness is yours.",
+  an3t:"Security spans everything", an3d:"The L1–L7 security plane constrains every tool call and network egress, regardless of product form.",
+  dp_h:"Design Principles", dp_p:"Three formulas define the terms; each is explicit, named, and independently swappable.",
+  f1n:"Composable runtime", f1d:"The model is rented; the harness is the engineering discipline around it (loop, permissions, compaction, event dialect); resources are what the world admits the agent to use. Three decoupled terms.",
+  f2n:"An organization, not a singleton", f2d:"The platform runs an organization: departments and named digital employees, each with duty, skills, and role memory. Dispatch by name; results flow back attributed.",
+  f3n:"Multiplicative security", f3d:"Sandbox fences reversible work; control points gate the irreversible; the vault encrypts; the audit chains. If any term is zero, the product is zero.",
+  sc_h:"The Platform in Practice", sc_p:"Production screenshots — not concept art.",
+  sc1h:"Multi-session Workbench", sc1p:"The full agent process renders in-stream; reloads replay byte-identically with live.",
+  sc1a:"Task checklist synced live (TodoWrite / TaskCreate)", sc1b:"Thinking cards attributed per agent, live char counts",
+  sc1c:"Mid-run steering: injected before the next LLM call", sc1d:"GFM tables / code blocks / mermaid diagrams / artifact folding",
+  sc2h:"Digital-Employee Organization", sc2p:"Department trees and named employees — duty, skills, bound resources, role memory.",
+  sc2a:"An employee is an agent definition: persona, duty, skill face — hot-injected", sc2b:"Dispatch by name: Task(subagent_type=...)",
+  sc2c:"Role-memory domains persist working conventions across sessions",
+  sc2d:"@mention picker: ranked by pick count and recency, keyboard + mouse",
+  sc3h:"Skills & the Learning Loop", sc3p:"agentskills.io-standard SKILL.md packages, local + marketplace; corrections become teaching.",
+  sc3a:"Skill suggestion cards: source citations, rule editing, dual views", sc3b:"Teaching and corrections settle into auditable, rollback-able skills",
+  sc3c:"Lifecycle states and source badges visible throughout",
+  sc4h:"Resource Hub", sc4p:"Endpoints, services, and credentials as first-class citizens — structured form and Resource.md in two-way sync.",
+  sc4a:"Probe status (online / latency / needs-check) continuously inspected", sc4b:"Secrets referenced via vault refs; plaintext never enters task env",
+  sc4c:"Injection preview: exactly what the task environment will see",
+  ft_h:"Capabilities",
+  ft1h:"Multi-session workbench", ft1d:"Concurrent sessions, queued messages, artifacts, identical replay; in-place editing in file preview.",
+  ft2h:"Digital employees", ft2d:"Org tree, duties, skills and memory bindings; dispatch by @mention or name, roster hot-reloads.",
+  ft3h:"Pluggable engines", ft3d:"claude / loadn / opencode, switchable per session.",
+  ft4h:"CLI contract compat", ft4d:"argv and stream-json dialect aligned with claude CLI.",
+  ft5h:"Native MCP", ft5d:"stdio / streamable HTTP, lazy-loaded, governed like built-ins.",
+  ft6h:"Three memory scopes", ft6d:"User / project / workspace, git-versioned, rollback-able.",
+  ft7h:"Scheduling", ft7d:"Template library with timed delivery, cooldown and retry; watch-duty jobs can opt out of dormant auto-pause.",
+  ft8h:"Cost accounting", ft8d:"Per-turn token ledger, aggregated by owner and project.",
+  ft9h:"Plan mode", ft9d:"Complex tasks produce a structured plan card first (goal / steps / files / risks / open questions) — on by default for new sessions, read-only by platform enforcement until approved; send it back with notes and iterate plan v2, v3… before execution.",
+  ft10h:"Auto-continue", ft10d:"Session-level switch; after every reply a lightweight model judges whether the task still needs continuing (stops when awaiting your confirmation or once a final deliverable lands) instead of a checklist loop; a message from you during judging takes over, and verbatim-repeated replies are cut off deterministically.",
+  sec_h:"Seven-Layer Security Stack", sec_p:"From tool call to exec, every layer enforces deterministically, fail-closed. No LLM sits on the enforcement path.",
+  l1n:"Credential vault", l1d:"AES-GCM<br>no plaintext in env", l2n:"Bash-AST policy", l2d:"L0 red lines<br>token-coverage rules",
+  l3n:"Egress allowlist", l3d:"proxy-enforced<br>private-net denied", l4n:"FS sandbox", l4d:"bwrap binds<br>netns isolation",
+  l5n:"Approval gate", l5d:"one-time codes<br>bound to arg hash", l6n:"Canary + audit chain", l6d:"exfil detection<br>hash chain anchors",
+  l7n:"Supply-chain gate", l7d:"skills content lock<br>project-level trust",
+  secn:"Six classes of irreversible actions (mail / SMS / WeChat / payment / account writes & deletes / browser export) always pass the ", secn2:"approval gate with confirmation codes", secn3:". Constitutional red lines are non-configurable.",
+  vid_p:"Full recording: an empty python:3.12-slim container goes from zero to working via the three steps above — install, init, key, serve, first open with admin creation, chat with a Bash tool call, web fetch and remote access (install segment at ×25; key redacted).",
+  qs_h:"Quick Start", qs_p:"Linux / macOS, Python 3.11+.",
+  qs1c:"# install engine + platform", qs2c:"# init: endpoint and model in one go, provider auto-detected from the endpoint shape",
+  qs2o:"config.yaml ready (0600) — add your api_key; sandbox and egress allow-list already match this machine",
+  qs3c:"# start the server, open the workbench", qs3o:"http://127.0.0.1:8792 — CLI only? run loadn for the TUI",
+  cta_h:"Start Self-Hosting", cta_p:"Your data never leaves your machine; any endpoint, any model. One command to begin.",
+  cta_btn:"GitHub", 
+  foot_d:"A pure-Python coding-agent engine and self-hostable multi-session agent platform. The engine strives; the platform bears.",
+  fc1:"Product", fc1a:"loadn engine", fc1b:"loadn-web platform", fc1c:"Changelog", fc2:"Docs", fc2a:"Configuration reference", fc3:"Ecosystem",
+  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.7.101 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
+  rel_latest:"Latest", rel_batch:"Stability batch", rel_more:"Full changelog (repository CHANGELOG)",
+  r84a:"<b>Approvals inject the code for you</b>: approving on the Web delivers the one-time confirm code into the session automatically (steered into the running turn or queued next); pending approvals are re-pulled when you open or return to a session.",
+  r84b:"<b>Plan mode upgraded</b>: new sessions default to “auto” — complex tasks produce a structured plan card first; the plan turn is read-only by platform enforcement; send a plan back with notes before it runs.",
+  r84c:"<b>Stability</b>: CI green across the board (5 test-isolation defects fixed, dependency-audit and mutation jobs repaired); Grep’s directory-prefixed glob no longer silently matches nothing.",
+  r85a:"<b>Python 3.10 retired</b>: install now requires Python ≥ 3.11 — Pillow / soupsieve on 3.10 carry known vulnerabilities whose upstream fixes require 3.11+. CI matrix is now 3.11 / 3.12.",
+  r85b:"<b>Release pipeline</b>: release build picks a ≥ 3.11 base interpreter for the venv (wheel cache keyed per interpreter version); production moves to Python 3.12 with this release.",
+  r85c:"<b>Fix</b>: file editor width in the preview pane — it used to collapse to toolbar width (140px at 1440), now matches the preview.",
+  r86a:"<b>Fixed “duplicate echo”</b>: a message you just sent no longer shows up twice after the turn finishes or you switch back to the tab (the history-window splice mistook the just-sent message for older history; latent since v0.7.50).",
+  r86b:"<b>Steers no longer render twice</b>: when a steer misses the injection window and is forwarded as a queued message, its steer card is removed — the text appears once.",
+  r86c:"<b>Testing</b>: the message-stream race harness is now in the repo (12 scenarios, one command); any change to the merge paths must re-run it.",
+  r101a:"<b>Team multi-task flow fixes</b>: dispatch-ledger idempotency key now includes the sub-session (different dispatches with the same prompt in one turn are no longer merged into one row); task-board state-machine invariant doing ⇔ a dispatch is running right now — timeouts / failures / failed handoffs fall back to todo; retry counting is closed (3 retries auto-escalates to the user and can no longer be bypassed).",
+  r101b:"<b>Calendar and board</b>: calendar days grouped by local date, month-navigation parameter fixed (history months were always empty), running dispatches extend to now and refresh every 60s; board relay order is topologically sorted, all-succeeded excludes failed handoffs, failed handoffs are flagged ⚠.",
+  r101c:"<b>Team budget circuit-breaker configurable + defaults raised</b>: Admin → Settings → Convergence gains dispatches / tokens / hours inputs (previously registry.yaml only); defaults 80 dispatches / 60M tokens / 16h.",
+  r101d:"<b>Improvement backlog P0 batch</b>: background tasks hold references (the three restart-recovery paths can no longer be GC-ed mid-flight), canary / admit failures are no longer silent, 10 dependabot PRs merged + an npm audit gate, mutation harness hardened (dirty-tree refusal / signal-safe restore / zero-change post-check), desktop bundle-gate diagnostics reordered.",
+  r100a:"<b>Multi-agent collaboration: visibility and execution mechanics</b>: participant chips aggregate across turns (previously only the focused turn, so cross-turn participants vanished); <code>Task(team_task=…)</code> links dispatches to task cards — dispatching sets the card to doing, the handoff result automatically moves it to review / blocked / returned.",
+  r100b:"<b>Team panel</b>: board / collaboration timeline (one row per person, overlapping bars = running concurrently) / calendar / relay order on one screen; artifact tab count no longer wraps.",
+  r99a:"<b>Team feature review, five batches of improvements</b>: seed-employee empty fields backfilled + stale-definition detection, role matrix (tools / bash mode / risk tier) preview and one-click alignment, org page unrestricted / on-duty / risk-tier badges and 30-day dispatch stats.",
+  r99b:"<b>Five-section handoff contract validated at runtime</b> + dispatch ledger (schema rev26): every dispatchs success / contract / usage is persisted, so the board's dispatch records and per-employee cost are traceable.",
+  r98a:"<b>All 24 role Skills rewritten with sourced professional content</b>: each role first surveyed existing skills / agent templates and authoritative methodology pages for its domain, then got rewritten — 147 source URLs and 145 fetched snapshots; every SOP step and quality gate is tagged with its source, and anything without one is honestly marked self-authored · pending review. Platform hard constraints (tool allow-lists, approval points, handoff contract) are untouched, and the new Skills are synced into the engine-visible root on upgrade.",
+  r98b:"<b>Trigger evaluation passed</b>: new descriptions vs old on 24 roles × 6 positives + 12 distractors, 3 runs each, interleaved in the same round — macro recall 0.935→0.951, precision 0.951→0.960, no role regressed, and chit-chat / translation distractors were rejected 36/36.",
+  r98c:"<b>Desktop shell CI is now diagnosable</b>: when the macOS / Windows bundle gate fails it pushes the bundle directory listing, find results and the key lines of the tauri build log into annotations — no more bare exit code 1.",
+  r97a:"<b>OPC control plane: one primary Skill per role (24 roles)</b>: the first step toward the one-person-company console. Research first (five collaboration topologies, the MAST multi-agent failure taxonomy and the Agent Skills open spec, cross-checked), then each of the 24 digital-worker roles gets a primary Skill — mission, triggers, SOP, output contract, tool boundaries, approval points, quality gates and handoff contract — plus deliverable templates, research-basis backlinks and a deterministic handoff checker, shipped in the package and synced into the engine-visible skills root. Every role shares a five-section handoff contract (conclusion / deliverables / evidence / unfinished &amp; why / suggested next step) and an R0–R4 risk scale.",
+  r97b:"<b>Organization upgrade</b>: a seed org of 10 departments and 24 roles, adding the five missing ops-loop roles — dispatch, sales, customer success, finance, and security &amp; AI governance; role bindings pair one primary Skill with shared skills, and tool allow-lists are enforced by the platform. Existing installs are backfilled idempotently on upgrade without touching customized content.",
+  r97c:"<b>The Team task type</b>: the session acts as team lead — task sheet first (owner / delivery contract / acceptance criteria per item) → dispatch to workers by role → handoffs validated against the contract (missing sections bounce back, at most two rounds) → an independent review gate must pass (the tester by default; co-signed for compliance, releases or metric definitions) → consolidated delivery. Triggered only by 团队 / 组队 / 多人协作 / 分工协作 / 智能体团队; other task types are untouched.",
+  r97d:"<b>Also ships v0.7.96</b>: the completion self-check no longer gets stuck on the same file name written differently (a file with that name anywhere in the workspace counts as delivered, and the continue hint now explains how to write paths); desktop macOS / Windows jobs fail loudly when no dmg / msi is produced instead of passing green.",
+  r95a:"<b>First-run experience overhaul (clean-room batch)</b>: the real PyPI package was walked README-step-by-step in clean containers on Python 3.11–3.14 and Ubuntu 24.04 — install, init, serve and real conversations all pass. Along the way a string of first-run rough edges got fixed: with no endpoint configured the first message now fails fast with a concrete fix instead of spinning for over a minute and dying with a truncated stderr (doctor points it out too); turns adopted after a restart no longer get recorded as “done” when they actually failed; the /docs API explorer gains auth hints and an Authorize button; serve logs no longer print every line twice.",
+  r95b:"<b>Configurable subagent timeouts</b>: the hardcoded 300-second fuse on Task subagents becomes 3600 seconds by default and is adjustable via a priority chain — per-call timeout_s &gt; --task-timeout / worker profile / session params &gt; environment variable &gt; default. A timed-out subagent now reaps the child processes it spawned — no more orphans.",
+  r95c:"<b>Tighter execution security</b>: feeding code to python3/bash via heredoc no longer bypasses command policy — interpreter-feeding bodies are judged with the same rigor as plain commands; plan-mode Bash read-only checks now share the production rule set; duplicate OpenAPI operation IDs fixed.",
+  r95d:"<b>Also ships v0.7.90–94</b>: pick models right in the chat composer; a one-click rail entry for schedules and view/re-enable for done tasks; multi-user list visibility and SSE owner checks closed up; macOS/Windows desktop shell CI fixed; the schedules icon switched to calendar-clock; two completion-self-check misjudgments fixed.",
+  r89a:"<b>Out-of-the-box in a fresh environment</b>: walking the README in an empty python:3.12-slim container exposed that following the init template for an OpenAI-compatible endpoint could never work (the platform never injected the provider → wrong protocol against the endpoint → 404, with the real error masked); the same config now answers in 8 seconds. The init template is rewritten — sandbox chosen for the machine, both endpoint styles, allow-list rendered from the same source, provider auto-detected from the endpoint shape; remote-access 403 now carries a hint, the fetch channel points the way, and the first open guides you to create the admin account; new sessions show their real engine before the first message.",
+  r89b:"<b>Tasks resume after upgrades</b>: turns gracefully stopped by an upgrade are handed a “continue from where you stopped” platform message as soon as the upgrade completes — no longer just a “continue” button waiting for someone to click (as the v0.7.88 upgrade showed).",
+  r89c:"<b>Full fresh-install recording</b>: the Quick Start section gains a “zero to working” screen recording — install, init, key, serve, first login in the browser, chat, tool calls, web fetch and remote access, one command after another.",
+  r88a:"<b>Digital-worker fix batch</b>: two P0s root-caused — the org page could freeze entirely (an infinite loop in the temp-worker pool once a retired row existed) and subagent sessions leaked context across dispatches (a new subagent inherited earlier sub-task dialogue from the same parent). Full validation on employee CRUD (duplicate names / invalid values now return clear errors instead of 500), renames no longer leave ghost profiles; temp workers get real profiles, rotate by least-recently-used and show “last on duty”; skill-bound employees finally receive a Skill tool restricted to their bound set.",
+  r88b:"<b>Auto-continue judged by a lightweight model</b>: after every reply a small model reads the task and the reply to decide whether to continue — it stops when awaiting your confirmation or once a final deliverable lands, replacing the old checklist loop; a message from you during judging takes over. The three-state plan toggle in the session header is gone; new sessions default to automatic planning (existing “off” sessions migrate once).",
+  r88c:"<b>Server-side mermaid pre-rendering for share/export</b>: mermaid blocks in share pages, previews and exported HTML are rendered to inline SVG on the server — zero scripts, zero external requests, diagrams show in any engine (client-side scripting used to degrade to raw code blocks); script-free share pages now carry a pure <code>sandbox</code> CSP.",
+  r87a:"<b>Pin artifacts</b>: a pin button on every artifact card lifts key deliverables into a “Pinned” section at the top of the panel so intermediate files stop burying them; most recently pinned first, and pins survive rescans.",
+  r83a:"<b>@mention digital employees</b>: type @ for a picker ranked by pick count with time decay (DW-12).",
+  r83b:"<b>Employee roster hot-reload</b>: existing sessions see newly added employees without opening a new session (DW-11).",
+  r83c:"<b>Scheduler fixes</b>: machine slugs no longer surface to users; done jobs are GC'd after 7 days; <code>schedule add --replace-same-label</code> prevents duplicate delivery.",
+  r82a:"<b>Memory-extraction cross-session boundary deadlock</b>: fixed — stale anchors fall back to a full scan with an audit trail, and direct-write / forget paths no longer depend on extraction; 5 cross-session regression tests.",
+  r82b:"<b>Approval wiring</b>: a single-source registry maps subcommands to action types with unified flag injection; the gate fails fast (wiring errors are rejected and audited); <code>--del</code> gains the account_delete gate; 9 new tests incl. a roundtrip e2e contract test.",
+  r82c:"<b>Webhook trigger copy</b> aligned with the GC-4 reconciliation wording: reconcile against the goal first; falsified routes are not retried.",
+  r81a:"<b>Watch-duty exemption</b> (exempt_dormant): 7×24 monitoring jobs are no longer auto-paused by the dormant gate.",
+  r74a:"<b>Plan mode</b>: complex tasks produce a structured plan card executed only after approval; v0.7.75 adds three states (off / always / auto), step toggles and inline edits, and per-question answers.",
+  r74b:"<b>In-place file editing</b> in preview (dependency-free highlighting, Ctrl+S); artifact metadata; auto-continue hardened on three fronts (checklist discipline / looser nudge detection / lowered takeover threshold).",
+  r74c:"Named dispatch shows the employee's name end-to-end; skill-suggestion value gate (reusable verdict, fail-closed); 2 GB upload cap with front-end pre-check; CLI vault-write deadlock fixed.",
+  r71a:"<b>Platform acceptance gate</b> (AV — done means acceptance is green); <b>goal contract</b>; egress session-channel port reclamation (EG-R1).",
+  r71b:"<b>Dormant-turn platform fallback</b>; session file-tree truncation fixed.",
+  r53a:"<b>Auto-continue</b> debut (v0.7.53), cross-turn relay fix (v0.7.56) and bare-“continue” takeover (v0.7.59); mermaid diagram rendering and preview table of contents.",
+  r53b:"Search resource channels expanded (DeepSeek / Kimi / Tavily); LLM-judged skill-learning cards; first-response timeout fallback fixed.",
+  r35a:"<b>PyPI package ships the full Web UI</b> (v0.7.38); workspace file-management writes; resource hub v2 → unified resource model v3; consolidated credential vault.",
+  r35b:"Search resources split per provider; paginated session history; front-end message-swallowing fixed for good; WORKDADDY_* marks renamed to LOADN_*.",
+  title:"loadn — Coding Agent Engine and Self-Hostable Platform"
+}};
+
+// 语言应用
+function applyLang(l){
+  const d = I18N[l] || I18N.zh;
+  document.documentElement.lang = (l === 'en') ? 'en' : 'zh-CN';
+  document.title = d.title;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    const k = el.dataset.i18n; if (d[k] !== undefined) el.textContent = d[k];
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach(el=>{
+    const k = el.dataset.i18nHtml; if (d[k] !== undefined) el.innerHTML = d[k];
+  });
+  document.querySelectorAll('#lang button').forEach(b=>b.classList.toggle('on', b.dataset.l === l));
+  try{ localStorage.setItem('loadn_lang', l) }catch(e){}
+}
+const saved = (()=>{ try{ return localStorage.getItem('loadn_lang') }catch(e){ return null } })();
+const init = saved || ((navigator.language || 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh');
+applyLang(init);
+document.querySelectorAll('#lang button').forEach(b=>
+  b.addEventListener('click', ()=>applyLang(b.dataset.l)));
+
+// nav 边框
+const nav = document.getElementById('nav');
+addEventListener('scroll', ()=>nav.classList.toggle('scrolled', scrollY > 10), {passive:true});
+// 滚动渐入
+const io = new IntersectionObserver(es=>es.forEach(e=>{
+  if(e.isIntersecting){ e.target.classList.add('on'); io.unobserve(e.target) }
+}), {threshold:.1});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+// 复制
+const bar = document.getElementById('installbar'), cpy = document.getElementById('cpy');
+bar.addEventListener('click', async ()=>{
+  try{ await navigator.clipboard.writeText('pip install "loadn[webui]"');
+    const t = cpy.textContent; cpy.textContent = I18N[document.documentElement.lang==='en'?'en':'zh'].copy === t ? (document.documentElement.lang==='en'?'Copied':'已复制') : 'OK';
+    setTimeout(()=>applyLang(document.documentElement.lang==='en'?'en':'zh'), 1400);
+  }catch(e){}
+});
+
+// hero 轮播：自动 5.2s + hover 暂停 + 按钮/dots/键盘/触屏
+const CAR_URLS = ['loadn-web · 127.0.0.1:8792', 'loadn-web · /#s=session-replay',
+  'loadn-web · /#/org', 'loadn-web · /#/admin/resources',
+  'loadn-web · /#/admin/security', 'loadn-web · /#/admin/skills'];
+const carEl = document.getElementById('heroCar');
+const slides = [...document.querySelectorAll('#carSlides .slide')];
+const dotsEl = document.getElementById('carDots');
+const urlEl = document.getElementById('carUrl');
+let carI = 0, carTimer = null;
+slides.forEach((_, i) => {
+  const d = document.createElement('button');
+  d.className = 'car-dot' + (i === 0 ? ' on' : '');
+  d.setAttribute('aria-label', 'slide ' + (i + 1));
+  d.addEventListener('click', () => { setCar(i); restartCar(); });
+  dotsEl.appendChild(d);
+});
+const dots = [...dotsEl.children];
+function setCar(i){
+  carI = (i + slides.length) % slides.length;
+  slides.forEach((s, k) => s.classList.toggle('on', k === carI));
+  dots.forEach((d, k) => d.classList.toggle('on', k === carI));
+  urlEl.textContent = CAR_URLS[carI];
+}
+function restartCar(){
+  if (carTimer) clearInterval(carTimer);
+  carTimer = setInterval(() => setCar(carI + 1), 5200);
+}
+document.getElementById('carPrev').addEventListener('click', () => { setCar(carI - 1); restartCar(); });
+document.getElementById('carNext').addEventListener('click', () => { setCar(carI + 1); restartCar(); });
+carEl.addEventListener('mouseenter', () => carTimer && clearInterval(carTimer));
+carEl.addEventListener('mouseleave', restartCar);
+carEl.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft'){ setCar(carI - 1); restartCar(); }
+  if (e.key === 'ArrowRight'){ setCar(carI + 1); restartCar(); }
+});
+let tx = null;
+carEl.addEventListener('touchstart', e => { tx = e.touches[0].clientX; if (carTimer) clearInterval(carTimer); }, {passive:true});
+carEl.addEventListener('touchend', e => {
+  if (tx == null) return;
+  const dx = e.changedTouches[0].clientX - tx;
+  if (Math.abs(dx) > 40) setCar(carI + (dx < 0 ? 1 : -1));
+  tx = null; restartCar();
+}, {passive:true});
+document.addEventListener('visibilitychange', () => document.hidden ? clearInterval(carTimer) : restartCar());
+restartCar();
+</script>
+</body>
+</html>

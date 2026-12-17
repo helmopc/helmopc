@@ -1,0 +1,38 @@
+name: pages
+
+# 官网/文档站发布到 GitHub Pages（2026-12-17）：site/ 是官网唯一真源（loadn.net 与
+# Pages 从同一份文件部署）。main 上 site/ 或本文件有变更即发布；也可手动触发。
+# 首次启用需仓库 Settings → Pages → Source 选「GitHub Actions」（或 API 开启，
+# 需 admin token）；之后每次 main 推送自动更新 https://loadn-ai.github.io/loadn/。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b #v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa #v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e #v4

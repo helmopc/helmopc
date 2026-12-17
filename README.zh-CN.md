@@ -91,6 +91,8 @@ agent **只读**探索工作区（不写、不改、不删——由平台强制�
 | [![安全](docs/assets/security-center.png)](docs/assets/security-center.png) | **安全中心** —— 沙箱、审批、出口、保险库、审计、蜜罐与目标放行策略姿态一屏尽收。 |
 | [![成本](docs/assets/cost-panel.png)](docs/assets/cost-panel.png) | **成本核算** —— 三口径成本（CLI 计价 / API 按量 / 套餐积分），7/30/90 天窗口。 |
 | [![定时](docs/assets/schedule-panel.png)](docs/assets/schedule-panel.png) | **定时调度** —— 按会话的定时唤醒与定时任务，带执行历史。 |
+| [![团队](docs/assets/team-board.png)](docs/assets/team-board.png) | **团队面板** —— 谁参与了、协作时间线（一行一个人，重叠的条=同时在跑）、与派单联动的任务卡（`Task(team_task=…)`）、按依赖排出的接力顺序。 |
+| [![日历](docs/assets/calendar.png)](docs/assets/calendar.png) | **日历** —— 轮次、派单、产物按本地日期归日，可翻月。 |
 
 ![管理中心演示：组织架构 → 安全姿态 → 资源 Hub → 成本核算](docs/assets/demo-admin-center.gif)
 
@@ -421,8 +423,11 @@ asyncio.run(main())
 
 ## 文档
 
+官网：**[loadn.net](https://loadn.net)**（GitHub Pages 镜像 `loadn-ai.github.io/loadn`）。两处都从仓内 [`site/`](site/) 目录这同一份源发布，官网口径始终与 `main` 一致；两条部署路径见 [docs/RELEASE.md](docs/RELEASE.md)。
+
 | 文档 | 内容 |
 |---|---|
+| [site/](site/) | 官网源（单文件 `index.html` + `assets/` + `media/`）——loadn.net 与 GitHub Pages 的唯一真源 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层、数据布局、测试体系 |
 | [docs/CONFIG.md](docs/CONFIG.md) | 全部配置键 |
 | [docs/EXTENDING.md](docs/EXTENDING.md) | 扩展缝：引擎、provider、技能、MCP、hooks |

@@ -97,6 +97,8 @@ questions back to you.
 | [![security](docs/assets/security-center.png)](docs/assets/security-center.png) | **Security center** — sandbox, approvals, egress, vault, audit, canary and target-policy posture on one screen. |
 | [![cost](docs/assets/cost-panel.png)](docs/assets/cost-panel.png) | **Cost accounting** — three-way cost (CLI nominal / API metered / plan credits) across 7/30/90-day windows. |
 | [![schedules](docs/assets/schedule-panel.png)](docs/assets/schedule-panel.png) | **Scheduling** — wake-up timers and scheduled tasks per session, with run history. |
+| [![team](docs/assets/team-board.png)](docs/assets/team-board.png) | **Team panel** — who participated, the collaboration timeline (one lane per person, overlapping bars = running concurrently), task cards linked to dispatches (`Task(team_task=…)`), and the relay order derived from dependencies. |
+| [![calendar](docs/assets/calendar.png)](docs/assets/calendar.png) | **Calendar** — turns, dispatches and artifacts grouped by local day, with month navigation. |
 
 ![admin center tour: organization console → security posture → resource hub → cost accounting](docs/assets/demo-admin-center.gif)
 
@@ -462,8 +464,11 @@ spawn `loadn` instead:
 
 ## Documentation
 
+Website: **[loadn.net](https://loadn.net)** (mirrored on GitHub Pages at `loadn-ai.github.io/loadn`). Both are published from the same source — the [`site/`](site/) directory in this repo — so the site always matches the version on `main`; see [docs/RELEASE.md](docs/RELEASE.md) for the two deployment paths.
+
 | Document | Contents |
 |---|---|
+| [site/](site/) | Official website source (single-file `index.html`, `assets/`, `media/`) — the single source for loadn.net and GitHub Pages |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Planes, data layout, test system |
 | [docs/CONFIG.md](docs/CONFIG.md) | Every configuration key |
 | [docs/EXTENDING.md](docs/EXTENDING.md) | Customization seams: engines, providers, skills, MCP, hooks |

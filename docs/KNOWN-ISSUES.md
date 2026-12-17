@@ -10,6 +10,7 @@
 
 | 状态 | 组件 | 问题 | 首现 | 根治/绕过 | 备注 |
 |---|---|---|---|---|---|
+| 已根治 | README 演示 GIF | `docs/assets/demo-workbench.gif`、`demo-admin-center.gif` 是对生产实例真实会话连拍裁侧栏合成的（与同批 13 张 PNG 同一问题：内容是用户私人项目） | 2026-11-06（cb9ff2a） | 2026-12-17：临时实例 + 零真实数据 seed 对同一会话滚动/切 tab 连拍重录（760 宽、去重静止帧，823KB/307KB） | 复现脚本 `work/shots25/make_gifs.py`（任务工作区）；重拍任何截图前先确认数据源不是生产实例 |
 | 已根治 | WORKDADDY_CLI（现名 `LOADN_CLI`，品牌清理批已全切） | `python3 $WORKDADDY_CLI` 用系统解释器跑 venv console script → `ModuleNotFoundError: loadn_webui` | v0.7.30（10-17，绕过=绝对路径）；v0.7.42（10-22，a060 任务再中招） | v0.7.43 `16b2cad`：console script 自举 re-exec + 宪法模板改直接执行写法 | 教训：首次就该根治，绕过让 a060 又花 ~2 分钟排障 |
 | 已根治 | r fetch / _extract_main | bs4≥4.13 `decompose()` 清空元素属性 × `find_all(True)` 快照残留已销毁后代 → `el.get()` 崩 `AttributeError`（github.com 全域必现） | v0.7.43 生产实证（10-22，a060 复盘发现） | `333c55d`：循环首跳过 `attrs is None/_decomposed` | 4.10 无此行为故部分环境潜伏；回归测试 + 336KB 真实样本验证 |
 | 已根治 | MCPTool 空结果占位 | `browser_get_text` 等远端工具成功但零文本时返回无语义 `"(ok)"`——「页面为空/工具无输出/非文本块」不可分辨 | a060 任务（10-22） | 同日本仓修复：`_text_of(res) or "(ok)"` → 三态自解释占位（空页面/无输出、非文本块计数+类型、文本原样） | **定性反转**：非 sandbox 缺陷——mcp-server-browser（字节开源，AIO 容器 21111）对风控空白页如实返回空文本；锅在本仓包装层。外部观察（非必须）：空文档可标注 empty document |
