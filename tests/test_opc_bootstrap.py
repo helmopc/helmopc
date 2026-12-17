@@ -307,3 +307,27 @@ def test_ensure_team_profile_bumps_legacy_budget(tmp_path, monkeypatch):
     res3 = ob.ensure_team_profile()
     assert res3.get("budget_bumped") is False
     assert yaml.safe_load((data_root / "profiles" / "registry.yaml").read_text(encoding="utf-8"))["profiles"]["team"]["team_budget"]["max_dispatch"] == 7
+
+
+def test_ensure_team_profile_bumps_v2_legacy_budget(tmp_path, monkeypatch):
+    """v0.7.101 缺省（80/20M/16h，终身累计口径）→ 升级时一次性抬到新缺省（滚动窗口口径）；
+    与第一代旧缺省走同一条迁移路径。"""
+    import yaml
+
+    from loadn_webui import config as cfg
+    from loadn_webui import opc_bootstrap as ob
+    from loadn_webui import profile as profile_mod
+
+    data_root = tmp_path / "webui_home"
+    (data_root / "profiles").mkdir(parents=True)
+    v2 = profile_mod.TEAM_BUDGET_LEGACY_DEFAULTS[1]
+    assert v2["max_tokens"] == 20_000_000
+    legacy_block = profile_mod.team_budget_yaml(v2)
+    reg = "profiles:\n" + ob.TEAM_PROFILE_ENTRY.replace(profile_mod.team_budget_yaml(), legacy_block)
+    (data_root / "profiles" / "registry.yaml").write_text(reg, encoding="utf-8")
+    monkeypatch.setattr(cfg, "ROOT", data_root)
+    res = ob.ensure_team_profile()
+    assert res["budget_bumped"] is True
+    d = yaml.safe_load((data_root / "profiles" / "registry.yaml").read_text(encoding="utf-8"))
+    assert d["profiles"]["team"]["team_budget"] == profile_mod.TEAM_BUDGET_DEFAULT
+    profile_mod.reset_cache()

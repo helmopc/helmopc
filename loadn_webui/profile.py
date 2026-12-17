@@ -60,9 +60,16 @@ class Profile:
 # 团队预算熔断缺省（registry profiles.team.team_budget 的种子；引擎 TeamBudget 读 max_*，0=不限）。
 # 2026-12-17 从 40/4M/8h 上调：一轮三路只读审查子代理就吃 9M token，预算熔断把完工门
 # 要求的评审派单也拒了（两门互锁）。opencode 的 tokens 含 cache 读写，审查/大仓任务消耗快。
-TEAM_BUDGET_DEFAULT: dict = {"max_dispatch": 80, "max_tokens": 20_000_000, "max_hours": 16}
+# 2026-12-17 二次：token 20M→60M——用量改为 max_hours 兼任的滚动窗口（此前终身累计），
+# 一个重审查会话一天 7 次派单就是 31M，20M/窗仍会卡死；旧缺省（两代）升级时一次性抬到新缺省。
+TEAM_BUDGET_DEFAULT: dict = {"max_dispatch": 80, "max_tokens": 60_000_000, "max_hours": 16}
 # v0.7.99 写入的旧缺省（40/400 万/8）——升级时仍是它的条目一次性抬到 TEAM_BUDGET_DEFAULT（用户改过的不动）
 TEAM_BUDGET_LEGACY_DEFAULT: dict = {"max_dispatch": 40, "max_tokens": 4_000_000, "max_hours": 8}
+# 历代缺省（升级迁移识别用）：80/20M/16h 是 v0.7.101 的缺省（终身累计口径下不够用）
+TEAM_BUDGET_LEGACY_DEFAULTS: tuple[dict, ...] = (
+    TEAM_BUDGET_LEGACY_DEFAULT,
+    {"max_dispatch": 80, "max_tokens": 20_000_000, "max_hours": 16},
+)
 
 
 def team_budget_yaml(tb: dict | None = None, indent: str = "    ") -> str:

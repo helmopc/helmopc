@@ -296,6 +296,37 @@ def test_review_done_requires_review_after_last_work(tmp_path: Path):
     assert org_mod.session_team_usage(c, "s")[1] is True, "评审超时不抹掉此前的有效评审态"
 
 
+# ---------------------------------------------------------------- ⑩ 预算用量看滚动窗口（2026-12-17）
+def test_team_usage_window_counts_only_recent_runs(tmp_path: Path):
+    """window_hours>0 只累计窗口内启动的派单（此前终身累计——长寿会话迟早永久熔断：
+    7 次派单 31.4M token 即卡死，只能改配置解锁）；不传窗口/窗口=0 仍终身累计；
+    评审态看全史不受窗口影响。"""
+    from datetime import datetime, timedelta
+
+    from loadn_webui import org as org_mod
+    c = _open_db(tmp_path / "t.db")
+    old = (datetime.now(dt.UTC) - timedelta(hours=30)).isoformat(timespec="seconds")
+    new = (datetime.now(dt.UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
+
+    def run(name, at, tokens):
+        org_mod.record_agent_run(c, {"session_id": "s", "turn_id": 1, "prompt_hash": f"h-{name}-{at}",
+                                     "agent_name": name, "subagent_type": name, "status": "success",
+                                     "started_at": at, "duration_ms": 3_600_000,
+                                     "sub_session_id": f"sub-{name}-{at}",
+                                     "usage": {"input_tokens": tokens}})
+
+    run("陈默", old, 5_000_000)
+    run("周砚", new, 1_000_000)
+    used_all, reviewed_all = org_mod.session_team_usage(c, "s")
+    assert used_all["used_dispatch"] == 2 and used_all["used_tokens"] == 6_000_000, "不传窗口=终身累计"
+    used_16, reviewed_16 = org_mod.session_team_usage(c, "s", window_hours=16)
+    assert used_16["used_dispatch"] == 1 and used_16["used_tokens"] == 1_000_000, "窗口外的派单不计"
+    assert used_16["used_hours"] == 1.0
+    assert reviewed_16 is True and reviewed_all is True, "评审态看全史，不受窗口影响"
+    used_0, _ = org_mod.session_team_usage(c, "s", window_hours=0)
+    assert used_0["used_dispatch"] == 2, "max_hours=0（不限小时）时仍终身累计"
+
+
 # ---------------------------------------------------------------- ⑥⑩ 看板 / 日历路由
 async def _team_session(client, title: str) -> str:
     r = await client.post("/api/sessions", json={"title": title, "profile": "team"})

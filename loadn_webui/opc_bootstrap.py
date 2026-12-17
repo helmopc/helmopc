@@ -361,14 +361,17 @@ def ensure_team_profile() -> dict:
         out["why"] = "registry.yaml 不可解析，不动"
         return out
     if "team" in (data.get("profiles") or {}):
-        # 旧缺省预算（40/400 万/8）一次性抬到 TEAM_BUDGET_DEFAULT：一轮三路只读审查就用尽，
+        # 旧缺省预算（40/400 万/8；80/20M/16）一次性抬到 TEAM_BUDGET_DEFAULT：一轮三路只读审查就用尽，
         # 把完工门要求的评审派单也拒了（2026-12-17 实证）；用户改过的不动
         bumped = False
-        if (data["profiles"]["team"] or {}).get("team_budget") == profile_mod.TEAM_BUDGET_LEGACY_DEFAULT:
-            old_block = profile_mod.team_budget_yaml(profile_mod.TEAM_BUDGET_LEGACY_DEFAULT)
-            if old_block in text:
-                text = text.replace(old_block, profile_mod.team_budget_yaml())
-                bumped = True
+        cur_tb = (data["profiles"]["team"] or {}).get("team_budget")
+        for legacy in profile_mod.TEAM_BUDGET_LEGACY_DEFAULTS:
+            if cur_tb == legacy:
+                old_block = profile_mod.team_budget_yaml(legacy)
+                if old_block in text:
+                    text = text.replace(old_block, profile_mod.team_budget_yaml())
+                    bumped = True
+                break
         # 旧 team 条目缺控制面键 → 文本级加性补齐（先备份 .pre-team-gate.bak）
         new_text, missing = _patch_team_entry(text, data)
         if missing or bumped:

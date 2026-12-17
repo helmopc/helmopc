@@ -170,6 +170,7 @@ class TeamBudget:
         self.used_dispatch = _int_or_none(d.get("used_dispatch")) or 0
         self.used_tokens = _int_or_none(d.get("used_tokens")) or 0
         self.used_hours = float(d.get("used_hours") or 0) or 0.0
+        self.window_hours = float(d.get("window_hours") or 0) or 0.0   # 宿主用量窗口（0=终身累计）
 
     @classmethod
     def from_env(cls) -> TeamBudget:
@@ -199,9 +200,10 @@ class TeamBudget:
         return 0.8 <= self._ratio() < 1.0
 
     def note(self) -> str:
+        win = f"（近 {self.window_hours:g}h 滚动窗口）" if self.window_hours else ""
         return (f"[团队预算] 已用 派单 {self.used_dispatch}/{self.max_dispatch or '∞'}、"
                 f"token {self.used_tokens}/{self.max_tokens or '∞'}、"
-                f"小时 {self.used_hours:.2f}/{self.max_hours or '∞'}")
+                f"小时 {self.used_hours:.2f}/{self.max_hours or '∞'}{win}")
 
     def record(self, duration_s: float, usage: dict) -> None:
         self.used_dispatch += 1

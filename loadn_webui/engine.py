@@ -366,10 +366,12 @@ def _team_engine_env(sid: str, prof, *, engine: str) -> dict:
         return out
     try:
         from loadn_webui.org import session_team_usage
-        with db_mod.conn() as c:
-            used, reviewed = session_team_usage(c, sid)
         budget = {k: (int(tb.get(k) or 0)) for k in ("max_dispatch", "max_tokens", "max_hours")}
+        # 用量按 max_hours 兼任的滚动窗口汇总（2026-12-17：此前终身累计，长寿会话迟早永久熔断）
+        with db_mod.conn() as c:
+            used, reviewed = session_team_usage(c, sid, window_hours=budget.get("max_hours"))
         budget.update(used)
+        budget["window_hours"] = budget.get("max_hours") or 0
         out["LOADN_TEAM_BUDGET"] = json.dumps(budget, ensure_ascii=False)
         out["LOADN_TEAM_REVIEW_DONE"] = "1" if reviewed else "0"
     except Exception:                                  # noqa: BLE001 可观测层失败不伤 turn

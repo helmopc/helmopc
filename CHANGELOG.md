@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- **团队预算熔断口径修复（2026-12-17，用户「别的任务还总是被预算卡」）**：`used_*` 此前按会话**终身**累计 `agent_runs`——`max_hours=16` 名不副实，长寿会话迟早永久熔断（实证：一会话 7 次派单 31.4M token 即卡死，只能改配置解锁）。现改为**滚动窗口，窗长 = `max_hours`**（只累计最近 N 小时内启动的派单；`max_hours=0` 不限时仍终身累计），回传头尾缀「（近 Nh 滚动窗口）」；缺省 token 上限 2000 万→6000 万（一个重审查会话一天就能到 31M）；两代旧缺省（40/4M/8、80/20M/16）升级时一次性抬到新缺省，用户改过的不动。对赌：窗口内/外派单计数、评审态不受窗口影响、v2 旧缺省迁移。
+
 - **桌面产件链修复（2026-12-17 开源项目自检；v0.7.101 Release 资产为 0 的根因）**：`desktop/shell` 是 cargo 工作区根，产物落在 `desktop/shell/target/<triple>/release/bundle/`，此前产件门与上传都盯 `src-tauri/target/`——干净检出里壳编成功产件也永远「不在位」（mac「无 bundle 目录」同因）。产件门改为仓内脚本 `desktop/image/bundle-gate.sh`（显式关 `-e`/pipefail：此前失败分支里 grep 无命中即被杀，诊断从未到达 annotations），产件门红时也把 `build.log` 上传为 artifact；三份 desktop workflow 声明最小 `permissions: contents: read`；全仓 `actions/checkout` v4→v7（Node 20 弃用告警）。
 - **文档**：`docs/CONFIG.md` 补 18 个源码读取但未记录的环境变量（用户面 `LOADN_LANG`/`LOADN_SEARCH_*`/`LOADN_VAULT_KEY`/`LOADN_DEPLOY_ROOT`/`LOADN_OPENCODE_BIN`/`LOADN_LSP_SERVERS`/`LOADN_CACHE_WARM*`/`LOADN_BROWSER_SID`/`ANTHROPIC_API_KEY`；开发/测试用 cassette/fake/`LOADN_TEST_NO_SCHEDULER`/evals 旋钮）。
 - **测试夹具**：`tests/e2e/cli_e2e.py`、`tui_e2e.py` 去掉作者机器路径——fake 控制目录缺省指向仓内 `tests/fixtures/fake_cli_e2e/`（`LOADN_E2E_FAKE_DIR`/`LOADN_E2E_BIN` 可覆盖），`pexpect` 进 dev extras。

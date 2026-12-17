@@ -13,6 +13,7 @@ import json
 import random
 import re
 import sqlite3
+from datetime import UTC
 from pathlib import Path
 
 from . import db as db_mod
@@ -1181,12 +1182,35 @@ def _iso_days_ago(days: int) -> str:
     return (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=days)).isoformat(timespec="seconds")
 
 
-def session_team_usage(c: sqlite3.Connection, sid: str) -> tuple[dict, bool]:
-    """会话累计派单用量（预算基线）与「评审岗已成功派发」标记（团队复查 C2/C4）。
+def session_team_usage(c: sqlite3.Connection, sid: str,
+                      window_hours: float | None = None) -> tuple[dict, bool]:
+    """会话派单用量（预算基线）与「评审岗已成功派发」标记（团队复查 C2/C4）。
 
     评审态看时效（2026-12-16 团队流程修复）：评审成功派发的时刻必须不早于最后一个
-    工人派单——评审之后又有修复/新派单，完工门仍要求复审（此前一旦派过评审永久放行）。"""
+    工人派单——评审之后又有修复/新派单，完工门仍要求复审（此前一旦派过评审永久放行）。
+
+    用量看窗口（2026-12-17 预算口径修复）：window_hours>0 时只累计最近 window_hours 小时内
+    启动的派单。此前是会话**终身**累计——max_hours=16 名不副实，长寿会话迟早永久熔断
+    （实证：一会话 7 次派单 31.4M token 即卡死，只能改配置解锁）；窗口以 max_hours 兼任，
+    max_hours=0（不限小时）时仍终身累计。评审态不受窗口影响。"""
+    from datetime import datetime, timedelta
+
     from loadn.constants import TEAM_REVIEWER_TYPES
+    cutoff = None
+    if window_hours and float(window_hours) > 0:
+        cutoff = datetime.now(UTC) - timedelta(hours=float(window_hours))
+
+    def _in_window(at: str) -> bool:
+        if cutoff is None:
+            return True
+        try:
+            t = datetime.fromisoformat(at)
+        except (TypeError, ValueError):
+            return True                      # 时间戳异常不吞用量（宁可多算）
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=UTC)
+        return t >= cutoff
+
     used = {"used_dispatch": 0, "used_tokens": 0, "used_hours": 0.0}
     last_work_at, last_review_at = "", ""
     for r in c.execute(
@@ -1194,17 +1218,18 @@ def session_team_usage(c: sqlite3.Connection, sid: str) -> tuple[dict, bool]:
             " WHERE session_id=?", (sid,)):
         if r["status"] == "running":
             continue
-        used["used_dispatch"] += 1
-        used["used_hours"] += float(r["duration_ms"] or 0) / 3_600_000.0
-        if r["usage_json"]:
-            try:
-                u = json.loads(r["usage_json"])
-                used["used_tokens"] += int(sum((u.get(k) or 0) for k in (
-                    "input_tokens", "cache_read_input_tokens",
-                    "cache_creation_input_tokens", "output_tokens")))
-            except (ValueError, TypeError):
-                pass
         at = str(r["started_at"] or "")
+        if _in_window(at):
+            used["used_dispatch"] += 1
+            used["used_hours"] += float(r["duration_ms"] or 0) / 3_600_000.0
+            if r["usage_json"]:
+                try:
+                    u = json.loads(r["usage_json"])
+                    used["used_tokens"] += int(sum((u.get(k) or 0) for k in (
+                        "input_tokens", "cache_read_input_tokens",
+                        "cache_creation_input_tokens", "output_tokens")))
+                except (ValueError, TypeError):
+                    pass
         if r["subagent_type"] in TEAM_REVIEWER_TYPES:
             if r["status"] == "success" and at > last_review_at:
                 last_review_at = at
