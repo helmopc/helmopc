@@ -291,19 +291,24 @@ def on_result(cwd: Path, task_id: str, status: str, handoff_ok: bool | None,
                  "role": "review" if is_reviewer else "work"}
         t.setdefault("dispatches", []).append(entry)
     is_review_run = entry.get("role") == "review"
+    # 轮次上限但五节交接合规 = 已交付：看板跟踪的是交付，不是引擎终止形态（完工门/反思
+    # 检查点等引擎注入会把子代理推过上限；2026-12-17 会话 20261027_0009 实证 handoff_ok=1
+    # 仍按失败记账→重派计次）。只改看板记账，dispatches/history 仍如实记 error_max_turns。
+    salvaged = status == "error_max_turns" and handoff_ok is True
+    eff = "success" if salvaged else status
     new, note = prev, ""
     if is_review_run:
-        if status == "success" and blocked:
+        if eff == "success" and blocked:
             if prev != "todo":
                 new = "todo"          # 评审未通过：回原岗重做（done 也重开；不设 blocked=等外部）
             note = f"评审未通过（{agent_name}）：回原岗修复后重派/复审"
-        elif status == "success" and handoff_ok is False:
+        elif eff == "success" and handoff_ok is False:
             note = f"评审回传（{agent_name}）契约未过——建议重派评审"
-        elif status != "success":
+        elif eff != "success":
             note = f"评审派单失败：{status}（{agent_name}）——任务状态未动"
         else:
             note = f"评审已回传（{agent_name}）：通过/受限通过见评审文，确认后 update done"
-    elif status == "success":
+    elif eff == "success":
         if blocked:
             new, note = "blocked", f"{agent_name} 回传阻塞（首行「阻塞：」）——等输入/裁决后重派"
         elif handoff_ok is False:
@@ -312,6 +317,8 @@ def on_result(cwd: Path, task_id: str, status: str, handoff_ok: bool | None,
             new, note = "review", f"{agent_name} 已交付，待评审"
     else:
         new, note = "todo", f"派单失败：{status}（{agent_name}）——重派计退回次数"
+    if salvaged:
+        note = (note or "") + f"（{status}：轮次上限后五节交接合规，按已交付计，不计退回）"
     if new != prev:
         t["status"] = new
     if note:

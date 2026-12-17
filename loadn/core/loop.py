@@ -798,6 +798,13 @@ class AgentCore:
         if _tg.gate_enabled():
             if self._grind_nudges >= _tg.TEAM_GATE_MAX_NUDGES:
                 return None
+            # 子会话（派单出去的员工/评审员）不过团队门：门读的是 lead 工作区的任务单，
+            # 评审员自己的任务按设计就是 doing（派单即置 doing），子代理工具集里又没有
+            # TeamTask 根本无法合规——此前评审员每发出五节终稿即被打回续战，空耗轮次直到
+            # error_max_turns，有效结果按失败记账（2026-12-17 会话 20261027_0009：12 次派单
+            # 全部「达到轮次上限」，仅 1 次落盘）。任务单终态由 lead 收口。
+            if getattr(self.session, "parent_id", ""):
+                return None
             # 派发记录：优先 SubagentManager；装配时只挂了 TaskTool（未传 subagents）
             # 的形态从工具本体取 manager——两者都缺=本轮没派单
             _mgr = self.subagents if self.subagents is not None else \

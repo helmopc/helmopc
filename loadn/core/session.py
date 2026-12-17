@@ -6,6 +6,7 @@ SessionState（todos/compact_points 等重放重建）。messages_for_turn 每�
 """
 from __future__ import annotations
 
+import json
 import uuid as uuid_mod
 from pathlib import Path
 
@@ -17,10 +18,26 @@ from loadn.types import Message, SessionState
 class SessionManager:
     def __init__(self, session_id: str, cwd: Path, home: Path | None = None) -> None:
         self.session_id = session_id
+        # 父会话 id：派单出去的员工/评审员子会话与 fork 非空——团队完工门据此放行子代理
+        # （任务单终态是 lead 的事；此前 parent 只落在 init 事件/索引库，loop 拿不到）
+        self.parent_id = ""
         self.cwd = Path(cwd)
         self.transcript = TranscriptStore(session_id, home=home)
         self.state = SessionState()
+        self.parent_id = self._init_parent()
         self._replay_state()
+
+    def _init_parent(self) -> str:
+        """从 transcript 首行 init 事件恢复 parent（只读首行，不全量重放；无/坏文件=空串）。"""
+        try:
+            with self.transcript.path.open("r", encoding="utf-8") as f:
+                first = f.readline()
+            ev = json.loads(first) if first.strip() else {}
+            if ev.get("type") != "init":
+                return ""
+            return str((ev.get("payload") or {}).get("parent") or "")
+        except (OSError, ValueError, AttributeError):
+            return ""
 
     # ------------------------------------------------------------ 构造
     @classmethod
@@ -28,6 +45,7 @@ class SessionManager:
                parent_id: str = "", session_id: str | None = None) -> SessionManager:
         sid = session_id or str(uuid_mod.uuid4())
         sm = cls(sid, cwd, home=home)
+        sm.parent_id = parent_id or ""
         sm.transcript.append("init", {"title": title, "cwd": str(cwd),
                                       "parent": parent_id}, fsync=True)
         cls._db_upsert(sm, title, parent_id)

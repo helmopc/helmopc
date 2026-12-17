@@ -711,3 +711,68 @@ async def test_timeline_and_calendar_routes(client):
     run_entries = [e for e in cal["entries"] if e["kind"] == "run"]
     assert run_entries and run_entries[0]["task"] == "T1" and run_entries[0]["agent"] == "陈默"
     assert (await client.get("/api/team/calendar?sid=nope")).status_code == 404
+
+
+# ---------------------------------------------------------------- ⑮ 评审员派单「达到轮次上限」根治（2026-12-17）
+def test_team_gate_skips_subagent_session(tmp_path: Path, monkeypatch):
+    """派单出去的子会话不过团队完工门。实证（会话 20261027_0009：12 次派单全部 error_max_turns、
+    仅 1 次落盘）：评审员按要求 Read+Write 后发出五节终稿，门读 lead 工作区任务单看到评审员
+    自己的任务 doing（派单即置 doing）→ 打回续战；子代理工具集里没有 TeamTask 根本无法合规
+    → 空耗轮次到上限，有效结果按失败记账。lead 自己仍照常把关；resume 也恢复 parent。"""
+    from loadn.core.loop import AgentCore, LoopSettings, TurnSummary
+    from loadn.core.session import SessionManager
+    monkeypatch.setenv("LOADN_TEAM_GATE", "1")
+    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    (tmp_path / "work" / "team").mkdir(parents=True)
+    (tmp_path / "work" / "team" / "tasks.json").write_text(
+        json.dumps({"tasks": [{"id": "T29", "title": "独立评审", "status": "doing"}]}),
+        encoding="utf-8")
+    s = TurnSummary()
+    s.num_turns, s.duration_s = 3, 10.0
+    lead = AgentCore(provider=H.ScriptedProvider([]), tools={},
+                     session=SessionManager.create(tmp_path), cwd=tmp_path,
+                     settings=LoopSettings(max_turns=5))
+    assert lead.session.parent_id == ""
+    gate = lead._completion_gate("评审", ["## 结论\n受限通过"], s)
+    assert gate and "团队完工门未过" in gate and "T29" in gate       # lead：照常把关
+    sub = AgentCore(provider=H.ScriptedProvider([]), tools={},
+                    session=SessionManager.create(tmp_path, parent_id=lead.session.session_id),
+                    cwd=tmp_path, settings=LoopSettings(max_turns=4))
+    assert sub.session.parent_id == lead.session.session_id
+    assert sub._completion_gate("评审", ["## 结论\n受限通过"], s) is None   # 子会话：终稿即放行
+    assert SessionManager.resume(sub.session.session_id, tmp_path).parent_id == lead.session.session_id
+
+
+async def test_on_result_max_turns_with_valid_handoff_counts_as_delivered(tmp_path: Path):
+    """兜底：error_max_turns 但五节交接合规 → 看板按已交付记账（看板跟踪的是交付，不是引擎
+    终止形态）；agent_runs 仍如实记 error_max_turns。契约未过/未校验照旧按失败。"""
+    from loadn.core import team_task as _tt
+    from loadn.core.team_task import TeamTaskTool, load_tasks
+    tool = TeamTaskTool(tmp_path)
+    await tool.execute({"action": "create", "id": "T1", "owner": "陈默", "title": "写 A",
+                        "contract": "a.md"}, None)
+    await tool.execute({"action": "create", "id": "T2", "owner": "顾长风", "title": "评审",
+                        "contract": "评审结论"}, None)
+    _tt.on_dispatch(tmp_path, "T1", "陈默")
+    # T2 先经工人交付进 review，再派评审员（评审派单只对 review/done/failed 态生效）
+    _tt.on_dispatch(tmp_path, "T2", "陈默")
+    _tt.on_result(tmp_path, "T2", "success", True, False, "陈默")
+    _tt.on_dispatch(tmp_path, "T2", "周砚", is_reviewer=True)
+    assert next(t for t in load_tasks(tmp_path) if t["id"] == "T2")["status"] == "review"
+    # 工人：轮次上限但契约合规 → review（待评审），不回 todo、不计退回
+    t1 = load_tasks(tmp_path)[0]
+    assert t1["status"] == "doing"
+    assert _tt.on_result(tmp_path, "T1", "error_max_turns", True, False, "陈默") == "review"
+    t1 = load_tasks(tmp_path)[0]
+    assert t1["dispatches"][0]["result"] == "error_max_turns" and "轮次上限" in t1["note"]
+    assert int(t1.get("retries") or 0) == 0
+    # 评审员：轮次上限但契约合规 → 状态不动 + 「评审已回传」，不再记「派单失败」
+    assert _tt.on_result(tmp_path, "T2", "error_max_turns", True, False, "周砚",
+                         is_reviewer=True) is None
+    t2 = next(t for t in load_tasks(tmp_path) if t["id"] == "T2")
+    assert "评审已回传" in t2["note"] and "派单失败" not in t2["note"]
+    # 契约未过 / 未校验：照旧按失败
+    _tt.on_dispatch(tmp_path, "T1", "陈默")
+    assert _tt.on_result(tmp_path, "T1", "error_max_turns", False, False, "陈默") == "todo"
+    _tt.on_dispatch(tmp_path, "T1", "陈默")
+    assert _tt.on_result(tmp_path, "T1", "error_max_turns", None, False, "陈默") == "todo"
