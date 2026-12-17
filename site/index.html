@@ -303,7 +303,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <header id="top">
   <div class="bg-grid"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
   <div class="wrap">
-    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.7.101 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+</span></div>
+    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.7.102 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+</span></div>
     <h1 data-i18n-html="h1">自研编码 Agent 引擎，<br><span class="grad">可自托管的多会话 Agent 平台</span></h1>
     <p class="hero-sub" data-i18n-html="hero_sub">一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，获得具备工具、MCP、子代理、会话持久化与上下文压缩的完整 agent。CLI 原生兼容 Claude Code <b>stream-json</b> 契约，既有宿主可作为子进程引擎直接替换。</p>
     <div class="motto" data-i18n="motto">天行健，OldMan；地势坤，LoadN。</div>
@@ -635,11 +635,20 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     <div class="sec-head reveal">
       <span class="kicker">Releases</span>
       <h2 data-i18n="cl_h">更新日志</h2>
-      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.7.101（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
+      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.7.102（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
     </div>
     <div class="rel reveal">
       <div class="rel-row latest">
-        <div class="rel-meta"><span class="rel-tag">v0.7.101</span><span class="rel-date">2026-12-17</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <div class="rel-meta"><span class="rel-tag">v0.7.102</span><span class="rel-date">2026-12-17</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r102a"><b>回放 / 实时渲染同构</b>：回放历史消息与实时渲染走同一套布局——容器零规则丢间距、相邻正文块不合并、任务目录浮层盖住聊天区三处根因修复，浏览器对赌 live / 回放 / 重载三态一致；多分辨率走查 11 视口 × 13 页零横向溢出，窄屏台账卡、组织卡按钮、团队看板竖排修复。</li>
+          <li data-i18n-html="r102b"><b>评审员派单「达到轮次上限」根治</b>：团队完工门不再打在派单出去的员工 / 评审员身上（此前评审员发出五节终稿即被打回续战直到轮次耗尽，有效结果按失败记账）；轮次上限但五节交接合规的回传按已交付计，不计退回。</li>
+          <li data-i18n-html="r102c"><b>团队预算熔断改滚动窗口</b>：只累计最近 N 小时内启动的派单（窗长 = 小时上限），长寿会话不再永久熔断；缺省 80 次 / 6000 万 token / 16 小时（两代旧缺省升级时一次性抬到新缺省，用户改过的不动）。</li>
+          <li data-i18n-html="r102d"><b>官网源入仓 + 截图零真实数据重拍 + 运维门禁</b>：官网源收口到仓内 site/ 并接 GitHub Pages 工作流；README / 官网 15 张截图与两张演示 GIF 用临时实例重拍（不再含真实会话内容）；release build 记 schema_rev（回滚门禁真正生效）、四例「全量才红」用例根治、定时突变门真因修复、桌面产件链修复。</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.7.101</span><span class="rel-date">2026-12-17</span></div>
         <ul class="rel-items">
           <li data-i18n-html="r101a"><b>团队多任务流程修复批</b>：派单账幂等键含子会话（同一 turn 同 prompt 的不同派单不再被合并成一行）；任务单状态机不变量「doing ⇔ 此刻有派单在跑」，超时/失败/契约未过回到 todo；重做计次封口——累计 3 次自动升级给用户，不再能被绕过。</li>
           <li data-i18n-html="r101b"><b>日历与看板</b>：日历按本地日期归日、翻月参数修复（此前历史月份永远空白）、在跑派单条目延伸到当下并每 60s 刷新；看板接力顺序改拓扑排序，「全部成功」排除契约未过，契约未过显式 ⚠。</li>
@@ -830,7 +839,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     </div>
     <div class="foot-base">
       <span>© 2026 loadn-ai · Apache-2.0</span>
-      <span>v0.7.101 · 2026-12-17</span>
+      <span>v0.7.102 · 2026-12-17</span>
     </div>
   </div>
 </footer>
@@ -838,7 +847,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <script>
 const I18N = {
 zh: {
-  badge:"v0.7.101 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+",
+  badge:"v0.7.102 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+",
   h1:'自研编码 Agent 引擎，<br><span class="grad">可自托管的多会话 Agent 平台</span>',
   hero_sub:'一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，获得具备工具、MCP、子代理、会话持久化与上下文压缩的完整 agent。CLI 原生兼容 Claude Code <b>stream-json</b> 契约，既有宿主可作为子进程引擎直接替换。',
   motto:"天行健，OldMan；地势坤，LoadN。",
@@ -899,7 +908,7 @@ zh: {
   cta_h:"开始自托管部署", cta_p:"数据不出你的机器；任选端点与模型。一条命令起步。", cta_btn:"前往 GitHub",
   foot_d:"纯 Python 编码 Agent 引擎与可自托管多会话 Agent 平台。引擎拼搏，平台承载。",
   fc1:"产品", fc1a:"loadn 引擎", fc1b:"loadn-web 平台", fc1c:"更新日志", fc2:"文档", fc2a:"配置参考", fc3:"生态",
-  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.7.101（PyPI 同步）。完整历史见仓库 CHANGELOG。",
+  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.7.102（PyPI 同步）。完整历史见仓库 CHANGELOG。",
   rel_latest:"最新", rel_batch:"稳定性止血批", rel_more:"完整更新日志（仓库 CHANGELOG）",
   r84a:"<b>审批批准即注码</b>：在 Web 上批准后，一次性确认码由平台自动送进会话（插进正在运行的轮次或排到下一轮）；打开或回到会话时自动补拉待处理审批。",
   r84b:"<b>规划模式升级</b>：新会话默认「自动」档——复杂任务先出结构化计划卡；规划轮只读由平台强制；计划卡可「打回修改」，修订后再执行。",
@@ -914,6 +923,10 @@ zh: {
   r101b:"<b>日历与看板</b>：日历按本地日期归日、翻月参数修复（此前历史月份永远空白）、在跑派单条目延伸到当下并每 60s 刷新；看板接力顺序改拓扑排序，「全部成功」排除契约未过，契约未过显式 ⚠。",
   r101c:"<b>团队预算熔断可配 + 缺省上调</b>：管理中心 → 设置 → 收敛度新增派单 / token / 小时三个输入（此前只能手改 registry.yaml）；缺省 80 次 / 2000 万 token / 16 小时。",
   r101d:"<b>改进清单 P0 批</b>：后台任务持引用（重启恢复三路径不再可能被 GC 中途回收）、canary / admit 失败不再静默、dependabot 10 个 PR 合入 + npm audit 门、突变脚本加固（脏树拒跑 / 信号兜底还原 / 收尾复核零变更）、桌面产件门诊断重排。",
+  r102a:"<b>回放 / 实时渲染同构</b>：回放历史消息与实时渲染走同一套布局——容器零规则丢间距、相邻正文块不合并、任务目录浮层盖住聊天区三处根因修复，浏览器对赌 live / 回放 / 重载三态一致；多分辨率走查 11 视口 × 13 页零横向溢出，窄屏台账卡、组织卡按钮、团队看板竖排修复。",
+  r102b:"<b>评审员派单「达到轮次上限」根治</b>：团队完工门不再打在派单出去的员工 / 评审员身上（此前评审员发出五节终稿即被打回续战直到轮次耗尽，有效结果按失败记账）；轮次上限但五节交接合规的回传按已交付计，不计退回。",
+  r102c:"<b>团队预算熔断改滚动窗口</b>：只累计最近 N 小时内启动的派单（窗长 = 小时上限），长寿会话不再永久熔断；缺省 80 次 / 6000 万 token / 16 小时（两代旧缺省升级时一次性抬到新缺省，用户改过的不动）。",
+  r102d:"<b>官网源入仓 + 截图零真实数据重拍 + 运维门禁</b>：官网源收口到仓内 site/ 并接 GitHub Pages 工作流；README / 官网 15 张截图与两张演示 GIF 用临时实例重拍（不再含真实会话内容）；release build 记 schema_rev（回滚门禁真正生效）、四例「全量才红」用例根治、定时突变门真因修复、桌面产件链修复。",
   r100a:"<b>多智能体协作展示与执行机制</b>：参与者 chips 跨轮聚合（此前只渲染焦点轮，跨轮参与者消失）；<code>Task(team_task=…)</code> 派单↔任务单联动——派发即把任务置 doing，回传按结果自动落 review / blocked / 退回。",
   r100b:"<b>团队面板</b>：看板 / 协作时间线（同一行=同一个人，重叠=同时在跑）/ 日历 / 接力顺序一屏可见；产物 tab 计数不再折行。",
   r99a:"<b>团队功能复查五批改进</b>：种子员工空字段回填 + 定义陈旧检测、岗位矩阵（tools / bash 模式 / 风险级）预览与一键对齐、组织页「未设限 / 出勤中 / 风险级」徽标与近 30 天派单统计。",
@@ -955,7 +968,7 @@ zh: {
   title:"loadn — 编码 Agent 引擎与可自托管多会话 Agent 平台"
 },
 en: {
-  badge:"v0.7.101 · released 2026-12-17 · Apache-2.0 · Python 3.11+",
+  badge:"v0.7.102 · released 2026-12-17 · Apache-2.0 · Python 3.11+",
   h1:'A self-contained coding-agent engine,<br><span class="grad">grown into a self-hostable platform</span>',
   hero_sub:'One <b>pip install</b>, any Anthropic-form or OpenAI-compatible endpoint, and you get a full agent with tools, MCP, subagents, session persistence, and context compaction. The CLI natively speaks the Claude Code <b>stream-json</b> dialect — existing harnesses can drive it as a drop-in subprocess engine.',
   motto:"As heaven moves with vigor — OldMan; as earth lies receptive — LoadN.",
@@ -1017,7 +1030,7 @@ en: {
   cta_btn:"GitHub", 
   foot_d:"A pure-Python coding-agent engine and self-hostable multi-session agent platform. The engine strives; the platform bears.",
   fc1:"Product", fc1a:"loadn engine", fc1b:"loadn-web platform", fc1c:"Changelog", fc2:"Docs", fc2a:"Configuration reference", fc3:"Ecosystem",
-  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.7.101 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
+  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.7.102 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
   rel_latest:"Latest", rel_batch:"Stability batch", rel_more:"Full changelog (repository CHANGELOG)",
   r84a:"<b>Approvals inject the code for you</b>: approving on the Web delivers the one-time confirm code into the session automatically (steered into the running turn or queued next); pending approvals are re-pulled when you open or return to a session.",
   r84b:"<b>Plan mode upgraded</b>: new sessions default to “auto” — complex tasks produce a structured plan card first; the plan turn is read-only by platform enforcement; send a plan back with notes before it runs.",
@@ -1032,6 +1045,10 @@ en: {
   r101b:"<b>Calendar and board</b>: calendar days grouped by local date, month-navigation parameter fixed (history months were always empty), running dispatches extend to now and refresh every 60s; board relay order is topologically sorted, all-succeeded excludes failed handoffs, failed handoffs are flagged ⚠.",
   r101c:"<b>Team budget circuit-breaker configurable + defaults raised</b>: Admin → Settings → Convergence gains dispatches / tokens / hours inputs (previously registry.yaml only); defaults 80 dispatches / 20M tokens / 16h.",
   r101d:"<b>Improvement backlog P0 batch</b>: background tasks hold references (the three restart-recovery paths can no longer be GC-ed mid-flight), canary / admit failures are no longer silent, 10 dependabot PRs merged + an npm audit gate, mutation harness hardened (dirty-tree refusal / signal-safe restore / zero-change post-check), desktop bundle-gate diagnostics reordered.",
+  r102a:"<b>Replay / live rendering parity</b>: replayed history now uses the same layout as live rendering — three root causes fixed (container with zero CSS rules losing gaps, adjacent text blocks not merged, task-outline popover covering the chat); a browser test pins live / replay / reload to the same shape; visual walkthrough across 11 viewports × 13 pages with zero horizontal overflow, narrow-screen ledger cards, org-card buttons and team board fixed.",
+  r102b:"<b>Reviewer dispatches hitting the turn limit — root cause fixed</b>: the team completion gate no longer nudges dispatched workers / reviewers (previously a reviewer's finished five-section review was sent back for more turns until the limit, then recorded as a failure); a result that hits the turn limit but passes the handoff contract now counts as delivered, with no retry charged.",
+  r102c:"<b>Team budget circuit-breaker becomes a rolling window</b>: only dispatches started within the last N hours count (window = hour limit), long-lived sessions no longer trip permanently; defaults 80 dispatches / 60M tokens / 16h (two legacy defaults migrate to the new one on upgrade; user-edited values untouched).",
+  r102d:"<b>Website source in-repo + screenshots re-shot with zero real data + ops gates</b>: site source now lives in site/ with a GitHub Pages workflow; 15 README / site screenshots and two demo GIFs re-shot on a throwaway instance (no real session content); release build records schema_rev (rollback gate actually works), four full-suite-only flakes fixed, scheduled mutation gate root cause fixed, desktop bundle chain fixed.",
   r100a:"<b>Multi-agent collaboration: visibility and execution mechanics</b>: participant chips aggregate across turns (previously only the focused turn, so cross-turn participants vanished); <code>Task(team_task=…)</code> links dispatches to task cards — dispatching sets the card to doing, the handoff result automatically moves it to review / blocked / returned.",
   r100b:"<b>Team panel</b>: board / collaboration timeline (one row per person, overlapping bars = running concurrently) / calendar / relay order on one screen; artifact tab count no longer wraps.",
   r99a:"<b>Team feature review, five batches of improvements</b>: seed-employee empty fields backfilled + stale-definition detection, role matrix (tools / bash mode / risk tier) preview and one-click alignment, org page unrestricted / on-duty / risk-tier badges and 30-day dispatch stats.",

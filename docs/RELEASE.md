@@ -82,12 +82,20 @@ git push origin main && git push origin v0.7.83
 
 `.github/workflows/release.yml` 监听 `v*` tag 推送：
 
-1. **建 GitHub Release**（`generate_release_notes` 按 commit/PR 自动
-   生成 notes，无需手写）；
+1. **建 GitHub Release（draft）**（`generate_release_notes` 按 commit/PR 自动
+   生成 notes，无需手写）——tag push 时只建 **draft**，由 desktop.yml 的 release job
+   挂上 dmg/msi 后 `gh release edit --draft=false` 发布。原因（v0.7.96–v0.7.102 资产
+   恒为 0 的第二道墙，2026-12-18 v0.7.102 实证）：GITHUB_TOKEN 建的 Release 一经
+   published 即 **immutable**，桌面链晚 ~12 分钟上传会被「Cannot upload asset to an
+   immutable release」拒。dispatch 补建历史 tag 没有桌面链跟随，直接 published；
 2. 同链 **publish-pypi** job → 构建 sdist/wheel（先把 ui/dist、prompts、profiles
    拷进包数据）→ Trusted Publishing（OIDC）发 PyPI；
-3. `desktop.yml` 同样监听 `v*` tag：构建 macOS dmg / Windows msi 并挂到该
-   Release（只进 Release 附件，不进 PyPI）。
+3. `desktop.yml` 同样监听 `v*` tag：构建 macOS dmg / Windows msi，release job
+   `always()` 跑——有产件就 `gh release upload`，然后发布 Release，**最后**才过产件门
+   （无 dmg/msi 则 job 红，但 Release 不停留在 draft）。
+
+发版后核：Release 页 assets 应有 dmg+msi（`GET /repos/{owner}/{repo}/releases/tags/vX.Y.Z`
+的 `assets` 长度 ≥ 2）；为 0 看 desktop.yml release job 的 annotations。
 
 > 历史教训（v0.7.30 前后）：PyPI 发布曾挂在 `on: release` 触发的
 > publish.yml 上，但 GITHUB_TOKEN 创建的 Release 其 `published` 事件

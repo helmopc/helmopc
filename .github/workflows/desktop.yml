@@ -151,24 +151,50 @@ jobs:
           retention-days: 14
 
   release:
-    # tag 推送时把 dmg/msi 挂上 GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # tag 推送时把 dmg/msi 挂上 GitHub Release，再把 release.yml 建的 draft 发布。
+    # 2026-12-18 v0.7.102 实证：产件门修好后四 job 全绿、dmg/msi 已产出，上传却撞
+    # 「Cannot upload asset to an immutable release」——GITHUB_TOKEN 建的 Release 一经
+    # published 即 immutable，而本链比 release.yml 晚 ~12 分钟。故 release.yml 对 tag push
+    # 只建 draft，由本 job 上传后 publish。always()：macos/windows 失败也跑——先把
+    # Release 发布出去（不停在 draft），产件门放在 publish 之后红出来。
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     needs: [macos, windows]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 #v8
         with:
           pattern: loadn-*
           merge-multiple: true
           path: dist
-      - name: 产件门（dist 空 = 挂不上附件，红）
+          if-no-files-found: ignore
+      - name: 上传 dmg/msi 到 draft Release（有则传）
         run: |
-          ls -la dist/
-          if ! compgen -G "dist/*.dmg" > /dev/null && ! compgen -G "dist/*.msi" > /dev/null; then
-            echo "NO_BUNDLE_ARTIFACTS：dist 下无 dmg/msi——Release 会挂空"
+          ls -la dist/ || true
+          shopt -s nullglob
+          files=(dist/*.dmg dist/*.msi)
+          if [ ${#files[@]} -gt 0 ]; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            echo "无 dmg/msi 可上传（看 macos/windows job 是否失败）"
+          fi
+      - name: 发布 Release（draft → published；release.yml 没建则补建）
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release.yml 未建 Release，补建"
+            gh release create "$TAG" --generate-notes --draft
+          fi
+          gh release edit "$TAG" --draft=false
+          gh release view "$TAG" --json isDraft,assets --jq '"draft=\(.isDraft) assets=\(.assets|length)"'
+      - name: 产件门（无 dmg/msi = Release 挂空，红）
+        run: |
+          shopt -s nullglob
+          files=(dist/*.dmg dist/*.msi)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "NO_BUNDLE_ARTIFACTS：dist 下无 dmg/msi——Release 已发布但无附件"
             exit 1
           fi
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 #v3
-        with:
-          files: dist/*

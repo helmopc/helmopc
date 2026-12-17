@@ -1,5 +1,6 @@
 # GitHub Release 自动化：推 vX.Y.Z tag → 自动建 Release（含自动生成
-# notes）→ 同链发 PyPI（Trusted Publishing/OIDC）。
+# notes；tag push 时先建 draft，由 desktop.yml 挂上 dmg/msi 后发布）→ 同链发 PyPI
+# （Trusted Publishing/OIDC）。
 # 事后补建历史 tag 的 Release：Actions → release → Run workflow 填 tag
 # （dispatch 只补 Release 页，不重发 PyPI）。
 name: release
@@ -28,7 +29,12 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           generate_release_notes: true   # 按 commit/PR 自动生成 notes
-          draft: false
+          # tag push 只建 draft：GITHUB_TOKEN 建的 Release 一经 published 即 immutable，
+          # 而 desktop.yml 的 dmg/msi 要 ~12 分钟后才到（v0.7.96–v0.7.102 资产恒为 0 的第二道墙：
+          # 产件门修好后上传被「Cannot upload asset to an immutable release」拒）。
+          # 由 desktop.yml 的 release job 上传后 `gh release edit --draft=false` 发布；
+          # dispatch 补建历史 tag 没有桌面链跟随，直接 published。
+          draft: ${{ github.event_name == 'push' }}
           prerelease: false
   publish-pypi:
     # PyPI 发布并进本 workflow（v0.7.30 教训：此前挂 on: release 触发的

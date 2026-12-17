@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+- **Release 资产「immutable」墙修复（2026-12-18，v0.7.102 发版实证）**：产件门修好（bef9a2e）后桌面链 rootfs / shell-check / windows / macos 四 job 全绿、dmg/msi 已产出，release job 上传却被「Cannot upload asset to an immutable release」拒——GITHUB_TOKEN 建的 Release 一经 published 即 immutable（v0.7.96–v0.7.102 五个 Release 全是 `immutable=true`、资产 0），而 release.yml 在 tag 推送 11 秒内就把它发了出去，桌面链晚 ~12 分钟。修：release.yml 对 tag push 只建 **draft**（dispatch 补建仍直接 published）；desktop.yml release job 改 `always()`——有产件 `gh release upload --clobber` → `gh release edit --draft=false` 发布（release.yml 没建则补建 draft）→ **最后**过产件门（无 dmg/msi 则红，但 Release 不停在 draft）。两文件 YAML 解析 + 全部 run 块 `bash -n` 通过；真实验证在下一次 tag（v0.7.103）。
+- **官网 v14**：更新日志加 0.7.102 行（回放同构 / 轮次上限根治 / 预算滚动窗口 / 官网入仓 + 截图重拍 + 运维门禁），「最新版」口径 v0.7.102；loadn.net 已切换（线上 21 PASS · 0 FAIL，index sha 与仓内一致）。
+
 ## [0.7.102] - 2026-12-17
 
 > 随版生效：评审员派单「达到轮次上限」根治（团队完工门不再打在子代理身上 + 五节合规即按交付记账）+ 回放/实时渲染同构根治（用户多轮反馈的「回放样式≠实时」三根因修复 + 浏览器对赌）+ 多分辨率走查修复（11 视口 × 13 页零溢出；390px 台账卡/组织卡钮/团队看板竖排）+ README/官网截图零真实数据重拍 + 官网源入仓 `site/` 与 GitHub Pages 工作流 + 团队预算熔断改滚动窗口（缺省 2000 万→6000 万 token）+ 回滚 schema 门禁生效（RELEASE.json 记 `schema_rev`）+ 四例「全量才红」用例根治 + 定时突变门真因修复 + 桌面产件链修复（v0.7.101 Release 资产为 0 的根因）。无 schema 变更（仍 rev28）。
