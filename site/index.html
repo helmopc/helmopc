@@ -643,7 +643,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
         <ul class="rel-items">
           <li data-i18n-html="r101a"><b>团队多任务流程修复批</b>：派单账幂等键含子会话（同一 turn 同 prompt 的不同派单不再被合并成一行）；任务单状态机不变量「doing ⇔ 此刻有派单在跑」，超时/失败/契约未过回到 todo；重做计次封口——累计 3 次自动升级给用户，不再能被绕过。</li>
           <li data-i18n-html="r101b"><b>日历与看板</b>：日历按本地日期归日、翻月参数修复（此前历史月份永远空白）、在跑派单条目延伸到当下并每 60s 刷新；看板接力顺序改拓扑排序，「全部成功」排除契约未过，契约未过显式 ⚠。</li>
-          <li data-i18n-html="r101c"><b>团队预算熔断可配 + 缺省上调</b>：管理中心 → 设置 → 收敛度新增派单 / token / 小时三个输入（此前只能手改 registry.yaml）；缺省 80 次 / 6000 万 token / 16 小时。</li>
+          <li data-i18n-html="r101c"><b>团队预算熔断可配 + 缺省上调</b>：管理中心 → 设置 → 收敛度新增派单 / token / 小时三个输入（此前只能手改 registry.yaml）；缺省 80 次 / 2000 万 token / 16 小时。</li>
           <li data-i18n-html="r101d"><b>改进清单 P0 批</b>：后台任务持引用（重启恢复三路径不再可能被 GC 中途回收）、canary / admit 失败不再静默、dependabot 10 个 PR 合入 + npm audit 门、突变脚本加固（脏树拒跑 / 信号兜底还原 / 收尾复核零变更）、桌面产件门诊断重排。</li>
         </ul>
       </div>
@@ -912,7 +912,7 @@ zh: {
   r86c:"<b>测试</b>：消息流竞态回归工具进仓（12 场景一键跑），改动消息合并路径必须复跑。",
   r101a:"<b>团队多任务流程修复批</b>：派单账幂等键含子会话（同一 turn 同 prompt 的不同派单不再被合并成一行）；任务单状态机不变量「doing ⇔ 此刻有派单在跑」，超时/失败/契约未过回到 todo；重做计次封口——累计 3 次自动升级给用户，不再能被绕过。",
   r101b:"<b>日历与看板</b>：日历按本地日期归日、翻月参数修复（此前历史月份永远空白）、在跑派单条目延伸到当下并每 60s 刷新；看板接力顺序改拓扑排序，「全部成功」排除契约未过，契约未过显式 ⚠。",
-  r101c:"<b>团队预算熔断可配 + 缺省上调</b>：管理中心 → 设置 → 收敛度新增派单 / token / 小时三个输入（此前只能手改 registry.yaml）；缺省 80 次 / 6000 万 token / 16 小时。",
+  r101c:"<b>团队预算熔断可配 + 缺省上调</b>：管理中心 → 设置 → 收敛度新增派单 / token / 小时三个输入（此前只能手改 registry.yaml）；缺省 80 次 / 2000 万 token / 16 小时。",
   r101d:"<b>改进清单 P0 批</b>：后台任务持引用（重启恢复三路径不再可能被 GC 中途回收）、canary / admit 失败不再静默、dependabot 10 个 PR 合入 + npm audit 门、突变脚本加固（脏树拒跑 / 信号兜底还原 / 收尾复核零变更）、桌面产件门诊断重排。",
   r100a:"<b>多智能体协作展示与执行机制</b>：参与者 chips 跨轮聚合（此前只渲染焦点轮，跨轮参与者消失）；<code>Task(team_task=…)</code> 派单↔任务单联动——派发即把任务置 doing，回传按结果自动落 review / blocked / 退回。",
   r100b:"<b>团队面板</b>：看板 / 协作时间线（同一行=同一个人，重叠=同时在跑）/ 日历 / 接力顺序一屏可见；产物 tab 计数不再折行。",
@@ -1030,7 +1030,7 @@ en: {
   r86c:"<b>Testing</b>: the message-stream race harness is now in the repo (12 scenarios, one command); any change to the merge paths must re-run it.",
   r101a:"<b>Team multi-task flow fixes</b>: dispatch-ledger idempotency key now includes the sub-session (different dispatches with the same prompt in one turn are no longer merged into one row); task-board state-machine invariant doing ⇔ a dispatch is running right now — timeouts / failures / failed handoffs fall back to todo; retry counting is closed (3 retries auto-escalates to the user and can no longer be bypassed).",
   r101b:"<b>Calendar and board</b>: calendar days grouped by local date, month-navigation parameter fixed (history months were always empty), running dispatches extend to now and refresh every 60s; board relay order is topologically sorted, all-succeeded excludes failed handoffs, failed handoffs are flagged ⚠.",
-  r101c:"<b>Team budget circuit-breaker configurable + defaults raised</b>: Admin → Settings → Convergence gains dispatches / tokens / hours inputs (previously registry.yaml only); defaults 80 dispatches / 60M tokens / 16h.",
+  r101c:"<b>Team budget circuit-breaker configurable + defaults raised</b>: Admin → Settings → Convergence gains dispatches / tokens / hours inputs (previously registry.yaml only); defaults 80 dispatches / 20M tokens / 16h.",
   r101d:"<b>Improvement backlog P0 batch</b>: background tasks hold references (the three restart-recovery paths can no longer be GC-ed mid-flight), canary / admit failures are no longer silent, 10 dependabot PRs merged + an npm audit gate, mutation harness hardened (dirty-tree refusal / signal-safe restore / zero-change post-check), desktop bundle-gate diagnostics reordered.",
   r100a:"<b>Multi-agent collaboration: visibility and execution mechanics</b>: participant chips aggregate across turns (previously only the focused turn, so cross-turn participants vanished); <code>Task(team_task=…)</code> links dispatches to task cards — dispatching sets the card to doing, the handoff result automatically moves it to review / blocked / returned.",
   r100b:"<b>Team panel</b>: board / collaboration timeline (one row per person, overlapping bars = running concurrently) / calendar / relay order on one screen; artifact tab count no longer wraps.",
