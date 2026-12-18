@@ -19,16 +19,36 @@ sys.modules[__name__] = _target          # `import loadn_webui` 返回的就是 
 
 
 class _AliasLoader(importlib.abc.Loader):
-    """把 `loadn_webui.sub` 解析为已存在的 `helmopc_webui.sub` 模块对象（不重复执行，类型同一）。"""
+    """把 `loadn_webui.sub` 解析为已存在的 `helmopc_webui.sub` 模块对象（不重复执行，类型同一）。
+
+    get_code/get_source 转发给真模块的 loader：`python -m loadn_webui serve` 走 runpy，对
+    `loadn_webui.__main__` 要先取代码再执行——没有 get_code 就是 AttributeError（v0.9.1 生产
+    首启即崩，升级被 healthcheck 回滚）。"""
 
     def __init__(self, new: str) -> None:
         self.new = new
+
+    def _real_loader(self):
+        real = importlib.import_module(self.new)
+        return getattr(real, "__loader__", None)
 
     def create_module(self, spec):
         return importlib.import_module(self.new)
 
     def exec_module(self, module) -> None:  # 已执行过
         pass
+
+    def get_filename(self, fullname):
+        loader = self._real_loader()
+        return loader.get_filename(self.new) if loader is not None and hasattr(loader, "get_filename") else None
+
+    def get_code(self, fullname):
+        loader = self._real_loader()
+        return loader.get_code(self.new) if loader is not None and hasattr(loader, "get_code") else None
+
+    def get_source(self, fullname):
+        loader = self._real_loader()
+        return loader.get_source(self.new) if loader is not None and hasattr(loader, "get_source") else None
 
 
 class _AliasFinder(importlib.abc.MetaPathFinder):

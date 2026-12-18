@@ -85,7 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--protocol", default="v1", choices=["v1", "v2"],
                     help="事件流协议版本（P2-3：v2=增量事件+双发桥；默认 v1 旧宿主零感知）")
     ap.add_argument("--version", action="version",
-                    version=f"HelmOPC {__version__} (engine: loadn)")
+                    version=f"HelmOPC {__version__} (engine: helmopc)")   # 引擎 id v0.9.0 起 loadn→helmopc
     ap.add_argument("prompt", nargs="?", default=None)
     return ap
 

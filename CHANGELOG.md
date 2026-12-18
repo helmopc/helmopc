@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-18
+
+> 随版生效：**老安装 v0.8.0 → v0.9.x 迁移升级的两处过渡期缺陷修复**（v0.9.1 生产升级实证，healthcheck 失败自动回滚、数据完好）——兼容壳支持 `python -m loadn` / `python -m loadn_webui`；任何进程都打开既有数据库文件，`var/loadn.db → helmopc.db` 只在服务首启改名。另：新 logo（金色舵轮 · 海军蓝磁贴）全套图标重制；`helmopc --version` 显示 `engine: helmopc`。无 schema 变更（仍 rev28）。
+
+- **兼容壳 `-m` 执行（2026-12-18，v0.9.1 生产首启即崩）**：生产 unit 的 `ExecStart` 仍是 `python -m loadn_webui serve`，runpy 对 `loadn_webui.__main__` 要先 `loader.get_code()`——`_AliasLoader` 没有 get_code/get_filename 直接 AttributeError，服务起不来、升级被 healthcheck 回滚。修：`get_code` / `get_source` / `get_filename` 转发真模块 loader（`loadn` 与 `loadn_webui` 两壳）；`_is_serve_cmd` 认 `-m loadn_webui serve`。
+- **DB 文件名只在 serve 首启改名（2026-12-18，同一次升级实证）**：upgrade CLI 以 root 按 `PATHS["db"]`（新名）打开连接，建出带 schema、0 sessions 的 `var/helmopc.db`；首启改名被「已有数据的库」判定挡住（属主 root 也覆盖不了）——若不是上一条先崩，服务会**静默跑在空库上**。修：`PATHS["db"]` 导入时解析到既有文件（`_resolve_db_path`：helmopc.db 存在 > loadn.db 存在 > helmopc.db）；改名只在 serve 启动路径（`_invoked_as_serve`）做；空库判定含「sessions 表 0 行」；覆盖/改名失败不中断启动（保留旧库继续用）；改名后同步 `PATHS["db"]`。对赌 `tests/test_db_filename_transition.py` 9 条（CLI 不改名不建空库 / serve 改名 / 覆盖误建空库 / 有数据的新库不动 / 新装用新名 / 兼容壳 -m 真跑）。
+- **新 logo**：用户钦点母本（金色舵轮 · 深海军蓝圆角磁贴）→ `scripts/gen_icons_helm.py` 重制 PWA/favicon/apple-touch/maskable、桌面 png/ico/icns、README 字标 SVG（明/暗）、官网导航/页脚/favicon、nginx 登录页内嵌图标；官网 v17 更新日志同步（v0.9.2 最新）。
+
 ## [0.9.1] - 2026-12-18
 
 > 随版生效：**升级预检修复**——用 v0.9+ 的 ops 代码对「DB 仍是 `var/loadn.db`」的老数据根做升级预检（v0.8.0→v0.9.x 迁移升级、回滚到 v0.8.0 后再升级）不再被「数据根缺 helmopc.db」拦住（老装的 DB 要等目标版首启才改名）；运维包装 `helmopc-ops`/`helm-ops`/`opc-ops`/`loadn-ops` 的 python 调用加 `-P`（不把 cwd 塞进 sys.path）。无 schema 变更（仍 rev28）。

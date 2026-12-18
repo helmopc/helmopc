@@ -47,7 +47,8 @@ def ws(tmp_path):
 def test_cli_version_fast():
     cp = _run_cli(["--version"], cwd=REPO, home=REPO / ".hh_tmp_home")
     assert cp.returncode == 0
-    assert "loadn" in cp.stdout
+    # v0.9.0 起引擎 id loadn→helmopc：版本串形如 "HelmOPC 0.9.2 (engine: helmopc)"
+    assert "HelmOPC" in cp.stdout and "engine: helmopc" in cp.stdout, cp.stdout
 
 
 def test_cli_stream_json_happy_path(tmp_path, ws):

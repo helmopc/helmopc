@@ -84,11 +84,11 @@ def _is_serve_cmd(tokens: list[str]) -> bool:
     if not tokens:
         return False
     base = Path(tokens[0]).name
-    if base in WEB_BINS or base == "helmopc_webui":
+    if base in WEB_BINS or base in ("helmopc_webui", "loadn_webui"):   # loadn_webui：兼容壳 -m（过渡期 unit 可能仍用它）
         return "serve" in tokens
     if base in ENGINE_BINS - {"helm", "opc"}:
         return "serve" in tokens          # 保守：引擎长名带 serve 也视为在管（宁可不收尸）
-    return "-m" in tokens and "helmopc_webui" in tokens and "serve" in tokens
+    return "-m" in tokens and ("helmopc_webui" in tokens or "loadn_webui" in tokens) and "serve" in tokens
 
 
 def _is_engine_cmd(tokens: list[str]) -> bool:

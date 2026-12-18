@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re as _re
+import sys
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 
@@ -70,6 +71,34 @@ PATHS = {
     # HELMOPC_WEBUI_FRONTEND_DIST）在本模块尾部 CONFIG 加载后写回这一键
     "frontend_dist": CODE_ROOT / "ui" / "dist",
 }
+
+
+def _resolve_db_path() -> Path:
+    """DB 文件名解析（改名过渡，v0.9.2）：helmopc.db（存在）> loadn.db（存在）> helmopc.db（新装）。
+
+    任何进程在 serve 首启改名之前都打开**既有**库，绝不新建另一个名字的空库——v0.9.1 生产实证：
+    upgrade CLI 以 root 按 PATHS["db"]（新名）打开连接，建出带 schema 的空 helmopc.db，首启改名被
+    「已有数据的库」判定挡住（属主 root 也覆盖不了）；若不是别的缺陷先崩，服务会静默跑在空库上。"""
+    var = ROOT / "var"
+    for name in ("helmopc.db", "loadn.db"):
+        if (var / name).exists():
+            return var / name
+    return var / "helmopc.db"
+
+
+PATHS["db"] = _resolve_db_path()
+
+
+def _invoked_as_serve() -> bool:
+    """本进程以 serve 启动（web 别名 console script / python -m helmopc_webui|loadn_webui serve）。
+    与 claude_runner._is_serve_cmd 同口径（这里不能 import 它：它反向依赖本模块）。"""
+    argv = sys.argv
+    if "serve" not in argv[1:]:
+        return False
+    base = Path(argv[0]).name
+    if base in ("helmopc-web", "helm-web", "opc-web", "loadn-web", "wd"):
+        return True
+    return "-m" in argv and ("helmopc_webui" in argv or "loadn_webui" in argv)
 
 
 @dataclass
@@ -936,31 +965,43 @@ def admin_token_value() -> str:
 
 def _migrate_db_filename() -> Path | None:
     """改名迁移（2026-12-18 loadn → HelmOPC）：var/loadn.db(+‑wal/+‑shm) → var/helmopc.db。
-    模块导入即执行（任何连接打开之前）；目标已存在则不动；旧库不存在则 nothing。返回新路径或 None。"""
-    new = PATHS["db"]
+
+    只在 **serve 启动路径**执行（ensure_dirs 且本进程以 serve 启动，见 _invoked_as_serve）——服务是库的
+    属主，这个时点最安全；CLI（含 upgrade）绝不改名：它们经 _resolve_db_path 打开既有库。v0.9.1 生产
+    实证：upgrade CLI 以 root 按新名打开连接建出带 schema 的空库，首启改名被「已有数据的库」判定挡住。
+    目标已存在且不是空库则不动；旧库不存在则 nothing；覆盖/改名失败（如属主不是自己）则保留旧库继续用。
+    改名后同步 PATHS["db"]（同进程后续连接走新名）。返回新路径或 None。"""
+    new = ROOT / "var" / "helmopc.db"
     old = new.with_name("loadn.db")
     if not old.exists():
         return None
     if new.exists() and not _is_fresh_empty_db(new):
         return None            # 新库已是有数据的库：不动
     new.parent.mkdir(parents=True, exist_ok=True)
-    for suffix in ("-wal", "-shm"):
-        Path(str(new) + suffix).unlink(missing_ok=True)
-    if new.exists():
-        new.unlink()            # 只可能是刚被误建的空库（见 _is_fresh_empty_db）
-    for suffix in ("-wal", "-shm", ""):
-        src = Path(str(old) + suffix)
-        if src.exists():
-            src.replace(Path(str(new) + suffix))
+    try:
+        for suffix in ("-wal", "-shm"):
+            Path(str(new) + suffix).unlink(missing_ok=True)
+        if new.exists():
+            new.unlink()        # 只可能是刚被误建的空库（见 _is_fresh_empty_db）
+        for suffix in ("-wal", "-shm", ""):
+            src = Path(str(old) + suffix)
+            if src.exists():
+                src.replace(Path(str(new) + suffix))
+    except OSError as e:        # 属主/权限问题：不中断启动，继续用旧库（_resolve_db_path 已指到它）
+        print(f"[warn] DB 文件名迁移跳过（继续用 {old.name}）：{e}", file=sys.stderr)
+        return None
+    PATHS["db"] = new
     return new
 
 
 def _is_fresh_empty_db(p: Path) -> bool:
-    """文件存在但没有 sessions 表（被某个早起的命令误建）= 空库，可被旧库覆盖。"""
+    """文件存在但没有 sessions 表、或 sessions 表为空（被某个早起的命令误建）= 空库，可被旧库覆盖。"""
     try:
         import sqlite3
         with sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=2) as c:
-            return c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone() is None
+            if c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone() is None:
+                return True
+            return c.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0
     except sqlite3.Error:
         return False
 
@@ -980,7 +1021,8 @@ def ensure_dirs() -> None:
                 p.mkdir(parents=True, exist_ok=True)
             else:
                 raise
-    _migrate_db_filename()   # 改名迁移：var/loadn.db → helmopc.db（服务器/CLI 统一经此，连接打开之前）
+    if _invoked_as_serve():
+        _migrate_db_filename()   # 改名迁移：var/loadn.db → helmopc.db（只在 serve 启动路径；连接打开之前）
 
 def behavior_file(name: str, rel: str) -> Path:
     """在 behavior_dirs(name) 搜索路径中找 rel 文件（先到先得=数据根覆盖）。"""
