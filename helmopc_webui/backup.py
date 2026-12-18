@@ -2,7 +2,8 @@
 
 备份目标（/mnt/sata1/loadn-backup/<date>/——异物理盘，NVMe 坏不丢）：
   config.yaml        配置（小，每次必备）
-  var/loadn.db       主 DB（201M，sqlite3 backup API 保证一致性）
+  var/helmopc.db     主 DB（201M，sqlite3 backup API 保证一致性；文件名按 config 规则
+                     解析——helmopc.db > 旧名 loadn.db > helmopc.db）
   var/vault.enc      凭证库（小，加密）
   var/.vault_key     vault 密钥（小，0600）
   var/server_token   API token（小）
@@ -29,7 +30,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .config import PATHS
+from .config import PATHS, _resolve_db_path
 
 BACKUP_ROOT = Path(os.environ.get(
     "HELMOPC_BACKUP_ROOT", "/mnt/sata1/loadn-backup"))
@@ -43,8 +44,17 @@ CRITICAL_FILES = [
     "var/audit.db",
 ]
 
-# DB 用 backup API（WAL 安全）
-DB_PATH = "var/loadn.db"
+# 主 DB 用 backup API（WAL 安全）。文件名不写死：按 config 的解析规则（helmopc.db > 旧名
+# loadn.db > helmopc.db）对所在目录解析。LB-025：此前写死 var/loadn.db，库自 v0.9.2 改名后
+# run 见 db_src 不存在即静默跳过且不计 errors——备份「完整」却不含主库、verify 报「缺主
+# DB」、restore 不回滚 DB、WAL 活库检测查的是不存在的 loadn.db-wal。run / verify / restore /
+# WAL 检测四处同源走 _db_path()；显式传 root 而不用 PATHS["db"]：备份/恢复的数据根可能
+# 不是本进程的那一个（独立数据根、测试夹具、备份目录本身）。
+
+
+def _db_path(root: Path) -> Path:
+    """`root`（数据根，或备份目录）下主 DB 的实际路径——规则本体只在 config._resolve_db_path。"""
+    return _resolve_db_path(root)
 
 # 引擎 home（$HELMOPC_HOME / ~/.loadn）侧的数字员工数据——不在数据根内，单独纳入
 ENGINE_HOME_ITEMS = ("agents", "temp_pool.json")
@@ -105,8 +115,8 @@ def cmd_backup_run(full_workspace: bool = False) -> int:
 
     # 2) 主 DB（backup API 保证一致性）
     print("[2/3] 主 DB（sqlite3 backup API）")
-    db_src = data_root / DB_PATH
-    db_dst = dst / DB_PATH
+    db_src = _db_path(data_root)
+    db_dst = dst / "var" / db_src.name
     if db_src.exists():
         db_dst.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -234,7 +244,7 @@ def cmd_backup_verify(date: str | None = None) -> int:
             problems.append(f"缺 {rel}")
 
     # DB 可打开
-    db = d / DB_PATH
+    db = _db_path(d)                  # 旧名 loadn.db 的历史备份同样可验
     if db.exists():
         try:
             conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
@@ -291,7 +301,7 @@ def cmd_backup_restore(date: str) -> int:
 
     # 活库检测：主 DB 有活跃 WAL 且服务可能在跑——覆盖 live WAL 库会二次
     # 损坏（checkpoint 与 copy 竞争）。检测到即要求先停服务
-    wal = data_root / (DB_PATH + "-wal")
+    wal = Path(str(_db_path(data_root)) + "-wal")
     if wal.exists() and wal.stat().st_size > 0:
         print("✗ 检测到数据库 WAL 非空——服务可能正在运行。"
               "请先 systemctl stop loadn（或确认无进程持有 DB）后重试",
@@ -315,10 +325,12 @@ def cmd_backup_restore(date: str) -> int:
             os.chmod(dst_f, 0o600 if "vault" in rel or "token" in rel
                      else 0o644)
 
-    # 恢复 DB
-    db_src = src / DB_PATH
+    # 恢复 DB：写回数据根里「config 会选中的那个名字」（_resolve_db_path 同规则），而非
+    # 备份件里的文件名——备份件是旧名 loadn.db 而数据根已迁到 helmopc.db 时，若按备份名
+    # 落盘，服务会继续跑在没回滚的 helmopc.db 上（恢复静默失效，正是 LB-025 这类故障）
+    db_src = _db_path(src)
     if db_src.exists():
-        shutil.copy2(db_src, data_root / DB_PATH)
+        shutil.copy2(db_src, _db_path(data_root))
 
     # 恢复引擎 home 的数字员工数据（def 是引擎侧真源，与 DB 同一份备份同时点）
     eh = _engine_home()

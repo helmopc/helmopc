@@ -73,13 +73,16 @@ PATHS = {
 }
 
 
-def _resolve_db_path() -> Path:
+def _resolve_db_path(root: Path | None = None) -> Path:
     """DB 文件名解析（改名过渡，v0.9.2）：helmopc.db（存在）> loadn.db（存在）> helmopc.db（新装）。
 
     任何进程在 serve 首启改名之前都打开**既有**库，绝不新建另一个名字的空库——v0.9.1 生产实证：
     upgrade CLI 以 root 按 PATHS["db"]（新名）打开连接，建出带 schema 的空 helmopc.db，首启改名被
-    「已有数据的库」判定挡住（属主 root 也覆盖不了）；若不是别的缺陷先崩，服务会静默跑在空库上。"""
-    var = ROOT / "var"
+    「已有数据的库」判定挡住（属主 root 也覆盖不了）；若不是别的缺陷先崩，服务会静默跑在空库上。
+
+    规则只此一处：`root` 缺省为本进程数据根；backup 模块对独立数据根 / 备份目录显式传 root 复用
+    同一规则（LB-025：备份曾写死旧名 var/loadn.db，改名后主库静默不进备份）。"""
+    var = (ROOT if root is None else Path(root)) / "var"
     for name in ("helmopc.db", "loadn.db"):
         if (var / name).exists():
             return var / name

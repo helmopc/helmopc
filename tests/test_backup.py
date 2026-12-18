@@ -9,6 +9,8 @@
   不动数据
 - 保留期清理：>30 天删、新留
 - list：名字/大小/档位/错误数
+- LB-025 对赌：主库文件名跟随 config 解析（helmopc.db 为主，旧名 loadn.db
+  过渡兼容）——夹具不再写死 var/loadn.db（写死旧名正是本缺陷没被拦住的原因）
 """
 from __future__ import annotations
 
@@ -34,6 +36,11 @@ def _iso(tmp_path, monkeypatch):
     return root
 
 
+def _dbrel(root: Path) -> str:
+    """主 DB 相对数据根的路径——跟随 backup 的解析规则（夹具不写死文件名，LB-025）。"""
+    return str(bk._db_path(root).relative_to(root))
+
+
 def _mk_db(path: Path, rows: int = 3) -> None:
     conn = sqlite3.connect(str(path))
     conn.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT)")
@@ -43,12 +50,15 @@ def _mk_db(path: Path, rows: int = 3) -> None:
     conn.close()
 
 
-def _seed(root: Path, ws_file: str = "work/a.txt") -> None:
+def _seed(root: Path, ws_file: str = "work/a.txt",
+          db_name: str | None = None) -> None:
     (root / "config.yaml").write_text("server: {}\n", encoding="utf-8")
     (root / "var" / "server_token").write_text("tok", encoding="utf-8")
     (root / "var" / "vault.enc").write_bytes(b"LDV1xxxx")
     (root / "var" / "audit.db").write_bytes(b"audit")
-    _mk_db(root / "var" / "loadn.db", rows=3)
+    # 主库名跟随解析（空数据根 → helmopc.db，v0.9.2 起）；旧名兼容用例显式传 loadn.db
+    _mk_db(bk._db_path(root) if db_name is None else root / "var" / db_name,
+           rows=3)
     f = root / "workspace" / ws_file
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text("data", encoding="utf-8")
@@ -57,6 +67,7 @@ def _seed(root: Path, ws_file: str = "work/a.txt") -> None:
 # ---------------------------------------------------------------- run
 def test_run_copies_critical_and_db(tmp_path, _iso, capsys):
     _seed(_iso)
+    assert _dbrel(_iso) == "var/helmopc.db"              # v0.9.2 起的新名
     rc = bk.cmd_backup_run()
     assert rc == 0, capsys.readouterr().err
     dirs = sorted((tmp_path / "backup").iterdir())
@@ -65,13 +76,12 @@ def test_run_copies_critical_and_db(tmp_path, _iso, capsys):
     assert (dst / "config.yaml").read_text() == "server: {}\n"
     # 0600 纪律（备份面同凭证面权限）
     for rel in ("var/server_token", "var/vault.enc", "var/audit.db",
-                "var/loadn.db"):
+                _dbrel(_iso)):
         p = dst / rel
         assert p.exists(), rel
         assert oct(p.stat().st_mode & 0o777) == "0o600", rel
     # DB 经 backup API 复制后可读且行数一致
-    conn = sqlite3.connect(f"file:{dst / 'var' / 'loadn.db'}?mode=ro",
-                           uri=True)
+    conn = sqlite3.connect(f"file:{dst / _dbrel(_iso)}?mode=ro", uri=True)
     n = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
     conn.close()
     assert n == 3
@@ -90,7 +100,7 @@ def test_run_empty_root_no_errors(_iso, capsys):
 
 def test_run_wal_db_consistency(_iso):
     """WAL 模式下 backup API 拷贝仍一致（不止 file copy 的关键时刻）。"""
-    p = _iso / "var" / "loadn.db"
+    p = bk._db_path(_iso)
     conn = sqlite3.connect(str(p))
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("CREATE TABLE sessions (id TEXT)")
@@ -99,7 +109,7 @@ def test_run_wal_db_consistency(_iso):
     conn.commit()                                        # 已提交但未 checkpoint
     assert bk.cmd_backup_run() == 0
     dst = next(bk.BACKUP_ROOT.iterdir())
-    c2 = sqlite3.connect(f"file:{dst / 'var' / 'loadn.db'}?mode=ro", uri=True)
+    c2 = sqlite3.connect(f"file:{dst / _dbrel(_iso)}?mode=ro", uri=True)
     assert c2.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 2
     c2.close()
     conn.close()
@@ -175,7 +185,7 @@ def test_verify_problems(_iso, capsys):
 def test_verify_manifest_errors_flagged(_iso, capsys):
     d = bk.BACKUP_ROOT / "20260102-000000"
     (d / "var").mkdir(parents=True)
-    _mk_db(d / "var" / "loadn.db")
+    _mk_db(bk._db_path(d))                               # 跟随解析（→ helmopc.db）
     for rel in ("config.yaml", "var/server_token", "var/vault.enc",
                 "var/audit.db"):
         (d / rel).touch()
@@ -197,15 +207,17 @@ def test_restore_roundtrip(_iso, monkeypatch, capsys):
     bk.cmd_backup_run()
     src = next(bk.BACKUP_ROOT.iterdir())
     # 改坏数据根：删 db/config，workspace 塞垃圾
-    (_iso / "var" / "loadn.db").unlink()
+    db = bk._db_path(_iso)
+    db.unlink()
     (_iso / "config.yaml").unlink()
     junk = _iso / "workspace" / "junk.txt"
     junk.write_text("junk", encoding="utf-8")
     monkeypatch.setattr("builtins.input", lambda: "yes")
-    assert bk.cmd_backup_restore(src.name) == 0
+    assert bk.cmd_backup_restore(src.name) == 0, capsys.readouterr().err
     assert (_iso / "config.yaml").exists()             # 关键文件回来
     assert oct((_iso / "var" / "vault.enc").stat().st_mode & 0o777) == "0o600"
-    conn = sqlite3.connect(str(_iso / "var" / "loadn.db"))
+    assert _dbrel(_iso) == "var/helmopc.db"            # 回到原名，不另起一名
+    conn = sqlite3.connect(str(db))
     assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 3
     conn.close()
     assert not junk.exists()                           # --delete 语义（垃圾清）
@@ -244,9 +256,10 @@ def test_backup_dir_form():
     assert bk._backup_dir().parent == bk.BACKUP_ROOT
 
 
-def test_r3_restore_rejects_incomplete_and_locked(monkeypatch, tmp_path):
+def test_r3_restore_rejects_incomplete_and_locked(monkeypatch, tmp_path, capsys):
     """三轮修（backlog 清）对赌：restore 三守卫——①源缺 manifest（半成品）
-    拒；②主库 WAL 非空（服务在跑）拒；③预备份失败中止（当前状态不动）。"""
+    拒；②主库 WAL 非空（服务在跑）拒；③预备份失败中止（当前状态不动）。
+    ②的 WAL 文件名跟随解析（LB-025：此前查的是写死的 loadn.db-wal）。"""
     import helmopc_webui.backup as bk
     from helmopc_webui.config import PATHS
     # 隔离数据根与备份根
@@ -261,18 +274,101 @@ def test_r3_restore_rejects_incomplete_and_locked(monkeypatch, tmp_path):
     (half / "var" / "loadn.db").write_bytes(b"sqlite-truncated")
     monkeypatch.setattr("builtins.input", lambda: "yes")
     assert bk.cmd_backup_restore("half") == 1
-    # ② WAL 非空（活库）
+    # ② WAL 非空（活库）：主库是 v0.9.2 起的 helmopc.db → 检测须落在 helmopc.db-wal
     (root / "var").mkdir(parents=True, exist_ok=True)
-    (root / "var" / "loadn.db-wal").write_bytes(b"x" * 32)
+    _mk_db(root / "var" / "helmopc.db", rows=1)
+    wal = root / "var" / "helmopc.db-wal"
+    assert str(wal) == str(bk._db_path(root)) + "-wal"
+    wal.write_bytes(b"x" * 32)
     full = tmp_path / "bk" / "full"
-    full.mkdir(parents=True)
+    (full / "var").mkdir(parents=True)
+    (full / "var" / "server_token").write_text("restored", encoding="utf-8")
     (full / "manifest.json").write_text("{}")
     assert bk.cmd_backup_restore("full") == 1
-    # ③ 预备份失败 → 中止（当前状态零改动）
-    (root / "var" / "loadn.db-wal").unlink()
+    assert "WAL" in capsys.readouterr().err
+    # ③ 预备份失败 → 中止（当前状态零改动：full 里的文件不得落到数据根）
+    wal.unlink()
     monkeypatch.setattr(bk, "cmd_backup_run", lambda *a, **k: 1)
     assert bk.cmd_backup_restore("full") == 1
-    assert not (root / "var" / "loadn.db").exists(), "失败中止：不得落任何恢复"
+    assert not (root / "var" / "server_token").exists(), \
+        "失败中止：不得落任何恢复"
+
+
+# ---------------------------------------------------------------- LB-025 对赌
+def test_lb025_helmopc_db_backed_up_verified_and_restored(_iso, monkeypatch,
+                                                          capsys):
+    """LB-025 对赌（撤修复必红）：数据根主库是 v0.9.2 起的 helmopc.db——备份件
+    必须含 var/helmopc.db、verify 通过、restore 把它回滚到 helmopc.db。修复前
+    run 见写死的 var/loadn.db 不存在即静默跳过且不计 errors（备份「完整」却不含
+    主库）、verify 报「缺主 DB」、restore 不回滚 DB。"""
+    _seed(_iso)
+    assert not (_iso / "var" / "loadn.db").exists()
+    assert bk.cmd_backup_run() == 0, capsys.readouterr().err
+    src = next(bk.BACKUP_ROOT.iterdir())
+    assert (src / "var" / "helmopc.db").is_file(), "备份件缺主 DB var/helmopc.db"
+    assert json.loads((src / "manifest.json").read_text())["errors"] == []
+    assert bk.cmd_backup_verify(src.name) == 0, capsys.readouterr().out
+    assert "完整" in capsys.readouterr().out
+    # 弄坏数据根（清空 sessions）→ restore 后行数回来 = DB 真被回滚
+    conn = sqlite3.connect(str(_iso / "var" / "helmopc.db"))
+    conn.execute("DELETE FROM sessions")
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr("builtins.input", lambda: "yes")
+    assert bk.cmd_backup_restore(src.name) == 0, capsys.readouterr().err
+    conn = sqlite3.connect(str(_iso / "var" / "helmopc.db"))
+    assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 3, \
+        "restore 须回滚到 var/helmopc.db"
+    conn.close()
+    assert not (_iso / "var" / "loadn.db").exists()     # 不另起一名
+
+
+def test_legacy_loadn_db_name_still_works(_iso, monkeypatch, capsys):
+    """改名过渡兼容（否定路径）：数据根仍是旧名 var/loadn.db（serve 首启改名前 /
+    改名失败）——备份取 loadn.db、绝不新建另一名字的库、verify 通过、WAL 活库检测
+    看 loadn.db-wal、restore 写回 loadn.db。"""
+    _seed(_iso, db_name="loadn.db")
+    assert _dbrel(_iso) == "var/loadn.db"
+    assert bk.cmd_backup_run() == 0, capsys.readouterr().err
+    src = next(bk.BACKUP_ROOT.iterdir())
+    assert (src / "var" / "loadn.db").is_file()
+    assert not (src / "var" / "helmopc.db").exists()    # 绝不新建另一名字的库
+    assert bk.cmd_backup_verify(src.name) == 0, capsys.readouterr().out
+    (_iso / "var" / "loadn.db-wal").write_bytes(b"x" * 32)
+    monkeypatch.setattr("builtins.input", lambda: "yes")
+    assert bk.cmd_backup_restore(src.name) == 1
+    assert "WAL" in capsys.readouterr().err
+    (_iso / "var" / "loadn.db-wal").unlink()
+    conn = sqlite3.connect(str(_iso / "var" / "loadn.db"))
+    conn.execute("DELETE FROM sessions")
+    conn.commit()
+    conn.close()
+    assert bk.cmd_backup_restore(src.name) == 0, capsys.readouterr().err
+    conn = sqlite3.connect(str(_iso / "var" / "loadn.db"))
+    assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 3
+    conn.close()
+    assert not (_iso / "var" / "helmopc.db").exists()
+
+
+def test_restore_writes_to_the_name_config_picks(_iso, monkeypatch, capsys):
+    """交叉名：备份件是旧名 loadn.db、数据根已迁到 helmopc.db（且已坏）→ 必须写回
+    helmopc.db（config 优先选它）。若按备份件的文件名落盘 loadn.db，服务会继续跑在
+    没回滚的 helmopc.db 上——恢复静默失效。"""
+    _seed(_iso, db_name="loadn.db")
+    assert bk.cmd_backup_run() == 0
+    src = next(bk.BACKUP_ROOT.iterdir())
+    (_iso / "var" / "loadn.db").rename(_iso / "var" / "helmopc.db")   # 首启改名迁移
+    conn = sqlite3.connect(str(_iso / "var" / "helmopc.db"))
+    conn.execute("DELETE FROM sessions")
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr("builtins.input", lambda: "yes")
+    assert bk.cmd_backup_restore(src.name) == 0, capsys.readouterr().err
+    conn = sqlite3.connect(str(_iso / "var" / "helmopc.db"))
+    assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 3, \
+        "恢复须落到 config 会选中的 helmopc.db"
+    conn.close()
+    assert not (_iso / "var" / "loadn.db").exists()
 
 
 def test_r13_refresh_default_assets(tmp_path, monkeypatch):
