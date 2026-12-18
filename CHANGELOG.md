@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-18
+
+> 随版生效：**引擎 id 改名的数据迁移接线**——v0.9.0 宣称「数据库旧行启动幂等迁移」，但 `db.migrate_engine_ids()` 写了、测了，**从未被启动路径调用**（只有 `engines/__init__` 的注释宣称）；v0.9.3 生产实证 248 行 `sessions.engine` 仍为 `loadn`（只有被打开的会话经 `_align_engine` 惰性切换）。本版起 serve 启动（lifespan）调用它：`sessions.engine` / `engine_override` / `turns.engine` / `scheduled_jobs.engine` 的 `loadn → helmopc`、`engine_session_ids` JSON 键重写（`helmopc` 键已在时保其值）；幂等、失败不阻断启动（读取侧本就归一旧名）。无 schema 变更（仍 rev28）。
+
+- **lifespan 接线 + 对赌**：`app.lifespan` 在 `migrate_legacy_db` 之后调用 `migrate_engine_ids()`，改写行数 >0 时记日志。对赌 +1：独立子进程 + 临时数据根先落一行 `engine='loadn'`，经 `TestClient` 触发 lifespan 后断言已改写为 `helmopc` 且 JSON 键同步（去掉接线即红）。
+- **运维**：VPS `workdaddy.cc/share/*` 301 → `helmopc.com`——`sites-enabled/workdaddy.cc` 是普通文件副本而非软链，此前脚本只改了 `sites-available` 那份（nginx -t 通过、reload 成功、生效配置不变）；`nginx_share_migrate.py` 改为两份都改并留时间戳备份。
+
 ## [0.9.3] - 2026-12-18
 
 > 随版生效：**DB 文件名改名的 serve 判定修复**（v0.9.2 生产升级实证：服务正常、`helmopc.service` 承载，但 `var/loadn.db` 没有改名——`_invoked_as_serve` 只认 `-m pkg` 字面，而真实 `python -m helmopc_webui serve` 的 `sys.argv` 是 `['<pkg>/helmopc_webui/__main__.py', 'serve']`，解释器吃掉 `-m` 与模块名）。升级到本版后服务首启即改名 `var/loadn.db → helmopc.db`（含 -wal/-shm）。无 schema 变更（仍 rev28）。

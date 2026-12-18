@@ -116,6 +116,17 @@ async def lifespan(app: FastAPI):
     _mig = migrate_legacy_db()   # R2.5：旧 var/workdaddy.db → var/loadn.db（copy）
     if _mig is not None:
         log.info("[R2.5] 旧库迁移完成 → %s", _mig)
+    # 改名迁移（v0.9.4）：引擎旧名 loadn → helmopc 的数据迁移（幂等，每次启动跑）。
+    # v0.9.0 宣称「数据库旧行启动幂等迁移」但 db.migrate_engine_ids 从未接线——v0.9.3 生产实证
+    # 248 行 sessions.engine 仍为 loadn（只有被打开的会话经 _align_engine 惰性切换）。
+    try:
+        from .. import db as _db_eng
+        _n_eng = _db_eng.migrate_engine_ids()
+    except Exception as e:  # noqa: BLE001 —— 迁移失败不阻断启动（旧名读取侧本就归一）
+        log.warning("引擎 id 改名迁移跳过：%s", e)
+    else:
+        if _n_eng:
+            log.info("引擎 id 改名迁移：改写 %s 处 loadn → helmopc", _n_eng)
     # 三轮修（backlog 清）：session_events 启动全局清扫——保留策略原本
     # 只在该会话下一 turn 收尾时触发（长期不活跃会话的存量永不收缩，
     # 生产 63% 超期）。'*' 广播行由调度 tick 常态清（另一路）

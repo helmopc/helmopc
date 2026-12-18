@@ -105,3 +105,36 @@ def test_engine_registry_no_legacy_alias():
     assert set(eng_mod.ENGINES) == {"claude", "helmopc", "opencode"}
     assert eng_mod.normalize_engine("loadn") == "helmopc" and eng_mod.normalize_engine("claude") == "claude"
     assert not hasattr(eng_mod, "ALIASES")
+
+
+def test_lifespan_runs_engine_id_migration(tmp_path):
+    """v0.9.3 生产实证：migrate_engine_ids 写了、测了，但从未被启动路径调用（只有 engines/__init__
+    的注释宣称「启动时幂等迁移」）——248 行 sessions.engine 仍为 loadn。serve 启动（lifespan）必须跑它：
+    独立子进程 + 临时数据根，先用旧名落一行，再经 TestClient 触发 lifespan，断言已改写。"""
+    import os
+    import subprocess
+    import sys
+
+    code = (
+        "import json, sys\n"
+        "from helmopc_webui import db as d\n"
+        "with d.conn() as c:\n"
+        "    d.create_session(c, id='s-old', engine_session_ids=json.dumps({'loadn': 'l1'}))\n"
+        "    c.execute(\"UPDATE sessions SET engine='loadn' WHERE id='s-old'\")\n"
+        "with d.conn() as c:\n"
+        "    print('BEFORE=', c.execute(\"SELECT engine FROM sessions WHERE id='s-old'\").fetchone()[0])\n"
+        "from starlette.testclient import TestClient\n"
+        "from helmopc_webui.api.app import app\n"
+        "with TestClient(app, raise_server_exceptions=False):\n"
+        "    pass\n"
+        "with d.conn() as c:\n"
+        "    r = c.execute(\"SELECT engine, engine_session_ids FROM sessions WHERE id='s-old'\").fetchone()\n"
+        "    print('AFTER=', r[0], r[1])\n"
+    )
+    env = {"HELMOPC_WEBUI_HOME": str(tmp_path), "HOME": str(tmp_path), "PATH": os.environ.get("PATH", ""),
+           "HELMOPC_PROVIDER": "fake", "HELMOPC_CLAUDE_BIN": "/nonexistent/claude"}
+    r = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stderr[-600:]
+    assert "BEFORE= loadn" in r.stdout, r.stdout
+    assert "AFTER= helmopc" in r.stdout and '"helmopc": "l1"' in r.stdout and "loadn" not in r.stdout.split("AFTER=")[1], r.stdout
