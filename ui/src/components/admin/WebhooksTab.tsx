@@ -7,6 +7,7 @@ import { toast } from '../../stores/toasts';
 import { Plus } from '../icons';
 import ChannelsCard from './ChannelsCard';   // AC-5.10e（P2-3）：对话入口与事件入口同域，从资源页归位至此
 import { askConfirm } from '../../stores/confirm';
+import { fmtLocalTime } from './shared';
 
 interface Hook {
   id: number; token: string; name: string; profile: string | null;
@@ -99,7 +100,7 @@ export default function WebhooksTab() {
             </div>
             <div className="sk-foot">
               <span className="sk-time">
-                {h.last_fired_at ? `最近触发 ${h.last_fired_at.slice(5, 16).replace('T', ' ')}` : '未触发过'}
+                {h.last_fired_at ? `最近触发 ${fmtLocalTime(h.last_fired_at, { year: false, seconds: false })}` : '未触发过'}
               </span>
               <span className="sk-actions">
                 <button className="link" onClick={() => copy(h)}>

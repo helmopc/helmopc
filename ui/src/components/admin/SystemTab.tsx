@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { toast } from '../../stores/toasts';
 import { RotateCw, Spinner } from '../icons';
 import { askConfirm } from '../../stores/confirm';
+import { fmtLocalTime } from './shared';
 
 interface ReleaseRow {
   version: string; git_sha: string; built_at: string;
@@ -196,9 +197,9 @@ export default function SystemTab() {
         <div className="setting-card">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {b?.running
-              ? <span className="chip warn"><Spinner size={11} /> {b.kind === 'verify' ? '验证进行中…' : '备份进行中…'}（{b.started_at.slice(5, 19).replace('T', ' ')} 起）</span>
+              ? <span className="chip warn"><Spinner size={11} /> {b.kind === 'verify' ? '验证进行中…' : '备份进行中…'}（{fmtLocalTime(b.started_at, { year: false })} 起）</span>
               : b?.rc != null && (b.rc === 0
-                ? <span className="chip" style={{ color: 'var(--green)' }}>上次 {b.kind} 成功 · {b.finished_at.slice(0, 19).replace('T', ' ')}</span>
+                ? <span className="chip" style={{ color: 'var(--green)' }}>上次 {b.kind} 成功 · {fmtLocalTime(b.finished_at)}</span>
                 : <span className="chip warn">上次 {b.kind} 失败（rc={b.rc}）{b.detail && `：${b.detail}`}</span>)}
             <span style={{ flex: 1 }} />
             <button className="btn sm" disabled={!!busy || !!b?.running}
@@ -227,7 +228,7 @@ export default function SystemTab() {
                     {b.recent.map(x => (
                       <tr key={x.name}>
                         <td className="mono-cell">{x.name}</td>
-                        <td className="mono-cell dim">{x.timestamp.slice(0, 19).replace('T', ' ') || '-'}</td>
+                        <td className="mono-cell dim">{fmtLocalTime(x.timestamp) || '-'}</td>
                         <td>{x.full_workspace ? '全量' : '选择性'}</td>
                         <td>{!x.complete
                           ? <span className="chip warn">半成品（中断）</span>
