@@ -98,7 +98,7 @@ security:
   sandbox: bwrap
   egress_mode: enforce   # enforce=白名单强制 | warn=只记录放行
 
-# 成本分析页价目（留空 = 用 workdaddy/pricing.py 内置 z.ai 官方价目，2026-09 调研）。
+# 成本分析页价目（留空 = 用内置 z.ai 官方价目，2026-09 调研）。
 # api/plan_credits 覆盖即**整表替换**（非深合并），键结构：
 #   api: {模型名: {input: $/M, cache_read: $/M, output: $/M}}
 #   plan_credits: {模型名: {input: 积分/M, cache_input: 积分/M, output: 积分/M}}

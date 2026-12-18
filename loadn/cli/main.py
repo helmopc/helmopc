@@ -42,7 +42,7 @@ def _resolve_model_arg(model: str) -> tuple[str | None, str]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="loadn", add_help=True)
+    ap = argparse.ArgumentParser(prog=Path(sys.argv[0]).name if Path(sys.argv[0]).name.startswith(("loadn", "helmopc", "helm", "opc")) else "helmopc", add_help=True)
     ap.add_argument("-p", "--print", dest="print_mode", action="store_true",
                     help="无头单轮模式（非交互）")
     ap.add_argument("--output-format", default="text",
@@ -85,7 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--protocol", default="v1", choices=["v1", "v2"],
                     help="事件流协议版本（P2-3：v2=增量事件+双发桥；默认 v1 旧宿主零感知）")
     ap.add_argument("--version", action="version",
-                    version=f"loadn {__version__}")
+                    version=f"HelmOPC {__version__} (engine: loadn)")
     ap.add_argument("prompt", nargs="?", default=None)
     return ap
 

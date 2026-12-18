@@ -96,6 +96,9 @@ def test_pyproject_distribution_and_aliases():
     scripts = proj["scripts"]
     assert scripts["helmopc"] == scripts["loadn"] == "loadn.cli.main:main"
     assert scripts["helmopc-web"] == scripts["loadn-web"] == "loadn_webui.cli:main"
+    for alias in ("helm", "opc"):                       # 三别名：helmopc / helm / opc（web 同）
+        assert scripts[alias] == "loadn.cli.main:main"
+        assert scripts[f"{alias}-web"] == "loadn_webui.cli:main"
     assert "formerly loadn" in proj["description"]
     urls = proj["urls"]
     assert urls["Homepage"] == "https://helmopc.com"
@@ -110,27 +113,48 @@ def test_setuptools_packages_still_import_names():
 
 
 # ---------------------------------------------------------------- ④ 进程判活 / 二进制解析认新名
-def test_parent_is_server_accepts_new_name():
+@pytest.mark.parametrize("argv0", ["helmopc-web", "helm-web", "opc-web", "loadn-web", "/opt/x/bin/helmopc-web"])
+def test_parent_is_server_accepts_new_names(argv0):
     from loadn_webui.claude_runner import _parent_is_server
-    p = subprocess.Popen(["bash", "-c", 'exec -a "helmopc-web serve" sleep 30'])
+    # 真实 argv[0] + serve 参数（exec -a 会把整个字符串当 argv[0]，这里用 execv 精确控制）
+    p = subprocess.Popen([sys.executable, "-c",
+                          "import os,sys,then" if False else "import os,sys,time; os.execv(sys.executable, [sys.argv[1], '-c', 'import time; time.sleep(30)', 'serve'])",
+                          argv0])
     try:
         time.sleep(0.3)
         assert _parent_is_server(p.pid) is True
     finally:
         p.kill(); p.wait()
-    p2 = subprocess.Popen(["sleep", "30"])
-    try:
-        time.sleep(0.3)
-        assert _parent_is_server(p2.pid) is False
-    finally:
-        p2.kill(); p2.wait()
+
+
+def test_serve_detection_is_argv0_based_not_substring():
+    """「helm」子串会误中 Kubernetes helm 等无关进程：serve 判定只认 web 别名的 argv[0] 基名。"""
+    from loadn_webui.claude_runner import _is_serve_cmd
+    assert _is_serve_cmd(["/usr/bin/helm", "serve"]) is False            # k8s helm 不是我们的服务
+    assert _is_serve_cmd(["helm", "serve"]) is False                     # 短别名只给引擎，不是 web 服务
+    assert _is_serve_cmd(["/x/helmopc", "serve"]) is True             # 引擎长名带 serve：保守视为在管（不收尸）
+    assert _is_serve_cmd(["python", "-m", "loadn_webui", "serve"]) is True
+    assert _is_serve_cmd(["/v/bin/opc-web", "serve", "--port", "1"]) is True
+    assert _is_serve_cmd([]) is False
+
+
+def test_engine_cmd_detection_tokens():
+    from loadn_webui.claude_runner import _is_engine_cmd
+    assert _is_engine_cmd(["/v/bin/helmopc", "-p", "-"])
+    assert _is_engine_cmd(["/v/bin/helm", "-p", "-"])
+    assert _is_engine_cmd(["opc", "-p", "-"])
+    assert _is_engine_cmd(["python3", "-m", "loadn", "-p", "-"])         # -m 兜底形态
+    assert _is_engine_cmd(["claude", "-p"]) and _is_engine_cmd(["opencode", "x"])
+    assert not _is_engine_cmd(["helm", "install", "chart"])              # k8s helm 不是引擎
+    assert not _is_engine_cmd(["python3", "-m", "http.server"])
 
 
 def test_engine_cmd_fallback_accepts_new_name(monkeypatch):
-    """environ 不可读时的 cmdline 启发式：helmopc 子进程不能被判死。"""
+    """environ 不可读时的 cmdline 启发式：opc 别名子进程不能被判死。"""
     from loadn_webui import claude_runner as cr
     real = Path.read_bytes
-    p = subprocess.Popen(["bash", "-c", 'exec -a "/x/helmopc -p -" sleep 30'])
+    p = subprocess.Popen([sys.executable, "-c",
+                          "import os,sys; os.execv(sys.executable, ['/x/opc', '-c', 'import time; time.sleep(30)', '-p', '-'])"])
     try:
         time.sleep(0.3)
 
@@ -155,7 +179,25 @@ def test_resolve_bin_prefers_new_name(monkeypatch):
     assert eng.LoadnSpec().resolve_bin() == "/old/bin/loadn"          # 旧名兜底仍在
 
 
-@pytest.mark.parametrize("name", ["helmopc", "helmopc-web", "loadn", "loadn-web"])
+def test_resolve_bin_never_takes_path_helm_but_takes_venv_sibling(monkeypatch, tmp_path):
+    """短别名 helm/opc 可能撞 PATH 上的 Kubernetes helm / 别家 opc：PATH 只认 helmopc 与 loadn；
+    同 venv 的兄弟 helm/opc 才认。"""
+    from loadn_webui.engines import loadn as eng
+    monkeypatch.delenv("LOADN_ENGINE_BIN", raising=False)
+    monkeypatch.setattr(eng.CONFIG.engines.loadn, "bin", None, raising=False)
+    monkeypatch.setattr(eng.shutil, "which", lambda n: {"helm": "/usr/bin/helm", "opc": "/usr/local/bin/opc"}.get(n))
+    monkeypatch.setattr(eng.sys, "executable", str(tmp_path / "bin" / "python3"))
+    (tmp_path / "bin").mkdir()
+    assert eng.LoadnSpec().resolve_bin() == [eng.sys.executable, "-m", "loadn"]   # 兄弟都没有 → -m 兜底
+    (tmp_path / "bin" / "helm").write_text("#!/bin/sh\n")
+    assert eng.LoadnSpec().resolve_bin() == str(tmp_path / "bin" / "helm")      # 同 venv 兄弟 helm 认
+    (tmp_path / "bin" / "loadn").write_text("#!/bin/sh\n")
+    assert eng.LoadnSpec().resolve_bin() == str(tmp_path / "bin" / "loadn")     # helmopc > loadn > helm > opc
+    (tmp_path / "bin" / "helmopc").write_text("#!/bin/sh\n")
+    assert eng.LoadnSpec().resolve_bin() == str(tmp_path / "bin" / "helmopc")
+
+
+@pytest.mark.parametrize("name", ["helmopc", "helmopc-web", "helm", "opc", "helm-web", "opc-web", "loadn", "loadn-web"])
 def test_console_script_bootstrap_covers_all_aliases(name):
     """release build 的 console-script 自举必须覆盖新旧名（漏了新名＝任意解释器调用形态炸）。"""
     import inspect

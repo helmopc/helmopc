@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AIO 沙箱（火山 vefaaS all-in-one-sandbox）部署脚本——workdaddy 浏览器能力的底座。
+# AIO 沙箱（火山 vefaaS all-in-one-sandbox）部署脚本——HelmOPC 浏览器能力的底座。
 #
 # 来历：2026-09-03 首次部署时用的是 `--rm -it` 前台命令，2026-09-10 机器重启
 # 容器被连带删除，21111 无人监听、平台真浏览器/CDP/MCP 静默瘫痪两天才被发现。

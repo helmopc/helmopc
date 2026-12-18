@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
 import time
 
 import pytest
@@ -22,8 +23,10 @@ from loadn_webui.claude_runner import (
 
 def _spawn(argv0: str, *args: str, env_extra: dict | None = None):
     """伪造 argv0 的短命子进程（/proc 可观测）。"""
+    # argv[0] 与参数分开构造（exec -a 会把整串当 argv[0]；判定按 argv[0] 基名 + 参数）
     return subprocess.Popen(
-        ["/bin/bash", "-c", f'exec -a "{argv0}" sleep 5'] + list(args),
+        [sys.executable, "-c", "import os,sys; os.execv(sys.executable, [sys.argv[1], '-c', 'import time; time.sleep(5)'] + sys.argv[2:])",
+         argv0, *args],
         env={**os.environ, **(env_extra or {})},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -38,17 +41,23 @@ def _reap():
 
 
 def test_parent_is_server_by_cmdline(_reap):
-    serve = _spawn("loadn_webui serve --port 8792")
+    serve = _spawn("loadn_webui", "serve", "--port", "8792")   # webui 模块名 + serve
     _reap.append(serve)
-    serve2 = _spawn("loadn serve --port 1")     # 短名形态（不含 webui 子串）
+    serve2 = _spawn("loadn", "serve", "--port", "1")          # 引擎长名带 serve：保守视为在管（不收尸）
     _reap.append(serve2)
+    serve3 = _spawn("helmopc-web", "serve", "--port", "2")    # 新名 web 别名
+    _reap.append(serve3)
+    alien2 = _spawn("helm", "serve")                          # 短别名/别家 helm：不是 web 服务
+    _reap.append(alien2)
     plain = _spawn("worker-loop")
     _reap.append(plain)
     alien = _spawn("nginx serve master")        # 别家的 serve 不是本平台
     _reap.append(alien)
     time.sleep(0.2)
     assert _parent_is_server(serve.pid) is True      # serve 实例在管
-    assert _parent_is_server(serve2.pid) is True     # 短名同认
+    assert _parent_is_server(serve2.pid) is True     # 引擎长名带 serve：保守同认
+    assert _parent_is_server(serve3.pid) is True     # 新名 helmopc-web 同认
+    assert _parent_is_server(alien2.pid) is False    # 「helm serve」不连坐
     assert _parent_is_server(plain.pid) is False     # 无辜进程不动
     assert _parent_is_server(alien.pid) is False     # serve 关键字不连坐
     assert _parent_is_server(999_999_999) is False   # 不存在的 pid

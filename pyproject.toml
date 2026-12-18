@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "helmopc"
 version = "0.7.102"
-description = "helmopc (formerly loadn): Claude Code-compatible agent engine (stream-json CLI, pluggable providers, tools, MCP, subagents) + multi-agent WebUI platform for one-person companies. Import packages stay loadn / loadn_webui until 1.0."
+description = "HelmOPC (formerly loadn): the AI workforce platform for one-person companies — self-hosted Claude Code-compatible coding-agent engine (stream-json CLI, pluggable providers, tools, MCP, subagents) + multi-agent WebUI with digital employees, scheduling, cost accounting and a 7-layer security stack. Import packages stay loadn / loadn_webui until 1.0."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -65,7 +65,11 @@ webui = [
 
 [project.scripts]
 helmopc = "loadn.cli.main:main"
+helm = "loadn.cli.main:main"            # 别名
+opc = "loadn.cli.main:main"             # 别名
 helmopc-web = "loadn_webui.cli:main"
+helm-web = "loadn_webui.cli:main"       # 别名
+opc-web = "loadn_webui.cli:main"        # 别名
 loadn = "loadn.cli.main:main"            # 旧名 alias（v1.0 移除；曾用名 loadn）
 loadn-web = "loadn_webui.cli:main"       # 旧名 alias（v1.0 移除）
 wd = "loadn_webui.cli:main"          # 旧名 alias（一版后移除）

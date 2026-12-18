@@ -66,13 +66,47 @@ def _unregister_pid(pid: int) -> None:
         pass
 
 
+WEB_BINS = frozenset({"helmopc-web", "helm-web", "opc-web", "loadn-web", "wd"})
+ENGINE_BINS = frozenset({"helmopc", "helm", "opc", "loadn", "claude", "fake_claude", "opencode"})
+
+
+def _cmd_tokens(pid: int) -> list[str]:
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace")
+    except OSError:
+        return []
+    return [t for t in raw.split("\0") if t]
+
+
+def _is_serve_cmd(tokens: list[str]) -> bool:
+    """serve 实例判定按 argv[0] 基名（不用子串：「helm」会误中 k8s helm 等无关进程）：
+    任一 web 别名 console script + serve，或 python -m loadn_webui serve。"""
+    if not tokens:
+        return False
+    base = Path(tokens[0]).name
+    if base in WEB_BINS or base == "loadn_webui":
+        return "serve" in tokens
+    if base in ENGINE_BINS - {"helm", "opc"}:
+        return "serve" in tokens          # 保守：引擎长名带 serve 也视为在管（宁可不收尸）
+    return "-m" in tokens and "loadn_webui" in tokens and "serve" in tokens
+
+
+def _is_engine_cmd(tokens: list[str]) -> bool:
+    """引擎子进程判定（environ 不可读时的回落）：任一引擎别名 console script，或 -m loadn。"""
+    if not tokens:
+        return False
+    base = Path(tokens[0]).name
+    if base in ("helm", "opc"):
+        # 短别名可能与 PATH 上别的工具同名（k8s helm）：只认带引擎旗标的形态（引擎恒以 -p 起）
+        return "-p" in tokens or "--output-format" in tokens
+    if base in ENGINE_BINS:
+        return True
+    return "-m" in tokens and ("loadn" in tokens or "loadn_webui" in tokens)
+
+
 def _parent_is_server(pid: int) -> bool:
     """claude 的父进程是否还是活着的 serve 实例（另一实例在管它，不能动）。"""
-    try:
-        cmd = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace")
-    except OSError:
-        return False
-    return any(m in cmd for m in ("loadn", "loadn_webui", "helmopc")) and "serve" in cmd
+    return _is_serve_cmd(_cmd_tokens(pid))
 
 
 def pid_alive_for_turn(pid: int, tid: int) -> bool:
@@ -88,11 +122,7 @@ def pid_alive_for_turn(pid: int, tid: int) -> bool:
     try:
         env = Path(f"/proc/{pid}/environ").read_bytes()
     except OSError:
-        try:
-            cmd = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace")
-        except OSError:
-            return False
-        return any(m in cmd for m in ("fake_claude", "claude", "loadn", "helmopc", "opencode"))
+        return _is_engine_cmd(_cmd_tokens(pid))
     # 升级过渡：老 spawn 注入的是 WORKDADDY_TURN_ID——双认至下个大版本，
     # 否则发版窗口里正在跑的 turn 全部判死被误收尸
     return (f"LOADN_TURN_ID={tid}\0".encode() in env

@@ -93,7 +93,7 @@ def _serve(token: str) -> Response:
 
 # 预览/分享渲染资源（v0.7.64/65，v0.7.66 挪此）：必须注册在下方两条
 # /share/{token} 之前——否则 /share/assets/mmd-boot.js 被动态段吞掉
-# （token=assets 实测 404）。/share 前缀在分享专域（workdaddy.cc）外层
+# （token=assets 实测 404）。/share 前缀在分享域（helmopc.com；旧域 workdaddy.cc 301 过来）外层
 # nginx 只转发 /share/* 的现实下两端（预览主域/分享域）都可达。
 # GET/HEAD 都要通：微信/Slack 等链接预览器先发 HEAD。分两条注册：HEAD 不进
 # OpenAPI schema——同一条 api_route(methods=[GET,HEAD]) 会让 FastAPI 给两个

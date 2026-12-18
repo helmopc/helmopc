@@ -46,10 +46,12 @@ class LoadnSpec(EngineSpec):
         which = shutil.which("helmopc") or shutil.which("loadn")   # 新名优先、旧名兜底（T2 改名）
         if which:
             return which
-        # 本进程同 venv 兜底（webui 与引擎同环境安装的常见形态）
-        sibling = Path(sys.executable).parent / "loadn"
-        if sibling.exists():
-            return str(sibling)
+        # 本进程同 venv 兜底（webui 与引擎同环境安装的常见形态）。helm/opc 两个短别名只在
+        # 同 venv 认——PATH 上的 helm 可能是 Kubernetes helm、opc 可能是别家工具，不能用 which 取。
+        for name in ("helmopc", "loadn", "helm", "opc"):
+            sibling = Path(sys.executable).parent / name
+            if sibling.exists():
+                return str(sibling)
         return [sys.executable, "-m", "loadn"]
 
     def build_env(self) -> dict:

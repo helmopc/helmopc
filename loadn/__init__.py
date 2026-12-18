@@ -1,4 +1,4 @@
-"""loadn（曾用名 load-n；项目 2026-12 起更名 **helmopc**，导入名到 v1.0 前不变）——
+"""loadn（HelmOPC 的引擎包；项目 2026-12 由 loadn 更名为 **HelmOPC**，导入名到 v1.0 前不变）——
 自研 Claude Code 内涵的原生 agent 引擎。
 
 Python 3.11+ / asyncio，仅一个运行时依赖（httpx）。CLI 输出刻意兼容 claude CLI

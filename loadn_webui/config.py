@@ -906,7 +906,7 @@ def resolve_runtime_token() -> str:
           + "\n[W0] 已自动生成 API token（var/server_token，0600）：\n  " + token
           + f"\n浏览器端首次访问会要求输入；{TOKEN_GRACE_DAYS:.0f} 天宽限期后强制认证"
           + "（创建管理员账号后立即强制）。"
-          + "\n查看/轮换：loadn-web token show | loadn-web token rotate（wd alias 同效）\n" + "=" * 62)
+          + "\n查看/轮换：helmopc-web token show | helmopc-web token rotate（旧名 loadn-web / wd 同效）\n" + "=" * 62)
     return token
 
 

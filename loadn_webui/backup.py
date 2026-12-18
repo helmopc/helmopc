@@ -13,10 +13,10 @@
                                 chrome*/.git 等可重建内容）
 
 命令：
-  loadn-web backup run [--full-workspace]   手动备份
-  loadn-web backup verify                   验证最近备份完整性
-  loadn-web backup list                     列出备份
-  loadn-web backup restore <date>           恢复（谨慎——会覆盖数据根）
+  helmopc-web backup run [--full-workspace]   手动备份
+  helmopc-web backup verify                   验证最近备份完整性
+  helmopc-web backup list                     列出备份
+  helmopc-web backup restore <date>           恢复（谨慎——会覆盖数据根）
 """
 from __future__ import annotations
 

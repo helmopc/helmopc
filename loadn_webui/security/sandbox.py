@@ -185,9 +185,8 @@ def wrap_loadn(cmd: list[str], env: dict, *, sid_session: str,
     if not exe:
         return None
     # 引擎本体定位（与 engines/loadn.py resolve_bin 同序的最小复刻；新名 helmopc 优先、旧名 loadn 兜底）
-    _bins = [shutil.which("helmopc"), shutil.which("loadn"),
-             str(Path(sys.executable).parent / "helmopc"),
-             str(Path(sys.executable).parent / "loadn")]
+    _bins = [shutil.which("helmopc"), shutil.which("loadn")] + [
+        str(Path(sys.executable).parent / n) for n in ("helmopc", "loadn", "helm", "opc")]
     engine_bin = next((b for b in _bins if b and Path(b).exists()), _bins[-1])   # 取首个存在者
     venv_dir = Path(engine_bin).resolve().parent.parent      # bin/ → venv 根
     # editable 安装指回源码树：包目录必须 ro 挂（不暴露 webui/config）

@@ -277,9 +277,9 @@ def session_env(ws: Path, sid: str) -> dict:
     import sys as _sys
     # T2 改名：新名 helmopc-web 优先、旧名兜底——取第一个真实存在的候选（venv 未重装时
     # 新名 console script 还不存在，直接取 which/同目录首个字符串会把不存在的路径写进宪法）
-    _cands = [shutil.which("helmopc-web"), shutil.which("wd"), shutil.which("loadn-web"),
-              str(Path(_sys.executable).parent / "helmopc-web"),
-              str(Path(_sys.executable).parent / "loadn-web")]
+    _cands = [shutil.which("helmopc-web"), shutil.which("helm-web"), shutil.which("opc-web"),
+              shutil.which("wd"), shutil.which("loadn-web")]
+    _cands += [str(Path(_sys.executable).parent / n) for n in ("helmopc-web", "helm-web", "opc-web", "loadn-web")]
     cli = next((Path(c) for c in _cands if c and Path(c).exists()), Path(_cands[-1]))
     proj = project_root_of(sid)
     inputs = (proj / "inputs") if proj is not None else (ws / "inputs")

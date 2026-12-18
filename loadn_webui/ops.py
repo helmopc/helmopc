@@ -571,7 +571,8 @@ def _patch_entry_scripts(venv_dir: Path) -> None:
     （与 shebang 同源），任意解释器调用形态统一收敛到正确解释器；
     直接执行（shebang 生效）零影响。幂等（标记行已存在则跳过）。"""
     import re as _re
-    for name in ("helmopc", "helmopc-web", "loadn", "loadn-web", "wd"):   # 新名 + 旧名 alias 都要自举
+    for name in ("helmopc", "helmopc-web", "helm", "opc", "helm-web", "opc-web",
+                 "loadn", "loadn-web", "wd"):   # 新名/别名/旧名 alias 都要自举
         f = venv_dir / "bin" / name
         if not f.exists():
             continue

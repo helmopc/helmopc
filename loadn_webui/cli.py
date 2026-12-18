@@ -822,7 +822,7 @@ def main(argv: list[str] | None = None) -> int:
     if raw and raw[0] == "_lsp-mcp":
         from .integrations.lsp_host import main as lsp_main
         return lsp_main()
-    ap = argparse.ArgumentParser(prog="loadn-web")
+    ap = argparse.ArgumentParser(prog=(sys.argv[0].rsplit("/", 1)[-1] if sys.argv and sys.argv[0] else "helmopc-web"))
     sub = ap.add_subparsers(dest="cmd")
 
     p_serve = sub.add_parser("serve", help="启动 API 服务")
