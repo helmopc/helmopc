@@ -112,3 +112,58 @@ def test_python_m_compat_shells_execute(tmp_path):
                         capture_output=True, text=True, timeout=120)
     assert r2.returncode == 0, r2.stderr[-400:]
     assert "get_code" not in r2.stderr and "AttributeError" not in r2.stderr
+
+
+def _real_m_argv(subcmd: str, tmp_path: Path) -> list[str]:
+    """用真解释器跑 `python -m helmopc_webui <subcmd>`（桩包只打印 sys.argv）钉住进程内 argv 形态：
+    解释器吃掉 -m 与模块名，argv[0] 是包内 __main__.py 的路径——生产 unit 正是这个形态。"""
+    import json
+    stub = tmp_path / "helmopc_webui"
+    stub.mkdir(exist_ok=True)
+    (stub / "__main__.py").write_text("import json, sys; print('STUB=' + json.dumps(sys.argv))\n")
+    env = {"HOME": str(tmp_path), "PATH": os.environ.get("PATH", ""), "HELMOPC_WEBUI_HOME": str(tmp_path / "data")}
+    r = subprocess.run([sys.executable, "-m", "helmopc_webui", subcmd], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-400:]
+    line = [l for l in r.stdout.splitlines() if l.startswith("STUB=")]
+    assert line, "桩包未执行（-m 解析到了真包？）" + r.stdout[-200:] + r.stderr[-200:]
+    argv = json.loads(line[0][5:])
+    assert argv[0].endswith(os.path.join("helmopc_webui", "__main__.py")) and argv[1:] == [subcmd]
+    assert "-m" not in argv, "解释器不会把 -m 留在 sys.argv 里"
+    return argv
+
+
+def test_serve_detection_accepts_real_python_m_argv(tmp_path, monkeypatch):
+    """v0.9.2 生产实证：unit 的 `python -m helmopc_webui serve` 下 _invoked_as_serve 判 False
+    （只认 "-m pkg" 字面），DB 改名永不触发。真实形态来自真解释器，不手造。"""
+    from helmopc_webui import config
+    from helmopc_webui.claude_runner import _is_serve_cmd
+    argv = _real_m_argv("serve", tmp_path)
+    assert config._argv_is_serve(argv) is True
+    assert _is_serve_cmd(argv) is True                     # 进程内 sys.argv 形态（/proc cmdline 形态另有用例）
+    monkeypatch.setattr(sys, "argv", argv)
+    assert config._invoked_as_serve() is True
+    notserve = _real_m_argv("doctor", tmp_path)
+    assert config._argv_is_serve(notserve) is False
+    assert _is_serve_cmd(notserve) is False
+    assert config._argv_is_serve(["/x/otherpkg/__main__.py", "serve"]) is False   # 别的包的 __main__ 不是我们
+    assert _is_serve_cmd(["/x/otherpkg/__main__.py", "serve"]) is False
+
+
+def test_serve_start_renames_under_real_python_m_argv(tmp_path):
+    """真实 -m 形态下 ensure_dirs 改名，且改名后同进程连接走新库、不再冒出 loadn.db。"""
+    _mk_db(tmp_path / "var" / "loadn.db", 3)
+    main_py = str(tmp_path / "helmopc_webui" / "__main__.py")
+    code = (
+        "import sys, sqlite3; sys.argv = " + repr([main_py, "serve"]) + ";"
+        "from helmopc_webui import config; config.ensure_dirs();"
+        "print('DBNAME=' + config.PATHS['db'].name);"
+        "c = sqlite3.connect(config.PATHS['db']); print('N=' + str(c.execute('select count(*) from sessions').fetchone()[0])); c.close()"
+    )
+    env = {"HELMOPC_WEBUI_HOME": str(tmp_path), "HOME": str(tmp_path), "PATH": os.environ.get("PATH", ""),
+           "HELMOPC_PROVIDER": "fake"}
+    r = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-400:]
+    assert "DBNAME=helmopc.db" in r.stdout and "N=3" in r.stdout, r.stdout
+    assert (tmp_path / "var" / "helmopc.db").exists()
+    assert not (tmp_path / "var" / "loadn.db").exists(), "改名后不得再冒出旧名库"

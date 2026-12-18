@@ -80,12 +80,19 @@ def _cmd_tokens(pid: int) -> list[str]:
 
 def _is_serve_cmd(tokens: list[str]) -> bool:
     """serve 实例判定按 argv[0] 基名（不用子串：「helm」会误中 k8s helm 等无关进程）：
-    任一 web 别名 console script + serve，或 python -m helmopc_webui serve。"""
+    任一 web 别名 console script + serve，或 python -m helmopc_webui serve。
+
+    认两种 argv 形态（与 config._argv_is_serve 同口径）：/proc/<pid>/cmdline 保留解释器原始
+    argv（含 -m 与模块名）；进程内 sys.argv 则是 ['<pkg_dir>/helmopc_webui/__main__.py', 'serve']
+    （解释器吃掉 -m 与模块名——v0.9.2 生产实证）。"""
     if not tokens:
         return False
-    base = Path(tokens[0]).name
+    parts = Path(tokens[0]).parts
+    base = parts[-1] if parts else ""
     if base in WEB_BINS or base in ("helmopc_webui", "loadn_webui"):   # loadn_webui：兼容壳 -m（过渡期 unit 可能仍用它）
         return "serve" in tokens
+    if base == "__main__.py" and any(p in ("helmopc_webui", "loadn_webui") for p in parts):
+        return "serve" in tokens     # python -m helmopc_webui serve 的进程内 sys.argv 形态
     if base in ENGINE_BINS - {"helm", "opc"}:
         return "serve" in tokens          # 保守：引擎长名带 serve 也视为在管（宁可不收尸）
     return "-m" in tokens and ("helmopc_webui" in tokens or "loadn_webui" in tokens) and "serve" in tokens
@@ -101,7 +108,7 @@ def _is_engine_cmd(tokens: list[str]) -> bool:
         return "-p" in tokens or "--output-format" in tokens
     if base in ENGINE_BINS:
         return True
-    return "-m" in tokens and any(t in tokens for t in ("helmopc", "loadn", "helmopc_webui", "helmopc_webui"))
+    return "-m" in tokens and any(t in tokens for t in ("helmopc", "loadn", "helmopc_webui", "loadn_webui"))
 
 
 def _parent_is_server(pid: int) -> bool:

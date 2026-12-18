@@ -146,6 +146,7 @@ def test_serve_detection_is_argv0_based_not_substring():
     assert _is_serve_cmd(["helm", "serve"]) is False                     # 短别名只给引擎，不是 web 服务
     assert _is_serve_cmd(["/x/helmopc", "serve"]) is True             # 引擎长名带 serve：保守视为在管（不收尸）
     assert _is_serve_cmd(["python", "-m", "helmopc_webui", "serve"]) is True
+    assert _is_serve_cmd(["/r/helmopc_webui/__main__.py", "serve"]) is True   # python -m 的进程内 sys.argv 形态
     assert _is_serve_cmd(["/v/bin/opc-web", "serve", "--port", "1"]) is True
     assert _is_serve_cmd([]) is False
 

@@ -92,11 +92,23 @@ PATHS["db"] = _resolve_db_path()
 def _invoked_as_serve() -> bool:
     """本进程以 serve 启动（web 别名 console script / python -m helmopc_webui|loadn_webui serve）。
     与 claude_runner._is_serve_cmd 同口径（这里不能 import 它：它反向依赖本模块）。"""
-    argv = sys.argv
-    if "serve" not in argv[1:]:
+    return _argv_is_serve(sys.argv)
+
+
+def _argv_is_serve(argv: list[str]) -> bool:
+    """argv 判定（纯函数，供 _invoked_as_serve 与测试共用）。
+
+    真实 `python -m helmopc_webui serve` 的 sys.argv 是 ['<pkg_dir>/helmopc_webui/__main__.py', 'serve']
+    ——解释器吃掉 -m 与模块名，**它们不在 argv 里**（v0.9.2 生产实证：只认 "-m" 形态让 DB 改名
+    永远不触发，unit 用的正是 -m）。所以认三层：console script 基名 / 包内 __main__.py /
+    显式 "-m pkg" 形态（exec -a / runpy 等手造 argv）。"""
+    if not argv or "serve" not in argv[1:]:
         return False
-    base = Path(argv[0]).name
+    parts = Path(argv[0]).parts
+    base = parts[-1] if parts else ""
     if base in ("helmopc-web", "helm-web", "opc-web", "loadn-web", "wd"):
+        return True
+    if base == "__main__.py" and any(p in ("helmopc_webui", "loadn_webui") for p in parts):
         return True
     return "-m" in argv and ("helmopc_webui" in argv or "loadn_webui" in argv)
 

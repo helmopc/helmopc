@@ -257,7 +257,7 @@ helmopc-web rollback v0.7.82
 
 ### 改名过渡期的运维步骤（2026-12-18 loadn → HelmOPC）
 
-v0.9.0 起代码层深度改名（包名 `helmopc` / `helmopc_webui`、引擎 id、`HELMOPC_*`、DB 文件名、部署根），旧名全双轨至 v1.0（见 `docs/CONFIG.md`「改名过渡」）。部署层随 v0.9.0 升级窗口做（① ② 在升级前，③ 升级，④ 之后；顺序不要换——v0.9.0 的 `service_unit()` 优先 `helmopc.service`，提前生成 unit 会让升级的 restart 打到新 unit 上）：
+v0.9.0 起代码层深度改名（包名 `helmopc` / `helmopc_webui`、引擎 id、`HELMOPC_*`、DB 文件名、部署根），旧名全双轨至 v1.0（见 `docs/CONFIG.md`「改名过渡」）。部署层随 v0.9.x 升级窗口做（① ② 在升级前，③ 升级，④ 之后；顺序不要换——v0.9.x 的 `service_unit()` 优先 `helmopc.service`，提前生成 unit 会让升级的 restart 打到新 unit 上）。生产实证（2026-12-18，v0.9.0 / v0.9.1 两次升级失败、自动回滚）定下的三条硬约束：**v0.8.0 → v0.9.x 的迁移升级只能由目标版自己的 venv 代码驱动**（v0.8.0 的 `_list_releases()` 只认 `loadn_webui/ops.py`，看不到 v0.9.x 目录；v0.9.x 的只认 `helmopc_webui/ops.py`）；**目标版要 ≥ v0.9.2**（v0.9.0 预检写死新库名、v0.9.1 兼容壳不支持 `-m` 且 CLI 会抢先建空库）；**调用时 cwd 不要在仓库目录**（包装/`-m` 会把 cwd 塞进 sys.path，被工作树影子导入）。
 
 ```bash
 # ① 部署根：真实目录改新名 + 旧名软链（v0.9.0 优先 /opt/helmopc、旧根兜底；若 /opt/helmopc 已是软链先摘掉，否则 mv 会搬进软链里）
@@ -265,8 +265,12 @@ v0.9.0 起代码层深度改名（包名 `helmopc` / `helmopc_webui`、引擎 id
 sudo mv /opt/loadn /opt/helmopc && sudo ln -s /opt/helmopc /opt/loadn
 # ② 运维包装新名（与 loadn-ops 同内容；loadn-ops 转为指向新包装的软链）
 for a in helmopc helm opc; do install -m 755 release/$a-ops /opt/helmopc/bin/$a-ops; done && ln -sfn /opt/helmopc/bin/helmopc-ops /opt/helmopc/bin/loadn-ops
-# ③ 升级到 v0.9.0+（此时仍由 loadn.service 承载；v0.9.0 首启把 var/loadn.db 改名为 helmopc.db）
-/opt/helmopc/bin/helmopc-ops upgrade v0.9.0 --wait-idle 0 --yes
+# ③ 升级（此时仍由 loadn.service 承载；v0.9.x 首启把 var/loadn.db 改名为 helmopc.db——只在 serve 启动时做，CLI 不会抢先）
+#    v0.8.0 → v0.9.x：用目标版自己的 venv 代码驱动（且目标版 ≥ v0.9.2），cwd=/
+cd / && sudo env PATH="$PATH" HOME="$HOME" LOADN_WEBUI_HOME="$HOME/.loadn-data" \
+    /opt/helmopc/releases/v0.9.2/.venv/bin/python -P -m helmopc_webui upgrade v0.9.2 --wait-idle 0 --yes
+#    v0.9.2 → 之后：包装即可（已带 -P，current venv 就是 v0.9.x 代码）
+/opt/helmopc/bin/helmopc-ops upgrade v0.9.3 --wait-idle 0 --yes
 # ④ unit 改名（升级后做；新 unit 用新包名/新根/新变量名，先停旧再起新，不并行）
 systemctl disable --now loadn.service
 sed -e 's#^Description=.*#Description=HelmOPC webui#' -e 's#/opt/loadn/#/opt/helmopc/#g' -e 's#-m loadn_webui serve#-m helmopc_webui serve#' \
@@ -275,6 +279,7 @@ systemctl daemon-reload && systemctl enable --now helmopc.service && systemctl i
 # ⑤ 分享域切换收尾（config.yaml 的 share.base_url 已指 helmopc.com，重启即生效；旧链接 301）
 python3 /path/to/nginx_share_migrate.py --with-301     # VPS 上执行：workdaddy.cc/share → 301 helmopc.com
 # ⑥ 复核：loadn-web（旧名）与 helmopc-web（新名）都能 serve；health 的 release 字段为新版本；var/helmopc.db 就位
-# 回滚注意：v0.9.0 首启已把 DB 改名为 var/helmopc.db——回滚到 ≤v0.8.0 前先停服务并把 var/helmopc.db（含 -wal/-shm）改回 loadn.db，
-# 否则旧版会新建空库（升级 healthcheck 失败触发的自动回滚同样适用：回滚后立即停服务、挪走空库、改回文件名再起）
+# 回滚注意：v0.9.x 首启已把 DB 改名为 var/helmopc.db——回滚到 ≤v0.8.0 前先停服务并把 var/helmopc.db（含 -wal/-shm）改回 loadn.db，
+# 否则旧版会新建空库（升级 healthcheck 失败触发的自动回滚同样适用：回滚后立即停服务、挪走空库、改回文件名再起）；
+# v0.9.x 的 rollback 命令也看不到 v0.8.0 目录（_list_releases 只认 helmopc_webui/ops.py）——回到 v0.8.0 只能手工换 current 软链
 ```

@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-18
+
+> 随版生效：**DB 文件名改名的 serve 判定修复**（v0.9.2 生产升级实证：服务正常、`helmopc.service` 承载，但 `var/loadn.db` 没有改名——`_invoked_as_serve` 只认 `-m pkg` 字面，而真实 `python -m helmopc_webui serve` 的 `sys.argv` 是 `['<pkg>/helmopc_webui/__main__.py', 'serve']`，解释器吃掉 `-m` 与模块名）。升级到本版后服务首启即改名 `var/loadn.db → helmopc.db`（含 -wal/-shm）。无 schema 变更（仍 rev28）。
+
+- **serve 判定认真实 `python -m` 形态（2026-12-18，v0.9.2 生产迁移升级实证）**：`config._invoked_as_serve` 抽成纯函数 `_argv_is_serve`，认三层——console script 基名 / 包内 `__main__.py`（`<…>/helmopc_webui/__main__.py` 或 `loadn_webui`）/ 显式 `-m pkg`（exec -a、runpy 等手造 argv）；`claude_runner._is_serve_cmd` 同口径（它读 `/proc/<pid>/cmdline` 时本就含 `-m`，本条让它对进程内 `sys.argv` 形态也判 True）；`_is_engine_cmd` 的模块名元组里 `helmopc_webui` 写重、补上 `loadn_webui`（仅 environ 不可读时的回落，无行为变化）。对赌 +3：真解释器跑 `python -m helmopc_webui serve`（桩包打印 `sys.argv`）钉住形态再喂判定函数；真实 `-m` 形态下 `ensure_dirs()` 改名后同进程连接走新库、不再冒出 `loadn.db`。
+
 ## [0.9.2] - 2026-12-18
 
 > 随版生效：**老安装 v0.8.0 → v0.9.x 迁移升级的两处过渡期缺陷修复**（v0.9.1 生产升级实证，healthcheck 失败自动回滚、数据完好）——兼容壳支持 `python -m loadn` / `python -m loadn_webui`；任何进程都打开既有数据库文件，`var/loadn.db → helmopc.db` 只在服务首启改名。另：新 logo（金色舵轮 · 海军蓝磁贴）全套图标重制；`helmopc --version` 显示 `engine: helmopc`。无 schema 变更（仍 rev28）。
