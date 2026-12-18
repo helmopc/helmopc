@@ -2235,10 +2235,10 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 .icon-rail { width: 60px; min-width: 60px; background: var(--bg);
   border-right: 1px solid var(--border); display: flex; flex-direction: column;
   align-items: center; padding: 14px 0; position: relative; }
-.rail-brand { width: 34px; height: 34px; border-radius: var(--radius); overflow: hidden;
+.rail-brand { width: 34px; height: 34px; border-radius: var(--radius); overflow: hidden;   /* 圆角遮罩：图标自带磁贴底，铺满（用户 2026-12-18） */
   display: flex; align-items: center; justify-content: center;
-  background: var(--grad-accent); box-shadow: var(--shadow-sm); margin-bottom: 16px; }
-.rail-brand img { width: 26px; height: 26px; }
+  background: transparent; box-shadow: var(--shadow-sm); margin-bottom: 16px; }
+.rail-brand img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rail-spaces { flex: 1; width: 100%; display: flex; flex-direction: column;
   align-items: center; gap: 6px; overflow-y: auto; padding: 0 8px;
   scrollbar-width: none; }
