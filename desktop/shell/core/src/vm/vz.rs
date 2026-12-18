@@ -27,14 +27,47 @@ impl Vz {
         }
     }
 
-    fn vfkit_bin(assets: &Assets) -> PathBuf {
-        // 资产目录内优先（CI 把 vfkit 一起打进 vm-assets/），否则 PATH
+    fn vfkit_bin(assets: &Assets, data_dir: &Path) -> PathBuf {
+        // 优先用置备出的工作副本（带执行位）> 资产目录内的 > PATH。
+        // 2026-12-19 首次真机实证（v0.9.7 dmg）：.app/Contents/Resources/vm-assets/vfkit
+        // 随包没有 x 位（Tauri 把 resources 打进 .app 时不保留权限）→ spawn 直接
+        // EACCES「Permission denied (os error 13)」。工作副本由 ensure_vfkit_work_copy 维护。
+        let work = Self::vm_work_dir(data_dir).join("vfkit");
+        if work.exists() {
+            return work;
+        }
         let bundled = assets.dir.join("vfkit");
         if bundled.exists() {
             bundled
         } else {
             PathBuf::from("vfkit")
         }
+    }
+
+    fn vm_work_dir(data_dir: &Path) -> PathBuf {
+        data_dir.join("vm")
+    }
+
+    /// vfkit 工作副本（复制 + 执行位），幂等；provision 与 start 都调用——
+    /// 老安装（置备过但无副本）升级后不必重做 8.6GB ext4 即可起飞。
+    fn ensure_vfkit_work_copy(assets: &Assets, data_dir: &Path) -> Result<()> {
+        let src = assets.dir.join("vfkit");
+        if !src.exists() {
+            return Ok(()); // 资产未带 vfkit：回落 PATH（原行为）
+        }
+        let dst = Self::vm_work_dir(data_dir).join("vfkit");
+        let fresh = match (std::fs::metadata(&src), std::fs::metadata(&dst)) {
+            (Ok(s), Ok(d)) => d.len() == s.len() && is_executable(&dst).unwrap_or(false),
+            _ => false,
+        };
+        if fresh {
+            return Ok(());
+        }
+        std::fs::create_dir_all(Self::vm_work_dir(data_dir))?;
+        std::fs::copy(&src, &dst)
+            .with_context(|| format!("复制 vfkit 工作副本失败：{}", src.display()))?;
+        make_executable(&dst)?;
+        Ok(())
     }
 
     /// 单点收敛 vfkit 参数（真机联调唯一可能要动的地方）
@@ -99,6 +132,7 @@ impl VmProvider for Vz {
             assets.initrd.as_ref().context("缺 initrd-*")?,
             vm.join("initrd.img"),
         )?;
+        Self::ensure_vfkit_work_copy(assets, data_dir)?;
         Ok(())
     }
 
@@ -111,15 +145,20 @@ impl VmProvider for Vz {
                 }
             }
             std::fs::create_dir_all(&self.sock_dir)?;
+            // 老安装（置备过但无 vfkit 工作副本）在这里补齐，不必重做置备
+            Self::ensure_vfkit_work_copy(assets, data_dir)?;
+            let bin = Self::vfkit_bin(assets, data_dir);
             // stdout/stderr 全 null——vfkit 日志走自身 -v 选项时再定向到文件；
             // piped 不读会塞管道导致 VM 静默冻结，这里从根上避免
-            let child = Command::new(Self::vfkit_bin(assets))
+            let child = Command::new(&bin)
                 .args(self.vfkit_args(data_dir))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
-                .context("启动 vfkit 失败（资产未带 vfkit 且 PATH 无）")?;
+                .with_context(|| {
+                    format!("启动 vfkit 失败（{}；资产未带 vfkit 且 PATH 无）", bin.display())
+                })?;
             let pid = child.id();
             *g = Some(child);
             log_line(&format!("vfkit pid={pid} args={:?}", self.vfkit_args(data_dir)));
@@ -203,5 +242,102 @@ mod relay {
         std::io::copy(&mut a, &mut b)?;
         let _ = t.join();
         Ok(())
+    }
+}
+
+#[cfg(unix)]
+fn is_executable(p: &Path) -> Result<bool> {
+    use std::os::unix::fs::PermissionsExt;
+    Ok(std::fs::metadata(p)?.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(_p: &Path) -> Result<bool> {
+    Ok(true)
+}
+
+/// 给文件加执行位——.app 随包 resources 不保留 x 位
+#[cfg(unix)]
+fn make_executable(p: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut perm = std::fs::metadata(p)?.permissions();
+    perm.set_mode(perm.mode() | 0o111);
+    std::fs::set_permissions(p, perm)?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn make_executable(_p: &Path) -> Result<()> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("loadn-vz-test-{}-{}", std::process::id(), tag));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn assets_with_vfkit(dir: &Path) -> Assets {
+        // 随包形态：vfkit 0644（Tauri resources 不保留 x 位——2026-12-19 真机实证）
+        let f = dir.join("vfkit");
+        std::fs::write(&f, b"#!/bin/sh\necho vfkit\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        Assets { dir: dir.to_path_buf(), wsl_tar: None, ext4: None, vmlinuz: None, initrd: None }
+    }
+
+    /// 2026-12-19 真机（v0.9.7 dmg）实证：随包 vfkit 无 x 位 → spawn EACCES。
+    /// 工作副本必须带执行位，且 vfkit_bin 优先用工作副本。
+    #[test]
+    fn vfkit_work_copy_is_executable_and_preferred() {
+        let a = tmp("assets");
+        let data = tmp("data");
+        let assets = assets_with_vfkit(&a);
+        Vz::ensure_vfkit_work_copy(&assets, &data).unwrap();
+        let work = Vz::vm_work_dir(&data).join("vfkit");
+        assert!(work.exists());
+        assert!(is_executable(&work).unwrap(), "工作副本必须可执行");
+        assert_eq!(Vz::vfkit_bin(&assets, &data), work);
+        // 幂等：再跑一次不报错、内容不变
+        let before = std::fs::read(&work).unwrap();
+        Vz::ensure_vfkit_work_copy(&assets, &data).unwrap();
+        assert_eq!(std::fs::read(&work).unwrap(), before);
+        // 随包文件本身不动（.app 内容保持原样）
+        assert!(!is_executable(&a.join("vfkit")).unwrap());
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// 老安装（置备过但无副本）：start 前补齐副本即可，不必重做置备
+    #[test]
+    fn ensure_work_copy_creates_vm_dir_for_old_install() {
+        let a = tmp("assets2");
+        let data = tmp("data2");
+        let assets = assets_with_vfkit(&a);
+        assert!(!Vz::vm_work_dir(&data).exists());
+        Vz::ensure_vfkit_work_copy(&assets, &data).unwrap();
+        assert!(is_executable(&Vz::vm_work_dir(&data).join("vfkit")).unwrap());
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// 资产未带 vfkit（dev 直跑 dist）：保持原行为，回落 PATH，不报错
+    #[test]
+    fn no_bundled_vfkit_falls_back_to_path() {
+        let a = tmp("assets3");
+        let data = tmp("data3");
+        let assets = Assets { dir: a.clone(), wsl_tar: None, ext4: None, vmlinuz: None, initrd: None };
+        Vz::ensure_vfkit_work_copy(&assets, &data).unwrap();
+        assert_eq!(Vz::vfkit_bin(&assets, &data), PathBuf::from("vfkit"));
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&data);
     }
 }
