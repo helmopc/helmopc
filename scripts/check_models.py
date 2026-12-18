@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-CATALOG = Path(__file__).resolve().parent.parent / "loadn" / "models.json"   # scripts/ = 仓库根脚本目录
+CATALOG = Path(__file__).resolve().parent.parent / "helmopc" / "models.json"   # scripts/ = 仓库根脚本目录（v0.9.0 包名 loadn→helmopc）
 REQUIRED = ("context_window",)
 INT_FIELDS = ("context_window", "max_output", "prompt_cache_ttl_s")
 NUM_FIELDS = ("input_price_per_m", "output_price_per_m")
