@@ -120,6 +120,37 @@ async def test_browser_auth_gate_renders(server_url):
             await browser.close()
 
 
+async def test_browser_anon_boot_no_uncaught_errors(server_url):
+    """浏览器层对赌（LB-014）：已建账号且未登录时首开——匿名数据请求 401 是
+    登录门的依据，api() 已派发 wd-unauthorized 交门兜底；App 启动期的
+    loadSessions/loadMeta 不得把 401 再抛成未捕获的 Promise 拒绝（此前每次
+    登录门首开 console 固定报 pageerror「401：unauthorized」×2）。
+    断言：登录门照常出现 + 页面零 pageerror（未捕获异常）。"""
+    import asyncio
+
+    from playwright.async_api import async_playwright
+
+    async with httpx.AsyncClient(base_url=server_url, timeout=10) as c:
+        st = (await c.get("/api/auth/status")).json()
+    if st["needs_setup"]:
+        pytest.skip("内核测试在前会建号；单独跑本测试时无账号体系")
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        try:
+            page = await browser.new_page()
+            page.set_default_timeout(15000)
+            uncaught: list[str] = []
+            page.on("pageerror", lambda e: uncaught.append(str(e)[:120]))
+            await page.goto(server_url)
+            await page.wait_for_selector('[placeholder="用户名"]')
+            await asyncio.sleep(1.5)          # 等启动期 /api/sessions /api/meta 的 401 回包落地
+            assert await page.locator('[placeholder="用户名"]').count() == 1, "登录门照常出现"
+            assert uncaught == [], f"匿名首开不得有未捕获异常：{uncaught}"
+        finally:
+            await browser.close()
+
+
 async def test_multiuser_batch2_isolation(server_url):
     """批2对赌：webhooks/projects/schedules/categories 的 owner 过滤+落主；
     用户管理面（admin 建号/禁用踢下线/防锁死自禁）；审批 decide 越权 404。"""

@@ -1,6 +1,6 @@
 // 全局状态（zustand）：会话列表 / 当前会话 / SSE 实时流
 import { create } from 'zustand';
-import { api, apiUpload, connectSse, resetSseCursor } from '../api/client';
+import { api, apiUpload, connectSse, isUnauthorized, resetSseCursor } from '../api/client';
 import { applyResult, applyTool, deriveAgents, type AgentInfo } from './agents';
 import { clearDraft, getDraft, setDraft } from './drafts';
 import { toast } from './toasts';
@@ -497,19 +497,31 @@ export const useStore = create<Store>((set, get) => ({
     } catch { /* 拉取失败不阻塞 */ }
   },
 
+  // LB-014：匿名态（已建账号未登录）首开时 api() 对 401 已派发 wd-unauthorized
+  // 交登录门兜底，这里不得再把它抛成未捕获的 Promise 拒绝（此前登录门首开
+  // console 固定 pageerror「401：unauthorized」×2，10s 轮询/回焦 resync 还会
+  // 持续冒）。只静默 401；其它错误（5xx/断网）照常抛出不吞。
   async loadSessions() {
-    const d = await api<{ sessions: SessionInfo[] }>('/api/sessions');
-    set({ sessions: d.sessions });
+    try {
+      const d = await api<{ sessions: SessionInfo[] }>('/api/sessions');
+      set({ sessions: d.sessions });
+    } catch (e) {
+      if (!isUnauthorized(e)) throw e;
+    }
   },
 
   async loadMeta() {
-    const [p, s, h] = await Promise.all([
-      api<{ profiles: Store['profiles'] }>('/api/profiles'),
-      api<{ skills: Store['skills'] }>('/api/skills'),
-      api<{ engines: Record<string, { ok?: boolean; version?: string }>; default_engine: string }>('/api/health'),
-    ]);
-    set({ profiles: p.profiles, skills: s.skills,
-          engines: h.engines ?? {}, defaultEngine: h.default_engine ?? 'claude' });
+    try {
+      const [p, s, h] = await Promise.all([
+        api<{ profiles: Store['profiles'] }>('/api/profiles'),
+        api<{ skills: Store['skills'] }>('/api/skills'),
+        api<{ engines: Record<string, { ok?: boolean; version?: string }>; default_engine: string }>('/api/health'),
+      ]);
+      set({ profiles: p.profiles, skills: s.skills,
+            engines: h.engines ?? {}, defaultEngine: h.default_engine ?? 'claude' });
+    } catch (e) {
+      if (!isUnauthorized(e)) throw e;
+    }
   },
 
   async openSession(sid) {
