@@ -41,8 +41,10 @@ DEPLOY_JSON = STATE_DIR / "deploy.json"
 OPS_LOCK = STATE_DIR / "ops.lock"
 OPS_LOG = LOGS_DIR / "ops.log"
 
-DATA_ROOT = Path(os.environ.get("LOADN_WEBUI_HOME")
-                 or Path.home() / ".loadn-data")  # 开源默认
+from loadn import resolve_home as _rh
+
+DATA_ROOT = _rh(os.environ, Path.home(), new_name=".helmopc-data", old_name=".loadn-data",
+                    env_key="LOADN_WEBUI_HOME")   # 开源默认；别名层/目录回落见 loadn.resolve_home
 def _health_url() -> str:
     """健康检查地址：跟随 server 配置（改端口后 ops 不失效）。
 
@@ -569,7 +571,7 @@ def _patch_entry_scripts(venv_dir: Path) -> None:
     （与 shebang 同源），任意解释器调用形态统一收敛到正确解释器；
     直接执行（shebang 生效）零影响。幂等（标记行已存在则跳过）。"""
     import re as _re
-    for name in ("loadn", "loadn-web"):
+    for name in ("helmopc", "helmopc-web", "loadn", "loadn-web", "wd"):   # 新名 + 旧名 alias 都要自举
         f = venv_dir / "bin" / name
         if not f.exists():
             continue

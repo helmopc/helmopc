@@ -481,7 +481,8 @@ def _dump_body(body: dict, tag: str) -> None:
     import os
     import time
     try:
-        home = os.environ.get("LOADN_HOME") or os.path.expanduser("~/.loadn")
+        from loadn import loadn_home as _lh
+        home = os.environ.get("LOADN_HOME") or str(_lh())
         d = Path(home) / "debug"
         d.mkdir(parents=True, exist_ok=True)
         out = d / f"body400-{tag}-{int(time.time() * 1000)}.json"

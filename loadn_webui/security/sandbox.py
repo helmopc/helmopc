@@ -22,7 +22,6 @@ vm-bwrap 桌面 VM 执行域 | seatbelt/appcontainer/remote 占位未实现）�
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -185,17 +184,19 @@ def wrap_loadn(cmd: list[str], env: dict, *, sid_session: str,
     exe = shutil.which("bwrap")
     if not exe:
         return None
-    home = Path.home()
-    # 引擎本体定位（与 engines/loadn.py resolve_bin 同序的最小复刻）
-    engine_bin = (shutil.which("loadn")
-                 or str(Path(sys.executable).parent / "loadn"))
+    # 引擎本体定位（与 engines/loadn.py resolve_bin 同序的最小复刻；新名 helmopc 优先、旧名 loadn 兜底）
+    _bins = [shutil.which("helmopc"), shutil.which("loadn"),
+             str(Path(sys.executable).parent / "helmopc"),
+             str(Path(sys.executable).parent / "loadn")]
+    engine_bin = next((b for b in _bins if b and Path(b).exists()), _bins[-1])   # 取首个存在者
     venv_dir = Path(engine_bin).resolve().parent.parent      # bin/ → venv 根
     # editable 安装指回源码树：包目录必须 ro 挂（不暴露 webui/config）
     pkg_src = venv_dir.parent / "loadn"
 
     ws = Path(cwd)
     # 档案根 env 感知（测试隔离/部署重定位走 LOADN_HOME；沙箱内同路径 bind）
-    engine_home = Path(os.environ.get("LOADN_HOME") or home / ".loadn")
+    from loadn import loadn_home as _lh
+    engine_home = _lh()
     archive = engine_home / "sessions" / sid_session
 
     argv = [exe,

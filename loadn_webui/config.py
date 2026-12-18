@@ -14,12 +14,28 @@ from pathlib import Path
 
 import yaml
 
+from loadn import apply_env_aliases
+from loadn import resolve_home as _resolve_home
+
 from .util import get_logger
+
+apply_env_aliases()   # 改名过渡层：HELMOPC_* → LOADN_*（必须先于 ROOT 计算）
 
 log = get_logger(__name__)
 
-ROOT = Path(os.environ.get("LOADN_WEBUI_HOME")
-           or Path.home() / ".loadn-data")          # 开源默认：用户家目录
+
+def resolve_webui_home(env: dict, home: Path) -> Path:
+    """webui 数据根纯解析：LOADN_WEBUI_HOME（别名层已同步 HELMOPC_WEBUI_HOME）> ~/.helmopc-data（存在）
+    > ~/.loadn-data（存在）> ~/.helmopc-data（新装）。老装零影响、不搬数据（见 loadn.resolve_home）。"""
+    return _resolve_home(env, home, new_name=".helmopc-data", old_name=".loadn-data",
+                         env_key="LOADN_WEBUI_HOME")
+
+
+def webui_home() -> Path:
+    return resolve_webui_home(os.environ, Path.home())
+
+
+ROOT = webui_home()                                   # 开源默认：用户家目录（见 webui_home）
 
 # 代码真实所在仓（HOME 重定位后仍指向源码）——历史 hack：曾作为 PYTHONPATH
 # 注入引擎子进程（W0 前的安全债），R1 起引擎经 pip console_script 解析，不再注入。
@@ -954,7 +970,8 @@ def skills_dirs() -> list[Path]:
     extra = os.environ.get("LOADN_SKILLS_EXTRA")
     if extra:
         dirs.append(Path(extra))
-    home_skills = Path(os.environ.get("LOADN_HOME") or Path.home() / ".loadn") / "skills"
+    from loadn import loadn_home as _lh
+    home_skills = _lh() / "skills"
     if home_skills not in dirs:
         dirs.append(home_skills)
     if BUILTIN_SKILLS_DIR not in dirs:

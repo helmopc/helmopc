@@ -158,9 +158,12 @@ def cmd_init(data_root: str = "", *, force: bool = False,
     --provider 缺省按 base_url 形态猜（含 /anthropic → anthropic，否则 openai_compat）。
     sandbox 档位按环境写：有 bwrap → bwrap；没有 → off（避免每次启动 WARNING 降级）。
     """
-    root = Path(data_root).expanduser().resolve() if data_root else (
-        Path(os.environ.get("LOADN_WEBUI_HOME") or Path.home() / ".loadn-data")
-    ).resolve()
+    from loadn import apply_env_aliases
+    from loadn import resolve_home as _rh
+    apply_env_aliases()
+    root = Path(data_root).expanduser().resolve() if data_root else _rh(
+        os.environ, Path.home(), new_name=".helmopc-data", old_name=".loadn-data",
+        env_key="LOADN_WEBUI_HOME").resolve()
     has_params = bool(provider or model or base_url or api_key)
     if has_params and not provider:
         provider = guess_provider(base_url)

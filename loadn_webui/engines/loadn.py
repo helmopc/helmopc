@@ -26,10 +26,13 @@ if TYPE_CHECKING:
     from ..claude_runner import TurnCall
 
 
+from loadn import loadn_home as _lh
+
+
 def loadn_home() -> Path:
-    """loadn 引擎数据根（transcript/session.db 落点）；LOADN_HOME 覆盖（测试隔离）。"""
-    return Path(os.environ.get("LOADN_HOME")
-                or Path.home() / ".loadn")
+    """loadn 引擎数据根（transcript/session.db 落点）；HELMOPC_HOME/LOADN_HOME 覆盖（测试隔离），
+    默认目录新装 ~/.helmopc、老装 ~/.loadn（见 loadn.resolve_home）。"""
+    return _lh()
 
 
 class LoadnSpec(EngineSpec):
@@ -40,7 +43,7 @@ class LoadnSpec(EngineSpec):
                     or os.environ.get("LOADN_ENGINE_BIN"))
         if override:
             return override
-        which = shutil.which("loadn")
+        which = shutil.which("helmopc") or shutil.which("loadn")   # 新名优先、旧名兜底（T2 改名）
         if which:
             return which
         # 本进程同 venv 兜底（webui 与引擎同环境安装的常见形态）

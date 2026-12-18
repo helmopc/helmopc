@@ -72,7 +72,7 @@ def _parent_is_server(pid: int) -> bool:
         cmd = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace")
     except OSError:
         return False
-    return ("loadn" in cmd or "loadn_webui" in cmd) and "serve" in cmd
+    return any(m in cmd for m in ("loadn", "loadn_webui", "helmopc")) and "serve" in cmd
 
 
 def pid_alive_for_turn(pid: int, tid: int) -> bool:
@@ -92,7 +92,7 @@ def pid_alive_for_turn(pid: int, tid: int) -> bool:
             cmd = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace")
         except OSError:
             return False
-        return any(m in cmd for m in ("fake_claude", "claude", "loadn", "opencode"))
+        return any(m in cmd for m in ("fake_claude", "claude", "loadn", "helmopc", "opencode"))
     # 升级过渡：老 spawn 注入的是 WORKDADDY_TURN_ID——双认至下个大版本，
     # 否则发版窗口里正在跑的 turn 全部判死被误收尸
     return (f"LOADN_TURN_ID={tid}\0".encode() in env

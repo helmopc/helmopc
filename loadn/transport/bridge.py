@@ -74,8 +74,8 @@ async def run_bridge(sock_path: Path) -> int:
 
 
 def main() -> int:
-    sock = os.environ.get("LOADN_ENGINE_SOCK") or \
-        str(Path.home() / ".loadn" / "var" / "engine.sock")
+    from loadn import loadn_home as _lh
+    sock = os.environ.get("LOADN_ENGINE_SOCK") or str(_lh() / "var" / "engine.sock")
     return asyncio.run(run_bridge(Path(sock)))
 
 
