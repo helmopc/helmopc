@@ -13,11 +13,13 @@ identifier: HelmOPC
 repository-code: 'https://github.com/helmopc/helmopc'
 url: 'https://github.com/helmopc/helmopc'
 abstract: >-
-  A self-contained coding-agent engine in pure Python (single runtime
-  dependency: httpx), speaking the Claude Code stream-json dialect so
-  existing harnesses can drive it as a drop-in subprocess engine. Ships
-  with a FastAPI multi-agent platform (helmopc-web) implementing a
-  framework-native seven-layer defense-in-depth execution-security stack
+  HelmOPC — the AI workforce platform for one-person companies: a
+  self-hosted coding-agent engine in pure Python (single runtime
+  dependency: httpx) speaking the Claude Code stream-json dialect so
+  existing harnesses can drive it as a drop-in subprocess engine, plus a
+  FastAPI multi-agent platform (helmopc-web) with digital employees,
+  plan-before-execute, scheduling, cost accounting, and a framework-native
+  seven-layer defense-in-depth execution-security stack
   (credential vault, bash-AST policy, egress allowlist proxy, filesystem
   sandbox, irreversible-action approval gate, canary + audit chain,
   supply-chain trust gate), a standing-layer resource console (accounts,
@@ -31,5 +33,5 @@ keywords:
   - claude-code
   - mcp
 license: Apache-2.0
-version: 0.7.84
-date-released: '2026-12-01'
+version: 0.9.6
+date-released: '2026-12-18'

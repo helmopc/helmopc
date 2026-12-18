@@ -25,7 +25,7 @@ claude:
 # engine 字段覆盖。opencode_provider 是 opencode -m <provider>/<model> 前缀。
 # no_compact 控制 hahaness 内压：null=自动（profile 设 rotate 则禁内压）。
 engines:
-  default: loadn          # pip 安装形态用自研 loadn 引擎（无需 claude CLI）；claude 需另装 CLI
+  default: helmopc        # pip 安装形态用自研 helmopc 引擎（无需 claude CLI；旧键 loadn 仍认）；claude 需另装 CLI
   opencode_provider: zai
   no_compact: null
   claude: {}              # {bin, model, provider, extra_args}
@@ -37,7 +37,7 @@ engines:
     # model: glm-4.6
     # base_url: https://open.bigmodel.cn/api/paas/v4
     # api_key: YOUR_KEY_HERE
-    # bin: /path/to/loadn       # 留空 = PATH 上的 loadn 或本 venv 同目录的 loadn
+    # bin: /path/to/helmopc     # 留空 = PATH 上的 helmopc（或旧名 loadn）/ 本 venv 同目录的同名可执行文件
     # extra_args: []            # 追加 CLI 参数
 
 run:
@@ -92,7 +92,7 @@ security:
   #   off            降级档：直跑（诚实标注「本机文件未隔离」；W1/W3/W6 仍生效）
   #   bwrap          Linux 原生 bwrap 档（服务器/生产形态；探测 bwrap+user namespace，
   #                  不可用 fail-closed 降 off + sandbox_violation 审计）
-  #   vm-bwrap       桌面 VM 执行域（loadn desktop 置备时写入——平台运行于 VM 内，
+  #   vm-bwrap       桌面 VM 执行域（HelmOPC 桌面版置备时写入——平台运行于 VM 内，
   #                  执行语义=bwrap，该值同时是「VM 执行域」的报告标记）
   #   seatbelt / appcontainer / remote   原生轻量档/远程执行器（占位未实现，降 off+审计）
   sandbox: bwrap

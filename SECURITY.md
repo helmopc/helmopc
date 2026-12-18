@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| 0.7.x | ✅ |
-| ≤ 0.6.x | ❌ end of life |
+| 0.9.x | ✅ (latest minor line; security fixes ship as patch releases) |
+| ≤ 0.8.x | ❌ end of life — upgrade to 0.9.x (`helmopc-web upgrade`, see docs/RELEASE.md) |
 
 ## Reporting a Vulnerability
 
@@ -31,8 +31,8 @@ Out of scope for private advisories (file a regular issue instead):
   `--dangerously-skip-permissions` / `--yolo` admits every tool call that is
   not on the deny list — assess the risk yourself before running headless
   workloads outside a container/sandbox.
-- Engine credentials enter via environment variables, `$LOADN_HOME/config.json`
-  (written by `helmopc setup`), `$LOADN_HOME/auth.json` (written by
+- Engine credentials enter via environment variables, `$HELMOPC_HOME/config.json`
+  (written by `helmopc setup`), `$HELMOPC_HOME/auth.json` (written by
   `helmopc auth login`) — both mode 0600 with atomic writes — or
   `~/.claude/settings.json`; they are never written to transcripts. On the
   platform side resource secrets live in the encrypted vault, not in

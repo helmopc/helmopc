@@ -1,4 +1,9 @@
-# loadn desktop（W2 统一方案 U1：桌面 = 壳 + Linux VM 执行域）
+# HelmOPC 桌面版（W2 统一方案 U1：桌面 = 壳 + Linux VM 执行域）
+
+HelmOPC 桌面版 = Tauri 壳 + 内嵌 Linux VM：整个平台（`helmopc-web`）跑在 VM 里，壳只管窗口、
+VM 生命周期与 exec 通道——沙箱、出口代理、审计与 Linux 服务器同一套代码。构建链在 CI
+（`.github/workflows/desktop.yml`，v0.9.1 起）：每个 tag 产出 macOS dmg 与 Windows msi，
+挂到该 tag 的 GitHub Release。
 
 ## 论证结论（为什么是 VM 而不是移植沙箱）
 

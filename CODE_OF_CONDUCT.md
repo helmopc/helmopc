@@ -46,7 +46,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at: **GitHub — Report content** on the relevant item (comment / issue / PR), or a private message to the maintainers via the [loadn-ai organization](https://github.com/loadn-ai). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at: **GitHub — Report content** on the relevant item (comment / issue / PR), or a private message to the maintainers via the [helmopc organization](https://github.com/helmopc). All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 
@@ -135,7 +135,7 @@ For answers to common questions about this code of conduct, see the FAQ at [http
 
 ## 监督
 
-辱骂、骚扰或其他不可接受的行为可通过 **GitHub「Report content」**（对相关评论 / issue / PR 使用举报功能），或通过 [loadn-ai 组织](https://github.com/loadn-ai) 私信维护者 向负责监督的社区领袖报告。 所有投诉都将得到及时和公平的审查和调查。
+辱骂、骚扰或其他不可接受的行为可通过 **GitHub「Report content」**（对相关评论 / issue / PR 使用举报功能），或通过 [helmopc 组织](https://github.com/helmopc) 私信维护者 向负责监督的社区领袖报告。 所有投诉都将得到及时和公平的审查和调查。
 
 所有社区领袖都有义务尊重任何事件报告者的隐私和安全。
 

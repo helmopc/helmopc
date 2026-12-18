@@ -116,7 +116,7 @@ webui job `--cov=helmopc_webui --cov-fail-under=81`（test job
    嵌套封顶 3）、其余解释器体过 glob；写文件/给脚本当 stdin 数据仍是数据。
    残余如实：非 shell 解释器体只过文本 glob（`requests.get` 不弹，与直接
    `python3 -c` 同权）；落成脚本文件再 `bash x.sh` 的「跑脚本」面本就不在命令级
-   策略静态可视范围（见 #3）；**口径如实**：生产 webui 的 loadn/claude 两个引擎都以
+   策略静态可视范围（见 #3）；**口径如实**：生产 webui 的 helmopc/claude 两个引擎都以
    `bypassPermissions` 运行，Bash 的唯一门是 `policy-check` 钩子——`warn` 在钩子路径
    是放行留痕（exit 0）不弹卡，`block` 才拦；本条修的是「判定与留痕被绕」，任何把
    `warn` 接成 ask 的消费面（`r` 网关 / 后续弹卡接线）同权受益。

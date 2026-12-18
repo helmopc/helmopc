@@ -34,7 +34,7 @@ evals 场景门（定时，每周一）+ 突变杀伤率门（weekly，8 文件�
 | 新 provider | `helmopc/providers/<name>.py` 实现 `chat()` chunk 流 |
 | 新钩子事件 | `helmopc/core/hooks.py`（Pre/PostToolUse/Stop 有触发点；Session* 可声明但尚无触发点） |
 | 新引擎 | `helmopc_webui/engines/` EngineSpec（外部包走 entry point，见 EXTENDING §1） |
-| 新 skill | SKILL.md 目录，不进仓库：数据根 `skills/` 或 `$LOADN_HOME/skills/`（管理中心可安装/上传）；私有整目录走 `$LOADN_SKILLS_EXTRA`（EXTENDING §3） |
+| 新 skill | SKILL.md 目录，不进仓库：数据根 `skills/` 或 `$HELMOPC_HOME/skills/`（管理中心可安装/上传）；私有整目录走 `$HELMOPC_SKILLS_EXTRA`（EXTENDING §3） |
 | 角色档案 | `profiles/registry.yaml` 一条 + `profiles/<name>.md` 一份 |
 | 工作区模板 | `prompts/` |
 | 新 API 端点 | `helmopc_webui/api/routes/<域>.py`（22 个域文件，__init__ 自动聚合）+ 快照 regen：`.venv/bin/python tests/contract/test_api_surface.py` |

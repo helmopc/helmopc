@@ -10,14 +10,14 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![Code Style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
-[![Tests](https://img.shields.io/badge/tests-1884%20%C2%B7%200%20API%20calls-green)](tests/TEST-PLAN.md)
+[![Tests](https://img.shields.io/badge/tests-2396%20%C2%B7%200%20API%20calls-green)](tests/TEST-PLAN.md)
 
 **简体中文** | [English](README.md)
 
 > **一个人，一支团队。**
 
 > **更名说明。** HelmOPC 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`；自 v0.9.0 起包名 `helmopc` / `helmopc_webui`（导入名）、引擎 id `helmopc`、环境变量 `HELMOPC_*`，新装数据根为 `~/.helmopc` / `~/.helmopc-data`（老安装不搬家，自动补一条指回旧目录的软链）。旧名（`loadn`、`loadn-web`、`import loadn`、`LOADN_*`）保留为 alias 至 v1.0。
-> `helmopc` 引擎 / `helmopc-web` 平台 / `helmopc desktop` 桌面版。
+> `helmopc` 引擎 / `helmopc-web` 平台 / HelmOPC 桌面版。
 
 **一人公司的 AI 团队平台。** HelmOPC 让一个人拥有过去需要一个团队才能做的事：
 一支自托管的数字员工团队——工程师、分析师、设计师、运营——先出计划再动手，
@@ -42,7 +42,7 @@ agent 引擎，CLI 原生使用 Claude Code 的 `stream-json` 方言（任何为
 | 📋 **先规划后执行** | 规划模式：新会话默认「自动」——复杂任务先产出结构化计划卡，规划轮只读由平台强制（写文件、跑脚本、派子代理都被拦住），批准后才动手；不满意点「打回修改」——计划 v2、v3… 循环修订。 |
 | 🔐 **七层安全** | 保险库（AES-GCM）→ bash-AST 策略 → 出口白名单代理 → 文件系统沙箱 → 不可逆动作审批码 → 蜜罐+哈希链审计 → 供应链信任门。全确定性、fail-closed，执行路径上没有 LLM。 |
 | 🧩 **模型层任意形态** | Anthropic 形态 SSE（GLM、Anthropic）或 OpenAI 兼容（DeepSeek、vLLM、LiteLLM…），一个适配层搞定。引擎运行时单依赖：`httpx`。 |
-| 🧪 **按基础设施标准测试** | 1884 个测试、零 API 调用、≥83% 覆盖率；47 个核心文件注入 4055 个变异、78% 杀伤率，CI 周度突变门禁。 |
+| 🧪 **按基础设施标准测试** | 2396 个测试、零 API 调用、85% 行覆盖率（CI 门禁 83%）；47 个核心文件注入 4055 个变异、78% 杀伤率，CI 周度突变门禁。 |
 
 ### 一个仓库，三种产品形态
 
@@ -53,7 +53,7 @@ agent 引擎，CLI 原生使用 Claude Code 的 `stream-json` 方言（任何为
 | `desktop/` | 桌面发行版：Tauri 壳 + Debian rootfs，整个执行域运行在 macOS / Windows 内的 Linux 虚拟机中 | `desktop/image/` 构建流水线 |
 | `ui/` | 管理中心 React 前端（安全 / 资源 / 组织面板） | `cd ui && npm run build` |
 
-**状态。** v0.7.x（beta），持续维护中；最新发版 v0.7.85（已在 PyPI；需 Python ≥ 3.11）。本
+**状态。** v0.9.x（beta），持续维护中；最新发版 v0.9.6（已在 PyPI；需 Python ≥ 3.11）。本
 README 跟随 `main`——[Unreleased](CHANGELOG.md#unreleased) 下的条目尚未
 进入 PyPI wheel。CLI argv 契约、`stream-json` 方言与配置键遵循语义化版本；
 破坏性变更随每次 minor 发布在 [CHANGELOG.md](CHANGELOG.md) 中预告。
@@ -203,7 +203,7 @@ flowchart LR
 
 ### 质量
 
-- 1884 个测试、零 API 调用（fake provider 驱动）、≥83% 行覆盖率。
+- 2396 个测试、零 API 调用（fake provider 驱动）、85% 行覆盖率（2026-12-18 实测；CI 门禁双包 83%）。
 - 突变测试：47 个核心文件注入 4055 个变异、78% 杀伤率，CI 周度突变门禁。
   详见 [tests/TEST-PLAN.md](tests/TEST-PLAN.md) §7。
 
@@ -479,7 +479,7 @@ use` 错误（stderr、exit 1），supervisor 按字面匹配即可。
 成功 `0`；任何 `error_*` 结果 `1`。
 
 **测试会调用付费 API 吗？**
-不会。全部 1884 个测试跑在 fake provider 上，零 API 调用。
+不会。全部 2396 个测试跑在 fake provider 上，零 API 调用。
 
 **引擎、平台、桌面版是什么关系？**
 一个 monorepo 三种形态：`helmopc` 引擎、`helmopc-web` 平台（CLI 入口

@@ -1,6 +1,6 @@
 # 配置参考（config.yaml）
 
-> 数据根：`$HELMOPC_WEBUI_HOME/config.yaml`（默认 `~/.loadn-data/`；v0.8.0 起新装默认 `~/.helmopc-data`，v0.9.0 起老装首启自动补 `~/.helmopc-data → ~/.loadn-data` 软链，数据不搬家）。
+> 数据根：`$HELMOPC_WEBUI_HOME/config.yaml`（默认 `~/.helmopc-data/`；改名前的老安装仍是 `~/.loadn-data`，首启自动补 `~/.helmopc-data → ~/.loadn-data` 软链，数据不搬家）。
 > **改名过渡（v0.8.0 起，v0.9.0 深度改名）**：项目由 loadn 更名 **HelmOPC**。v0.9.0 起下文所有环境变量以 `HELMOPC_*` 为正式名，旧名 `LOADN_*` 仍可写（别名层在进程启动时双向同步，显式设置的 `HELMOPC_X` 不被覆盖，v1.0 移除）；引擎配置键 `engines.helmopc`（旧键 `engines.loadn` 加载期搬迁）；命令 `helmopc` / `helmopc-web`，旧名 `loadn` / `loadn-web` 保留为 alias 至 v1.0。
 > 原则：**不存在的键用代码默认值**——升级不破坏既有配置；完整可运行样例见
 > 仓库根 `config.yaml.example`。安全段全部 fail-closed：枚举笔误/非法值
@@ -10,7 +10,7 @@
 
 | 段 | 用途 | 关键键 |
 |---|---|---|
-| `engines` | 可插拔执行引擎 | `default`（claude/loadn/opencode）、`no_compact`、`loadn.task_timeout_s`（Task 子代理单次超时的部署级缺省，秒；留空=引擎缺省 3600） |
+| `engines` | 可插拔执行引擎 | `default`（claude/helmopc/opencode；旧键 `loadn` 加载期搬迁）、`no_compact`、`helmopc.task_timeout_s`（Task 子代理单次超时的部署级缺省，秒；留空=引擎缺省 3600） |
 | `claude` | claude 引擎参数 | `effort`/`model`/`claude_bin` |
 | `run` | 并发与事件 | `max_concurrent_turns`、`replay_max_events`、`events_retain_days`、`done_job_retain_days`（已完成的定时任务保留天数，默认 90；超期由调度扫描自动清理，`0`=不清理——已完成的任务可查看/编辑/再次启用，别设太短） |
 | `server` | 监听与认证 | `host`/`port`/`token`/`admin_token`/`extra_hosts`（非 127.0.0.1 强制 token）。**`token` 留空 ≠ 免认证**：`serve` 启动时机生 token 写 `var/server_token`（0600）并给 14 天宽限——宽限内未认证请求放行+限流告警，到期 401；**宽限只在尚未建账号时有效**：首个管理员账号一建（安装向导 / 存量 setup）匿名请求即 401——判定无状态（`security/userauth.py` token_grace_active：时间窗未到**且** users 表为空），token 文件重新生成重开的时间窗也不会让已建账号的实例再放匿名。人配 `token` 则立即强制认证。查看/轮换：`helmopc-web token show`（如实显示宽限剩几天 / 已结束）/ `token rotate`（重启生效）。管理面写操作始终要求 admin 头（`admin_token` 留空=复用 `token`），**无宽限**；`extra_hosts` 为 Host 白名单追加（反代域名）；`frontend_dist`：前端构建产物目录覆盖（白标发行版换 UI，**绝对路径**，相对路径拒绝启动；env `HELMOPC_WEBUI_FRONTEND_DIST` 同义且优先）——显式指定后**不回落上游 UI**，目录缺 `index.html` 即 api-only；留空=代码根 `ui/dist` → 包内 `frontend/dist` 回落（见 [EXTENDING §1c](EXTENDING.md)） |
@@ -42,7 +42,7 @@ plan:
 
 ## 模型档位（与 Claude Code 同口径，v0.7.90）
 
-Claude Code 用四个**档位别名**描述模型，每个别名经环境变量指向第三方网关的模型 ID；HelmOPC 认同一套别名，单一真源 `loadn/model_tiers.py`：
+Claude Code 用四个**档位别名**描述模型，每个别名经环境变量指向第三方网关的模型 ID；HelmOPC 认同一套别名，单一真源 `helmopc/model_tiers.py`：
 
 | 档位别名 | HelmOPC 语义 | Claude Code 环境变量 | 典型用途 |
 |---|---|---|---|

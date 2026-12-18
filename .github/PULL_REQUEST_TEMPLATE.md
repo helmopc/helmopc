@@ -12,7 +12,7 @@
 <!-- Closes #123 / 属于 roadmap 某项 / 无 -->
 
 ## 影响面
-- [ ] 引擎（loadn/）
+- [ ] 引擎（helmopc/）
 - [ ] 平台（helmopc_webui/）
 - [ ] 前端（ui/）——如有 UI 变化请附截图或前后对比
 - [ ] 协议契约（docs/PROTOCOL.md——改动需 bump 版本并过 tests/contract）

@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![Code Style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
-[![Tests](https://img.shields.io/badge/tests-1884%20%C2%B7%200%20API%20calls-green)](tests/TEST-PLAN.md)
+[![Tests](https://img.shields.io/badge/tests-2396%20%C2%B7%200%20API%20calls-green)](tests/TEST-PLAN.md)
 
 English | **[简体中文](README.zh-CN.md)**
 
@@ -44,7 +44,7 @@ commanding a digital crew, with cost accounting that keeps a solo budget solo.
 | 📋 **Plan before execute** | Plan Mode: new sessions default to "auto" — complex tasks produce a structured plan card first; the plan turn is read-only by platform enforcement (writes, scripts and subagent dispatch are blocked) until you approve. Send it back with notes — v2, v3… |
 | 🔐 **Seven-layer security** | Vault (AES-GCM) → bash-AST policy → egress allowlist proxy → filesystem sandbox → irreversible-action approval codes → canary + hash-chained audit → supply-chain gate. Deterministic, fail-closed, no LLM on the enforcement path. |
 | 🧩 **Anything-shaped model layer** | Anthropic-form SSE (GLM, Anthropic) or OpenAI-compatible (DeepSeek, vLLM, LiteLLM…), one adapter. Engine runtime ships a single dependency: `httpx`. |
-| 🧪 **Tested like infrastructure** | 1884 tests, zero API calls, ≥83% coverage; 4055 injected bugs across 47 core files with a 78% mutation-kill rate, gated weekly in CI. |
+| 🧪 **Tested like infrastructure** | 2396 tests, zero API calls, 85% line coverage (CI gate 83%); 4055 injected bugs across 47 core files with a 78% mutation-kill rate, gated weekly in CI. |
 
 ### Product forms in one repo
 
@@ -55,7 +55,7 @@ commanding a digital crew, with cost accounting that keeps a solo budget solo.
 | `desktop/` | Desktop distribution: Tauri shell with a Debian rootfs; the whole execution domain runs inside a Linux VM on macOS and Windows | `desktop/image/` build pipeline |
 | `ui/` | React frontend for the administration center (security, resource, and organization panels) | `cd ui && npm run build` |
 
-**Status.** v0.7.x (beta), actively maintained; latest release v0.7.85 (on
+**Status.** v0.9.x (beta), actively maintained; latest release v0.9.6 (on
 PyPI; needs Python ≥ 3.11). This README tracks `main` — anything listed under
 [Unreleased](CHANGELOG.md#unreleased) is not in the PyPI wheel yet. The CLI
 argv contract, the `stream-json` dialect, and configuration keys follow
@@ -232,8 +232,8 @@ flowchart LR
 
 ### Quality
 
-- 1884 tests with zero API calls (fake-provider driven) at ≥83% line
-  coverage.
+- 2396 tests with zero API calls (fake-provider driven) at 85% line
+  coverage (measured 2026-12-18; the CI gate is 83% over both packages).
 - Mutation testing: 4055 injected bugs across 47 core files with a 78% kill
   rate, plus a weekly mutation gate in CI. See
   [tests/TEST-PLAN.md](tests/TEST-PLAN.md) §7.
@@ -528,7 +528,7 @@ deny/allow rules in `.loadn/settings.json`.
 `0` for success; `1` for any `error_*` result.
 
 **Do the tests call paid APIs?**
-No. All 1884 tests run against the fake provider with zero API calls.
+No. All 2396 tests run against the fake provider with zero API calls.
 
 **How are the engine, platform, and desktop related?**
 One monorepo, three product forms: the `helmopc` engine, the `helmopc-web`

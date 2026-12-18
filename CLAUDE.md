@@ -1,6 +1,6 @@
-# loadn 仓库宪法
+# HelmOPC 仓库宪法
 
-引擎 `loadn/`（单依赖 httpx，argv 与 claude CLI 同构）+ 平台 `helmopc_webui/`（FastAPI）。
+引擎 `helmopc/`（单依赖 httpx，argv 与 claude CLI 同构；`loadn/` 为兼容壳，v1.0 移除）+ 平台 `helmopc_webui/`（FastAPI）。
 测试：`.venv/bin/python -m pytest tests/ -q`（零 token）；Lint：`ruff check .`。
 
 ## 实现纪律（impl-specs 配套）
@@ -10,7 +10,7 @@
 2. **借鉴源码**在 `vendor-refs/`（codex/pi/zcode/openclaw/opencode；符号链接到调研工作区）。用 Grep/按行 Read
    定位卡上给出的路径，禁止整仓通读。卡片没提的参考文件先看目录再抽查。
 3. **依赖红线**：运行时依赖保持 httpx 单依赖。唯一豁免：bashlex 走可选 extras
-   `loadn[ast]`（P0-4）。新增任何其他依赖必须先停下来在 backlog 记录理由等人工确认。
+   `helmopc[ast]`（P0-4）。新增任何其他依赖必须先停下来在 backlog 记录理由等人工确认。
 4. **测试纪律**：改代码必带测试；安全相关卡的新用例进 `tests/security/` 并按
    A*/B* 编号续排；全量 `pytest -q` 必须零 token 通过（不许在测试里发真请求）；
    `ruff check .` 干净。
@@ -27,7 +27,7 @@
 
 ## 测试同步纪律（新功能/改功能的覆盖面保障——M0-M6 突变战役沉淀）
 
-1. **新文件必进映射**：新增 `loadn/`·`helmopc_webui/` 模块或大改现有模块时，同步登记
+1. **新文件必进映射**：新增 `helmopc/`·`helmopc_webui/` 模块或大改现有模块时，同步登记
    `scripts/mutate.py` 的 `TARGET_TESTS`（文件→窄测试集）——映射缺席=突变验证永远
    够不着（vault/balance/grind 三起假存活的教训）。
 2. **守卫必配否定路径对赌**：新增/修改判定门（if 守卫、白名单、fail-closed、阈值）

@@ -14,7 +14,7 @@
    （URL + 标题 + 摘要 + 检索时间）。
    - **中文/通用**：`r search` 多引擎轮换（pro/sogou 腾讯系/quark 垂直，
      智谱无 URL 时 `--via bocha` 补）；
-   - **墙外/英文**：平台代理出海（`$LOADN_PROXY`，mihomo 常驻）+ 真浏览器
+   - **墙外/英文**：平台代理出海（`$HELMOPC_PROXY`，旧名 `$LOADN_PROXY`；mihomo 常驻）+ 真浏览器
      直开 **Google / Bing / DuckDuckGo** 搜英文关键词（web-hands-on §2+§5，
      沙箱 chromium `--proxy-server` 干净指纹实测过谷歌自动化检测）；
    - **学术**：arXiv 白名单直连；Google Scholar 走真浏览器+代理；

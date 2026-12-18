@@ -47,22 +47,26 @@
   该行改「已根治」
 
 > 走不通、不重走的路线：保险库写入死锁——上游 8b5fe16（v0.7.74）已修，
-> 重做属浪费；在 loadn 会话里直接跑全量 pytest 判读「基线失败」——平台
-> 注入的 `LOADN_STEALTH=cc` 等环境变量会让伪装模式生效，产出 CI 上并不
+> 重做属浪费；在 HelmOPC 平台自己的会话里直接跑全量 pytest 判读「基线失败」——平台
+> 注入的 `HELMOPC_STEALTH=cc`（旧名 `LOADN_STEALTH`）等环境变量会让伪装模式生效，产出 CI 上并不
 > 存在的假红（所谓「6 例提示词断言欠账」即此误诊）；CI 的真实失败看
 > job annotations（做法见 docs/RELEASE.md「发版前的 CI 核对」）。
 
 ## 发布与分发
 
-- [x] **PyPI 首发**：`pip install loadn` 已兑现（tag 推送 → release.yml 建
-  Release + Trusted Publishing 自动发 PyPI；当前 PyPI 最新 0.7.83）
+- [x] **PyPI 首发**：`pip install helmopc`（曾用名 `loadn`，alias 至 v1.0）已兑现（tag 推送 →
+  release.yml 建 Release + Trusted Publishing 自动发 PyPI；当前 PyPI 最新 0.9.6）
 - [ ] desktop 真机验证（mac/win 引导与迭代——构建链在 CI，缺真机回归）。
   2026-12-14 事实订正：mac/win 壳 job **至少自 v0.7.86 起每 tag 必红**（根因
   `desktop/shell/package-lock.json` 从未入库 → `npm ci` 必 exit 1；非某次提交引入），
   GitHub Release 一直零桌面包。已修：lockfile 入库 + `shell-check` 门（push 触及
   desktop/** 即跑 npm ci/cargo test/cargo check，壳编不过不排 mac/win 队）。mac/win
   真构建待下个 tag 验证（KNOWN-ISSUES「待观察」行）；真机引导验证仍是空白。
-- [ ] 文档站（GitHub Pages：README/ARCHITECTURE/CONFIG/EXTENDING 汇编）
+  2026-12-18 订正：v0.9.1 起桌面链自动跑通，v0.9.3–v0.9.5 每个 tag 都产出 dmg+msi；
+  v0.9.6 的 macos job 因 GitHub 托管 arm64 运力不足排队 15 min 被平台取消，Release
+  只挂了 msi（补齐路线见 KNOWN-ISSUES）；真机引导验证仍是空白。
+- [ ] 文档站（GitHub Pages：README/ARCHITECTURE/CONFIG/EXTENDING 汇编）——GitHub Pages
+  已启用（helmopc.github.io/helmopc，现为官网 site/），文档汇编仍待做
 
 ## 质量长尾
 
@@ -89,8 +93,8 @@
 
 - [ ] Ollama provider、DeepSeek 原生
 - [ ] Terminal-Bench 基线数字
-- [x] TUI（textual）：v0.6.19 全屏 TUI + v0.7.34 首跑引导（`loadn setup`）
-- [ ] MCP server 模式（loadn 作为 MCP server 被别的 agent 驱动）
+- [x] TUI（textual）：v0.6.19 全屏 TUI + v0.7.34 首跑引导（`helmopc setup`，曾用名 `loadn setup`）
+- [ ] MCP server 模式（HelmOPC 引擎作为 MCP server 被别的 agent 驱动）
 
 ## 历史版本线说明
 

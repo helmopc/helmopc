@@ -16,9 +16,16 @@
 > **2026-12-01 复核**：测试数不变（1884）。main 的 push CI 自 2026-10-30 起
 > 持续全红，根因不是代码回归，而是 5 例测试隔离缺陷加三个 job 的命令/路径
 > 过期（详见 CHANGELOG [0.7.84]）；v0.7.84 修复后 push CI 9/9 绿。注意：在
-> loadn 会话里直接跑全量会被 `HELMOPC_STEALTH=cc` 等平台变量污染出假红——本地
+> HelmOPC 平台自己的会话里直接跑全量会被 `HELMOPC_STEALTH=cc` 等平台变量污染出假红——本地
 > 判读须用清空环境（`env -i PATH=… HOME=/tmp/x HELMOPC_PROVIDER=fake pytest …`），
 > CI 以 job annotations 为准（做法见 docs/RELEASE.md「发版前的 CI 核对」）。
+>
+> **2026-12-18 复核（品牌调性文档批顺带发现）**：全量 **2396 passed / 17 skipped**。
+> CI `coverage` job 仍写 `--cov=loadn`——v0.9.0 深度改名后 `loadn/` 只剩兼容壳，
+> 引擎 `helmopc/` 根本没被计入，门禁实际只量了 webui（所以一直绿）。干净环境实测
+> `pytest -q --cov=helmopc --cov=helmopc_webui --cov-report=term --cov-fail-under=83`：
+> **TOTAL 28893 行 / 4231 miss / 85.36%**（9 min）→ ci.yml 改 `--cov=helmopc`，门禁 83 不动。
+> 本文 §一/§六 的 2026-09 基线仍为时点存档；下文「CI：loadn 包覆盖率 job」是当时的写法。
 
 ## 一、覆盖率缺口清单（实测 2026-09-25，升序）
 
@@ -278,12 +285,12 @@ resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
 
 | 用例（既有文件新增） | 例 | 盯的源码 | 映射到 |
 |---|---|---|---|
-| `tests/test_fresh_install.py`（端点/首跑组） | 6 | `model_picker.endpoint_missing` / `friendly_turn_error`（三来源解析、fake 豁免、非 loadn 不管、不夹带密钥）；`Engine.submit` 秒拒（路由 400、`first_message` 路径同守、库里不留半条）；`doctor` 的 `endpoint:` 行翻 FAIL；`claude_runner._err_tail` 去半行 | model_picker.py / engine.py / cli.py / claude_runner.py |
+| `tests/test_fresh_install.py`（端点/首跑组） | 6 | `model_picker.endpoint_missing` / `friendly_turn_error`（三来源解析、fake 豁免、非 helmopc 引擎不管、不夹带密钥）；`Engine.submit` 秒拒（路由 400、`first_message` 路径同守、库里不留半条）；`doctor` 的 `endpoint:` 行翻 FAIL；`claude_runner._err_tail` 去半行 | model_picker.py / engine.py / cli.py / claude_runner.py |
 | `tests/test_fresh_install.py`（日志/文档面组） | 3 | `webui.util.get_logger` 全进程单 handler（子进程、两种取 logger 顺序）；`api/app.py` `/docs` 401 带路标、OpenAPI `securitySchemes` + 真实版本 | util.py / api/app.py |
-| `tests/test_adoption.py`（收养/补记账组） | 4 | `claude_runner.adopted_result_failed`：loadn 内核 `subtype != success` 即失败——`supervise_adopted`（合成可收养进程）、`_replay_and_finish_async`（改 result 行补记账）；claude 内核维持既有判定 | claude_runner.py / engine.py |
+| `tests/test_adoption.py`（收养/补记账组） | 4 | `claude_runner.adopted_result_failed`：helmopc 内核 `subtype != success` 即失败——`supervise_adopted`（合成可收养进程）、`_replay_and_finish_async`（改 result 行补记账）；claude 内核维持既有判定 | claude_runner.py / engine.py |
 | `tests/test_init.py` | 3 | `init_cmd`：无参不打印半截「含 init 参数」、`--force` 轮换 token 明示失效、systemd `User=` 回落登录名 | init_cmd.py |
 | `tests/test_model_picker.py` | 1 | `_resolve` 展示路径 `quiet=True`（轮询不刷「未映射」WARNING），`_turn_model` 真下发照旧告警 | model_picker.py / engine.py |
-| `tests/test_providers_retry.py` | 1 | `retry.is_retriable_exc`：带 `x-loadn-config-error` 标记的 5xx 不重试 | providers/retry.py |
+| `tests/test_providers_retry.py` | 1 | `retry.is_retriable_exc`：带 `x-helmopc-config-error`（旧名 `x-loadn-config-error` 同认）标记的 5xx 不重试 | providers/retry.py |
 | `tests/test_egress_units.py::test_llm_gateway_no_upstream_503`（加断言） | +2 | 网关 503 带 `X-Loadn-Config-Error` 与人话 hint | egress_proxy.py（既有映射） |
 
 映射补登（防 runner 坑 #4「映射漏文件→假存活」）：`init_cmd.py` / `util.py` / `providers/retry.py` 此前**无映射**，

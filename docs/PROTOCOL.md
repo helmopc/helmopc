@@ -21,10 +21,10 @@ helmopc -p --verbose --output-format stream-json \
   -- PROMPT
 ```
 
-- `PROMPT` 恒为 `argv[-1]`——**webui 侧调用纪律**（`engines/loadn.py build_argv` 强制）；
+- `PROMPT` 恒为 `argv[-1]`——**webui 侧调用纪律**（`engines/helmopc.py build_argv` 强制）；
   引擎侧 argparse 现状允许 flag 后置，契约测试锁调用侧形态。
 - `--effort E` 恒传：值取 `TurnCall.effort`，缺省回落 `claude.effort` 配置
-  （`engines/loadn.py` build_argv）；`--dangerously-skip-permissions
+  （`engines/helmopc.py` build_argv）；`--dangerously-skip-permissions
   --permission-mode bypassPermissions` 同为恒传固定对。
 - `--` 终结符恒插在 PROMPT 之前：以 `-` 开头的单词消息不被 argparse 当 flag
   劫持；全部旗标位于 `--` 之前（契约测试锁定 `--disallowedTools` 在 `--` 前，
@@ -182,7 +182,7 @@ HelmOPC 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持�
 | `HELMOPC_STEER_FILE` | 插话文件（§5） | —（缺省即功能关闭） | `HAHANESS_STEER_FILE`（已退役，rev19） |
 | `HELMOPC_PROVIDER` | provider 覆盖（fake/anthropic/…） | — | `HAHANESS_PROVIDER`（已退役，rev19） |
 | `HELMOPC_STEALTH` | GLM 通道 CC 伪装 | — | `HAHANESS_STEALTH`（已退役，rev19） |
-| `HELMOPC_BASE_URL` / `HELMOPC_API_KEY` | webui `engines.helmopc.base_url` / `api_key` 配置经 spawn env 注入引擎（`engines/loadn.py build_env`） | — | — |
+| `HELMOPC_BASE_URL` / `HELMOPC_API_KEY` | webui `engines.helmopc.base_url` / `api_key` 配置经 spawn env 注入引擎（`engines/helmopc.py build_env`） | — | — |
 | `HELMOPC_WEBUI_HOME` | **平台**数据根（DB/workspace/config） | `~/.helmopc-data`（v0.9.0 新装；改名前老装仍 `~/.loadn-data` 并自动建 `~/.helmopc-data` 软链；`helmopc_webui/config.py ROOT`） | `LOADN_WEBUI_HOME`（alias 至 v1.0） |
 | `HELMOPC_USER_MEMORY` | 用户级跨项目记忆域（P4：`_user/` 全局域，注入 `[user-memory]` 段；归属=第一人称偏好词表∧无项目指称） | `on` | — |
 
@@ -197,7 +197,7 @@ HelmOPC 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持�
 
 **启用**：`helmopc --protocol v2`（默认 v1——旧宿主零感知，v2 是纯增量）。
 
-### 7.1 事件清单（`helmopc/protocol/manifest.json`，代码侧 `loadn.protocol`）
+### 7.1 事件清单（`helmopc/protocol/manifest.json`，代码侧 `helmopc.protocol`）
 
 每事件三维声明（opencode event-manifest 同构）：
 - `since`：引入版本（1 或 2）
@@ -210,7 +210,7 @@ HelmOPC 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持�
 | 事件 | 方向 | 契约 |
 |---|---|---|
 | `permission_request` | 引擎→宿主 | `{tool, input, reason, params_hash}`——ask/deny 语义上抛；`params_hash`=入参 sha256 前 16 位（审批规则化回写 P0-4 关联键）；**durable**。webui `_consume` 转发 publish（session_events+SSE 落盘） |
-| `permission_result` | 宿主→引擎 | **声明位，引擎侧尚未实现**：manifest 收录、无 stdin 消费代码（`loadn/` 全库仅 `protocol/__init__.py` 提及）。设计形态 `{allow, rule_id?}`（rule_id 非空=已规则化，引擎后续同形调用不再上抛） |
+| `permission_result` | 宿主→引擎 | **声明位，引擎侧尚未实现**：manifest 收录、无 stdin 消费代码（`helmopc/` 全库仅 `protocol/__init__.py` 提及）。设计形态 `{allow, rule_id?}`（rule_id 非空=已规则化，引擎后续同形调用不再上抛） |
 | `tool_use_failure` | 引擎→宿主 | `{tool, tool_use_id, reason}`——工具执行失败终态（PostToolUseFailure 语义；v1 桥=user 的 tool_result is_error 形态照发）。与 permission_request 成对时先请求后终态；webui `_consume` 转发 publish |
 
 ### 7.3 v1 桥（`manifest.v1_bridge`）

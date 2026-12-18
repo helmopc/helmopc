@@ -34,7 +34,7 @@ docs/EXTENDING.md）。平台不 import 引擎内部，引擎不知道平台存�
 ## 仓库地图
 
 ```text
-loadn/          引擎（可独立 pip install，单依赖 httpx）
+helmopc/         引擎（可独立 pip install，单依赖 httpx；loadn/ 为兼容壳，v1.0 移除）
   cli/          命令行入口 + stream-json 发射器（方言真源）
   core/         AgentCore 主循环、compaction、subagents、hooks、ext 扩展协议
   tools/        Bash/Read/Write/Edit/… + InteractiveShell(pty) + MCP 动态

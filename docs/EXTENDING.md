@@ -6,7 +6,7 @@
 | 想定制什么 | 途径 | 章节 |
 |---|---|---|
 | 换/加编码引擎 | entry point 包 `helmopc.webui.engines`（兼容旧组名 `loadn.webui.engines`） | §1 |
-| 加 HTTP 路由面（发行版自有 API） | entry point 包 `loadn.webui.routers` | §1b |
+| 加 HTTP 路由面（发行版自有 API） | entry point 包 `helmopc.webui.routers`（兼容旧组名 `loadn.webui.routers`） | §1b |
 | 换前端（白标发行版） | `server.frontend_dist` / env `HELMOPC_WEBUI_FRONTEND_DIST` | §1c |
 | 换 LLM 供应商 | 引擎 config.json / env | §2 |
 | 给 AI 加技能 | SKILL.md | §3 |
@@ -246,7 +246,7 @@ L0 红线/AST 出口域），由平台写进会话 settings，可叠加自己的
 
 **规划轮只读门**（v0.7.84）：规划轮内平台落工作区标记
 `.loadn/plan-round.json`，`policy-check --hook` 对 Bash 过
-`loadn/bash_policy.py` `readonly_verdict` 白名单门（重定向/命令替换/
+`helmopc/bash_policy.py` `readonly_verdict` 白名单门（重定向/命令替换/
 跑脚本一律拒），Write/Edit/MultiEdit/NotebookEdit/Task 一律拒；引擎侧
 另以 `_PLAN_ROUND_DISALLOW`（`helmopc_webui/engine.py`）经 `--disallowedTools`
 硬禁——`loadn.ext` 注册的工具与 MCP 工具同受 `disallowedTools`
@@ -313,7 +313,7 @@ WebSearch/WebFetch/Task——落会话 `.claude/settings.json`
     原子写；`description` 的职责截断 160（与 `_type_help` 一致）。
   - 技能/资源绑定是**软边界**（子代理与主会话同 cwd 同进程，目录与 env 全量
     可见，绑定靠 system_add 约束；硬边界 = 独立 workspace，backlog）。
-  - def 与 `temp_pool.json` 落引擎 home（`helmopc.loadn_home()`，通常
+  - def 与 `temp_pool.json` 落引擎 home（`helmopc.helmopc_home()`，旧名 `loadn_home()`；通常
     `~/.helmopc`；改名前老装为 `~/.loadn`），**不在** `HELMOPC_WEBUI_HOME` 内；备份/恢复以
     `engine-home/{agents,temp_pool.json}` 单独纳入。
   - 临时工池：`recruit` 同名守卫（活跃池已有名跳过）；池文件按最久未出勤
