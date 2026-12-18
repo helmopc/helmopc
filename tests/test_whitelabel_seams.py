@@ -1,6 +1,6 @@
 """白标缝对赌（下游发行版方案的硬前提）——两条缝各配正/反用例。
 
-缝 A  前端目录覆盖：`server.frontend_dist`（yaml）/ `LOADN_WEBUI_FRONTEND_DIST`
+缝 A  前端目录覆盖：`server.frontend_dist`（yaml）/ `HELMOPC_WEBUI_FRONTEND_DIST`
       （env，优先）→ `CONFIG.server.frontend_dist`（加载期规范化：空=未覆盖、
       须绝对路径）→ `PATHS["frontend_dist"]` → `app._DIST`（`_resolve_dist`）。
       反面对赌：显式覆盖**不回落上游 UI**（发行版配错路径宁可 api-only）；
@@ -37,7 +37,7 @@ EP_GROUP = "loadn.webui.routers"       # 契约字面量（不从被测模块取
 @pytest.fixture(autouse=True)
 def _no_frontend_dist_env(monkeypatch):
     """测试进程环境不得残留前端目录覆盖（否则污染其余用例的默认解析）。"""
-    monkeypatch.delenv("LOADN_WEBUI_FRONTEND_DIST", raising=False)
+    monkeypatch.delenv("HELMOPC_WEBUI_FRONTEND_DIST", raising=False)
 
 
 # ================================================================ 缝 A：前端目录覆盖
@@ -45,7 +45,7 @@ def _no_frontend_dist_env(monkeypatch):
 
 def _load_yaml_config(monkeypatch, tmp_path: Path, server_yaml: str):
     """隔离 ROOT 后走真加载通道（config.yaml 只写 server 段）。"""
-    from loadn_webui import config as config_mod
+    from helmopc_webui import config as config_mod
     monkeypatch.setattr(config_mod, "ROOT", tmp_path)
     (tmp_path / "config.yaml").write_text(f"server:\n{server_yaml}")
     return config_mod.load_config()
@@ -55,7 +55,7 @@ def test_frontend_dist_yaml_override(monkeypatch, tmp_path):
     dist = tmp_path / "wl-ui"
     cfg = _load_yaml_config(monkeypatch, tmp_path, f'  frontend_dist: "{dist}"\n')
     assert cfg.server.frontend_dist == str(dist)
-    from loadn_webui import config as config_mod
+    from helmopc_webui import config as config_mod
     assert config_mod.frontend_dist_path(cfg) == dist
     # 同段其余键照常生效（覆盖是追加字段，不是换掉 server 段解析）
     cfg2 = _load_yaml_config(
@@ -65,12 +65,12 @@ def test_frontend_dist_yaml_override(monkeypatch, tmp_path):
 
 def test_frontend_dist_env_synonym_and_precedence(monkeypatch, tmp_path):
     from_env, from_yaml = tmp_path / "from-env", tmp_path / "from-yaml"
-    monkeypatch.setenv("LOADN_WEBUI_FRONTEND_DIST", str(from_env))
+    monkeypatch.setenv("HELMOPC_WEBUI_FRONTEND_DIST", str(from_env))
     cfg = _load_yaml_config(monkeypatch, tmp_path,
                             f'  frontend_dist: "{from_yaml}"\n')
-    assert cfg.server.frontend_dist == str(from_env)    # env > yaml（同 LOADN_CLAUDE_BIN）
+    assert cfg.server.frontend_dist == str(from_env)    # env > yaml（同 HELMOPC_CLAUDE_BIN）
     # 反：空白 env = 未设置，不得遮蔽 yaml 值
-    monkeypatch.setenv("LOADN_WEBUI_FRONTEND_DIST", "   ")
+    monkeypatch.setenv("HELMOPC_WEBUI_FRONTEND_DIST", "   ")
     cfg2 = _load_yaml_config(monkeypatch, tmp_path,
                              f'  frontend_dist: "{from_yaml}"\n')
     assert cfg2.server.frontend_dist == str(from_yaml)
@@ -90,7 +90,7 @@ def test_frontend_dist_tilde_expanded(monkeypatch, tmp_path):
 def test_frontend_dist_blank_means_unset(monkeypatch, tmp_path, body):
     """反面对赌：空值 = 未覆盖，且不得变成 Path("") == cwd——spa_fallback 会把
     进程工作目录当静态根外发（源码/config.yaml 都成了可下载文件）。"""
-    from loadn_webui import config as config_mod
+    from helmopc_webui import config as config_mod
     cfg = _load_yaml_config(monkeypatch, tmp_path, body)
     assert cfg.server.frontend_dist is None
     resolved = config_mod.frontend_dist_path(cfg)
@@ -113,7 +113,7 @@ def test_frontend_dist_bad_value_rejects_startup(monkeypatch, tmp_path, body, wh
 
 
 def test_frontend_dist_relative_env_rejects_startup(monkeypatch, tmp_path):
-    monkeypatch.setenv("LOADN_WEBUI_FRONTEND_DIST", "ui/dist")
+    monkeypatch.setenv("HELMOPC_WEBUI_FRONTEND_DIST", "ui/dist")
     with pytest.raises(ValueError) as ei:
         _load_yaml_config(monkeypatch, tmp_path, "")
     assert "绝对路径" in str(ei.value) and "拒绝启动" in str(ei.value)
@@ -131,7 +131,7 @@ def _dist(tmp_path: Path, name: str, index: str | None) -> Path:
 
 def test_resolve_dist_default_chain_unchanged(tmp_path):
     """未覆盖：源码树 ui/dist 优先 → 包内 frontend/dist 回落 → api-only（存量行为钉死）。"""
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     src_ok = _dist(tmp_path, "src-ok", WL_INDEX)
     src_empty = _dist(tmp_path, "src-empty", None)
     pkg_ok = _dist(tmp_path, "pkg-ok", "bundled-ui")
@@ -143,7 +143,7 @@ def test_resolve_dist_default_chain_unchanged(tmp_path):
 
 def test_resolve_dist_override_wins_and_never_falls_back(tmp_path):
     """显式覆盖：有产物用覆盖目录；**缺产物也不回落上游**（上游两处都有也不回）。"""
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     src_ok = _dist(tmp_path, "src-ok", "upstream-src-ui")
     pkg_ok = _dist(tmp_path, "pkg-ok", "upstream-bundled-ui")
     wl_ok = _dist(tmp_path, "wl-ok", WL_INDEX)
@@ -157,7 +157,7 @@ def test_resolve_dist_override_wins_and_never_falls_back(tmp_path):
 
 def test_resolve_dist_blank_override_is_not_a_directory(tmp_path):
     """守卫对赌：None/"" 不得被当成目录（Path("") == cwd）。"""
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     src_ok = _dist(tmp_path, "src-ok", WL_INDEX)
     pkg_ok = _dist(tmp_path, "pkg-ok", "bundled-ui")
     assert app_mod._resolve_dist(None, default=src_ok, bundled=pkg_ok) == src_ok
@@ -174,8 +174,8 @@ import asyncio, json, sys
 sys.path.insert(0, __REPO__)
 from pathlib import Path
 import httpx
-from loadn_webui.config import CONFIG, CODE_ROOT, PATHS
-from loadn_webui.api import app as app_mod
+from helmopc_webui.config import CONFIG, CODE_ROOT, PATHS
+from helmopc_webui.api import app as app_mod
 
 
 async def main():
@@ -206,9 +206,9 @@ print("WL_JSON " + json.dumps({
 def _run_wl_python(script: str, home: Path, extra_env: dict | None = None) -> dict:
     """子进程真装配（独立数据根，cwd=数据根）：脚本以 WL_JSON 行回传结果，
     日志走 stderr 不混入解析。"""
-    env = {k: v for k, v in os.environ.items() if k != "LOADN_WEBUI_FRONTEND_DIST"}
+    env = {k: v for k, v in os.environ.items() if k != "HELMOPC_WEBUI_FRONTEND_DIST"}
     home.mkdir(parents=True, exist_ok=True)
-    env["LOADN_WEBUI_HOME"] = str(home)
+    env["HELMOPC_WEBUI_HOME"] = str(home)
     env.update(extra_env or {})
     proc = subprocess.run(
         [sys.executable, "-c", script.replace("__REPO__", repr(str(REPO)))],
@@ -237,7 +237,7 @@ def _assert_override_served(out: dict, dist: Path) -> None:
 def test_frontend_dist_env_override_wired_and_served(tmp_path):
     dist = _dist(tmp_path, "wl-ui", WL_INDEX)
     out = _run_wl_python(_FD_SCRIPT, tmp_path / "home",
-                         {"LOADN_WEBUI_FRONTEND_DIST": str(dist)})
+                         {"HELMOPC_WEBUI_FRONTEND_DIST": str(dist)})
     _assert_override_served(out, dist)
 
 
@@ -257,7 +257,7 @@ def test_frontend_dist_override_never_falls_back_to_upstream_ui(tmp_path):
     （开发树/发版树此刻就有上游产物可回落——旧解析逻辑会命中它）。"""
     empty = _dist(tmp_path, "not-built-yet", None)
     out = _run_wl_python(_FD_SCRIPT, tmp_path / "home",
-                         {"LOADN_WEBUI_FRONTEND_DIST": str(empty)})
+                         {"HELMOPC_WEBUI_FRONTEND_DIST": str(empty)})
     assert out["dist"] == str(empty)
     assert out["dist"] != out["bundled"] and out["dist"] != out["default"]
     http = out["http"]
@@ -268,7 +268,7 @@ def test_frontend_dist_override_never_falls_back_to_upstream_ui(tmp_path):
     # 构建产物后到 → 免重启生效（路由每请求现查 index.html）
     (empty / "index.html").write_text(WL_INDEX)
     out2 = _run_wl_python(_FD_SCRIPT, tmp_path / "home",
-                          {"LOADN_WEBUI_FRONTEND_DIST": str(empty)})
+                          {"HELMOPC_WEBUI_FRONTEND_DIST": str(empty)})
     _assert_override_served(out2, empty)
 
 
@@ -345,7 +345,7 @@ def hello():
 
 
 async def test_entrypoint_router_included_and_served(monkeypatch, tmp_path):
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     assert app_mod.ROUTERS_ENTRYPOINT_GROUP == "loadn.webui.routers"   # 契约组名
     name = _plant_router_pkg(monkeypatch, tmp_path, _GOOD_ROUTER, "views:router")
     n_global = len(app_mod.app.routes)
@@ -359,7 +359,7 @@ async def test_entrypoint_router_included_and_served(monkeypatch, tmp_path):
 
 async def test_entrypoint_router_zero_arg_factory(monkeypatch, tmp_path):
     """零参 callable 返回 APIRouter 同样认（与引擎 entry point 同范式）。"""
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     name = _plant_router_pkg(monkeypatch, tmp_path, '''
 from fastapi import APIRouter
 
@@ -393,7 +393,7 @@ _BAD_ENTRIES = [
 def test_entrypoint_router_bad_entries_skipped(monkeypatch, tmp_path, src, ep):
     """反面对赌：加载异常/非 APIRouter 只跳过——不抛、不塞半截路由（第三方
     代码不该能挡住平台启动）。"""
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     _plant_router_pkg(monkeypatch, tmp_path, src, ep)
     target = FastAPI()
     n = len(target.routes)
@@ -402,7 +402,7 @@ def test_entrypoint_router_bad_entries_skipped(monkeypatch, tmp_path, src, ep):
 
 
 def test_entrypoint_router_one_bad_does_not_block_others(monkeypatch, tmp_path):
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     _plant_router_pkg(monkeypatch, tmp_path, "raise RuntimeError('boom')\n", "views:router")
     good = _plant_router_pkg(monkeypatch, tmp_path, _GOOD_ROUTER, "views:router")
     target = FastAPI()
@@ -418,7 +418,7 @@ def test_entrypoint_router_scan_failure_skipped(monkeypatch):
         raise RuntimeError("metadata broken")
 
     monkeypatch.setattr(md, "entry_points", boom)
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
     target = FastAPI()
     assert app_mod.load_entrypoint_routers(target) == []
     assert target.routes
@@ -432,8 +432,8 @@ _RT_SCRIPT = r'''
 import asyncio, json, sys
 sys.path.insert(0, __REPO__)
 import httpx
-from loadn_webui.config import CONFIG
-from loadn_webui.api import app as app_mod
+from helmopc_webui.config import CONFIG
+from helmopc_webui.api import app as app_mod
 
 
 def paths_of(r):

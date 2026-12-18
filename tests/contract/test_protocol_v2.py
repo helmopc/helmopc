@@ -22,15 +22,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
 
-from loadn.protocol import MANIFEST, is_v1, load_manifest, v1_bridge
+from helmopc.protocol import MANIFEST, is_v1, load_manifest, v1_bridge
 
 
 def _run_engine(args: list[str], cwd: Path, fake_dir: Path) -> list[dict]:
-    env = {"LOADN_PROVIDER": "fake", "LOADN_FAKE_DIR": str(fake_dir),
-           "LOADN_HOME": str(cwd / "home"), "PATH": "/usr/bin:/bin",
+    env = {"HELMOPC_PROVIDER": "fake", "HELMOPC_FAKE_DIR": str(fake_dir),
+           "HELMOPC_HOME": str(cwd / "home"), "PATH": "/usr/bin:/bin",
            "HOME": str(cwd)}
     p = subprocess.run(
-        [sys.executable, "-m", "loadn", *args], cwd=cwd, env=env,
+        [sys.executable, "-m", "helmopc", *args], cwd=cwd, env=env,
         capture_output=True, text=True, timeout=60)
     out = []
     for ln in p.stdout.splitlines():
@@ -96,8 +96,8 @@ def _deny_tool_run(tmp_path, protocol: str) -> list[dict]:
         {"permissions": {"deny": ["Bash"]}}))
     import os
 
-    from loadn.core import trust
-    os.environ["LOADN_HOME"] = str(tmp_path / "home")
+    from helmopc.core import trust
+    os.environ["HELMOPC_HOME"] = str(tmp_path / "home")
     trust.admit(tmp_path)               # 项目规则过信任门
     return _run_engine(
         ["-p", "--output-format", "stream-json",
@@ -213,8 +213,8 @@ async def test_platform_consumes_v2_durable(monkeypatch):
     permission_request 的 durable 契约（manifest）落空。"""
     import time as _time
 
-    from loadn_webui.claude_runner import StopHandle
-    from loadn_webui.engine import ActiveTurn, Engine
+    from helmopc_webui.claude_runner import StopHandle
+    from helmopc_webui.engine import ActiveTurn, Engine
     eng = Engine()
     got: list[tuple[str, dict]] = []
 

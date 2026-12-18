@@ -37,7 +37,7 @@ async def test_upload_hardening(client, ws_root):
     assert not (ws_root / "evil.sh").exists()
 
     # 超限 → 413 且不留半截文件
-    from loadn_webui.api.routes import files as routes_mod
+    from helmopc_webui.api.routes import files as routes_mod
     orig = routes_mod.MAX_UPLOAD_BYTES
     routes_mod.MAX_UPLOAD_BYTES = 10
     try:
@@ -112,31 +112,31 @@ async def test_attachment_validation(client):
 
 # ---------------------------------------------------------------- env 注入 + scan 回填
 async def test_settings_env_injection(client, ws_root, monkeypatch):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     _proxy = "http://127.0.0.1:7890"        # 显式注入（默认值已通用化）
     monkeypatch.setattr(CONFIG.resources, "proxy", _proxy)
     # 资源条目（custom_services）是 SoT：同名 env 的结构化字段值优先于扁平
     # 锚字段（session_env 字典合并后者覆盖前者）——只改扁平字段会被条目里
-    # 的空值盖成 LOADN_PROXY=""。按管理面保存后的形态两处同步。
+    # 的空值盖成 HELMOPC_PROXY=""。按管理面保存后的形态两处同步。
     for _s in CONFIG.resources.custom_services or []:
         if isinstance(_s, dict) and _s.get("name") == "proxy":
             for _c in _s.get("config") or []:
-                if isinstance(_c, dict) and _c.get("env") == "LOADN_PROXY":
+                if isinstance(_c, dict) and _c.get("env") == "HELMOPC_PROXY":
                     monkeypatch.setitem(_c, "value", _proxy)
     sid = await _mk_session(client)
     p = ws_root / sid / ".claude" / "settings.json"
     env = json.loads(p.read_text())["env"]
-    cli = env.get("LOADN_CLI") or env.get("LOADN_CLI")
+    cli = env.get("HELMOPC_CLI") or env.get("HELMOPC_CLI")
     assert cli and Path(cli).exists()          # console_script 绝对路径（wd/loadn-web）
-    assert env["LOADN_CDP_URL"].endswith("/cdp")
-    assert env["LOADN_PROXY"].startswith("http://")
+    assert env["HELMOPC_CDP_URL"].endswith("/cdp")
+    assert env["HELMOPC_PROXY"].startswith("http://")
 
     # 老会话回填：删掉 settings.json 后 scan 重建
     p.unlink()
-    from loadn_webui import cli
+    from helmopc_webui import cli
     assert cli.main(["scan"]) == 0
     env = json.loads(p.read_text())["env"]
-    assert "LOADN_CLI" in env
+    assert "HELMOPC_CLI" in env
 
     # 宪法里有附件约定
     md = (ws_root / sid / "CLAUDE.md").read_text()

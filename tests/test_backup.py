@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui import backup as bk
-from loadn_webui.config import PATHS
+from helmopc_webui import backup as bk
+from helmopc_webui.config import PATHS
 
 
 @pytest.fixture(autouse=True)
@@ -247,8 +247,8 @@ def test_backup_dir_form():
 def test_r3_restore_rejects_incomplete_and_locked(monkeypatch, tmp_path):
     """三轮修（backlog 清）对赌：restore 三守卫——①源缺 manifest（半成品）
     拒；②主库 WAL 非空（服务在跑）拒；③预备份失败中止（当前状态不动）。"""
-    import loadn_webui.backup as bk
-    from loadn_webui.config import PATHS
+    import helmopc_webui.backup as bk
+    from helmopc_webui.config import PATHS
     # 隔离数据根与备份根
     root = tmp_path / "data"
     root.mkdir()
@@ -279,7 +279,7 @@ def test_r13_refresh_default_assets(tmp_path, monkeypatch):
     """十三轮对赌（生产实证：v0.7.2 执行环境节被数据根 v0.6.x 旧拷贝
     遮蔽）：refresh_default_assets——与历史 release 原版相同的未定制
     拷贝被新版覆盖；用户定制版（与全部历史版不同）原样保留。"""
-    import loadn_webui.ops as ops
+    import helmopc_webui.ops as ops
 
     rels = tmp_path / "releases"
     # 历史 release vOld：旧模板；新 release vNew：新模板
@@ -297,7 +297,7 @@ def test_r13_refresh_default_assets(tmp_path, monkeypatch):
     (data / "other.md.tmpl").write_text("用户定制版", encoding="utf-8")
     (rels / "vOld" / "prompts" / "other.md.tmpl").write_text(
         "旧 other", encoding="utf-8")
-    import loadn_webui.config as cfg_mod
+    import helmopc_webui.config as cfg_mod
     monkeypatch.setattr(ops, "RELEASES_DIR", rels)
     # 真实形态：PATHS 是 dict（首版写成 .root 假对象——测试绿生产炸）
     monkeypatch.setattr(cfg_mod, "PATHS", {"root": tmp_path / "data"})

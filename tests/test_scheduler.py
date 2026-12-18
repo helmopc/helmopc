@@ -9,13 +9,13 @@ from datetime import UTC
 import pytest
 import pytest_asyncio
 
-from loadn_webui import db as db_mod
-from loadn_webui.scheduler import Scheduler, parse_when
+from helmopc_webui import db as db_mod
+from helmopc_webui.scheduler import Scheduler, parse_when
 
 
 @pytest_asyncio.fixture()
 async def sched():
-    from loadn_webui.engine import Engine
+    from helmopc_webui.engine import Engine
     eng = Engine()
     s = Scheduler(eng)
     yield s
@@ -52,7 +52,7 @@ def _make_job(sid: str, due_at: str, prompt="继续任务", every_s=None, max_fi
 async def test_fire_once(sched, client):
     r = await client.post("/api/sessions", json={"title": "调度测试", "first_message": "开始"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     jid = _make_job(sid, iso())          # 已到期
     # 共享测试库里可能残留其它用例的到期 job——本例只保证「自己的 job 被触发
     # 一次」（下方 fires==1），不假设 tick 全局恰好触发 1 个（CI 实证 5==1）
@@ -73,7 +73,7 @@ async def test_hygiene_pauses_leftover_jobs(sched, client):
     from .conftest import pause_leftover_jobs
     r = await client.post("/api/sessions", json={"title": "库卫生"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     jid = _make_job(sid, iso())                    # 到期、active、非系统
     sysid = _make_job(sid, iso(), is_system=1)     # 内置心跳形态
     try:
@@ -91,7 +91,7 @@ async def test_hygiene_pauses_leftover_jobs(sched, client):
 async def test_recurring_advances_and_caps(sched, client):
     r = await client.post("/api/sessions", json={"title": "递归调度"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     jid = _make_job(sid, iso(), every_s=3600, max_fires=2)
     assert await sched.tick() == 1
     with db_mod.conn() as c:
@@ -112,7 +112,7 @@ async def test_recurring_advances_and_caps(sched, client):
 async def test_paused_and_archived(sched, client):
     r = await client.post("/api/sessions", json={"title": "暂停调度"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     # paused 不触发
     _make_job(sid, iso(), status="paused")
     assert await sched.tick() == 0
@@ -177,8 +177,8 @@ async def test_parse_when_roundtrip():
 # ---------------------------------------------------------------- cron 触发
 async def test_cron_job_advances(sched, client):
     """cron job 触发后 due_at 重算为下一个允许点（严格 > now）；达限 done。"""
-    from loadn_webui.cron import next_run_iso
-    from loadn_webui.util import iso
+    from helmopc_webui.cron import next_run_iso
+    from helmopc_webui.util import iso
     r = await client.post("/api/sessions", json={"title": "cron 调度"})
     sid = r.json()["session"]["id"]
     jid = _make_job(sid, iso(), cron="*/1 * * * *", every_s=None, max_fires=2)
@@ -201,7 +201,7 @@ async def test_cron_job_advances(sched, client):
 # ---------------------------------------------------------------- 新会话动作
 async def test_new_session_job(sched, client):
     """new_session：到点新建会话 + 投递【定时唤醒】；job 行 session_id 恒空。"""
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     jid = _make_job(None, iso(), kind="new_session", title="每日巡检报告",
                     profile=None, engine=None, max_fires=1,
                     prompt="跑一遍全平台巡检并出报告")
@@ -222,7 +222,7 @@ async def test_new_session_job(sched, client):
 
 async def test_new_session_recurring_new_each_fire(sched, client):
     """递归 new_session：两次 fire 建两个不同会话（每天一个干净上下文）。"""
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     jid = _make_job(None, iso(), kind="new_session", title="日更任务",
                     every_s=3600, max_fires=2, prompt="干活")
     assert await sched.tick() == 1
@@ -240,11 +240,11 @@ async def test_new_session_recurring_new_each_fire(sched, client):
 async def test_fire_message_steers_running_turn(client, ws_root, tmp_path, monkeypatch):
     """运行中的 loadn turn 撞上定时唤醒 → 插话实时注入（.steer.jsonl 有
     条目、不排新 turn）；无运行 turn 时回落 submit（turns +1）。"""
-    from loadn_webui.config import CONFIG
-    from loadn_webui.engine import ENGINE
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "hh_home"))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.engine import ENGINE
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "hh_home"))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     fake = ws_root / ".sched-steer-test" / ".fake"
     # 用未建会话路径直接占位不行——走真实会话
     r = await client.post("/api/sessions", json={"title": "撞车插话"})
@@ -268,8 +268,8 @@ async def test_fire_message_steers_running_turn(client, ws_root, tmp_path, monke
         pytest.fail("首轮工具未出现")
 
     # 到点触发 message job（打在运行中的 loadn turn 上）
-    from loadn_webui.scheduler import Scheduler
-    from loadn_webui.util import iso
+    from helmopc_webui.scheduler import Scheduler
+    from helmopc_webui.util import iso
     with db_mod.conn() as c:
         jid = db_mod.create_job(c, session_id=sid, label="比赛开赛", prompt="参赛",
                                 due_at=iso(), max_fires=1)
@@ -340,9 +340,9 @@ async def test_api_global_endpoints(client):
     assert r.status_code == 400
 
     # cron new_session：字段落库 + due_at 是 cron 下次
-    from loadn_webui.cron import next_run_iso
+    from helmopc_webui.cron import next_run_iso
     r = await client.post("/api/schedules", json={
-        "kind": "new_session", "title": "每晚比赛", "engine": "loadn",
+        "kind": "new_session", "title": "每晚比赛", "engine": "helmopc",
         "label": "参赛", "prompt": "打今晚的比赛", "cron": "0 20 * * *"})
     assert r.status_code == 200
     job = r.json()["job"]
@@ -377,7 +377,7 @@ async def test_api_patch_reschedule(client):
     """PATCH：改 at→due_at 变；every 改 cron→every_s 清空+重算；paused cron
     过期 resume→due_at 未来；done 改触发照常保存（2026-12-13 起 done 不是
     终态），status=active 即再次启用。"""
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     r = await client.post("/api/sessions", json={"title": "改期"})
     sid = r.json()["session"]["id"]
 
@@ -428,7 +428,7 @@ async def test_done_job_reactivate_matrix(client):
        改目标会话只对 message 类；空目标 400。"""
     from datetime import datetime
 
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     r = await client.post("/api/sessions", json={"title": "重启用A"})
     sid_a = r.json()["session"]["id"]
     sid_b = (await client.post("/api/sessions", json={"title": "重启用B"})
@@ -535,7 +535,7 @@ async def test_r2_system_job_guard_and_sentinel(client):
     """二轮修#7/#13 对赌：内置心跳 cron=7,37 双点（30min 档——"7,30" 在
     本仓解析=单值每小时一次）；PATCH is_system → 403（守卫不可绕过）；
     DELETE → kv 哨兵写入 + ensure_heartbeat 不复活（删即关≠重启复活）。"""
-    from loadn_webui.scheduler import ensure_heartbeat
+    from helmopc_webui.scheduler import ensure_heartbeat
     # 全量序自净：前置测试可能已建 system job / 写过关闭哨兵——清出干净
     # 现场（本测试自带全部前置，不依赖全局状态）
     with db_mod.conn() as c:
@@ -592,7 +592,7 @@ async def test_r3_fire_claim_prevents_storm(sched, client, monkeypatch):
     """三轮修对赌：fire 半途失败（submit 抛）→ due_at 已被 claim 预推——
     第二次 tick 不重选该 job（原形态：settle 未达，due_at 留在过去，每
     20s 重投一次，new_session 类每轮造一个孤儿会话）。"""
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
 
     class _BoomEngine:
         async def submit(self, sid, text, mode="foreground", attachments=None,
@@ -627,7 +627,7 @@ async def test_r3_broadcast_events_pruned(client, monkeypatch):
     清理；新行不动；hard_keep 兜底总量。"""
     from datetime import datetime, timedelta
 
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     old = (datetime.now(UTC)
            - timedelta(days=30)).isoformat(timespec="seconds")
     fresh = datetime.now(UTC).isoformat(timespec="seconds")
@@ -666,8 +666,8 @@ async def test_r3_broadcast_events_pruned(client, monkeypatch):
 async def test_r6_one_shot_failure_pauses_visible(client, monkeypatch):
     """六轮修 B3 对赌：单次 job 投递失败 → paused + 审计（失败可见可恢复；
     原 claim 预推 24h 后无任何告警面——「明天才补」且面板看不出异常）。"""
-    from loadn_webui.scheduler import Scheduler
-    from loadn_webui.util import iso
+    from helmopc_webui.scheduler import Scheduler
+    from helmopc_webui.util import iso
 
     class _BoomEngine:
         async def submit(self, sid, text, mode="foreground", attachments=None,
@@ -693,7 +693,7 @@ async def test_r6_one_shot_failure_pauses_visible(client, monkeypatch):
 
 def test_display_label_slug_fallback():
     """A-2：机器 slug 不直出用户面——回退 prompt【标题】，都无→定时任务。"""
-    from loadn_webui.scheduler import display_label
+    from helmopc_webui.scheduler import display_label
     # 人话 label（中文/空格/大写/混合）原样
     assert display_label("FAO 冷却重考", "x") == "FAO 冷却重考"
     assert display_label("长江杯巡检", "x") == "长江杯巡检"
@@ -713,7 +713,7 @@ async def test_slug_label_not_in_delivery(sched, client):
     """A-2 集成：slug label 的 job 触发后，投递消息头用回退标题而非 slug。"""
     r = await client.post("/api/sessions", json={"title": "slug 防御"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     with db_mod.conn() as c:      # _make_job 硬编码 label，这里直建 slug job
         db_mod.create_job(c, kind="message", session_id=sid,
                           label="pipeline-halt",
@@ -735,8 +735,8 @@ async def test_done_job_gc_on_tick(sched, client, monkeypatch):
     不动；0 时多旧都留；列表接口透出保留天数供页面提示。"""
     from datetime import datetime, timedelta
 
-    from loadn_webui.config import CONFIG
-    from loadn_webui.scheduler import DONE_JOB_RETAIN_DAYS_DEFAULT, done_job_retain_days
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.scheduler import DONE_JOB_RETAIN_DAYS_DEFAULT, done_job_retain_days
 
     def _mk(label, age_days, status, due=None):
         ts = (datetime.now(UTC) - timedelta(days=age_days)).isoformat()
@@ -817,7 +817,7 @@ async def test_scheduled_wake_not_hijacked_by_planning(sched, client):
     r = await client.post("/api/sessions", json={"title": "唤醒免规划"})
     sid = r.json()["session"]["id"]
     await client.patch(f"/api/sessions/{sid}", json={"plan_mode": 1})
-    from loadn_webui.util import iso
+    from helmopc_webui.util import iso
     _make_job(sid, iso(), prompt="【例行巡检】检查各项指标并汇总。" * 12)
     assert await sched.tick() == 1
     await _wait_jobs_done(sched, sid, n_turns=1)

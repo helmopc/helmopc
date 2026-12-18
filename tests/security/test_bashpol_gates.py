@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from loadn import bash_policy as bp
+from helmopc import bash_policy as bp
 
 
 def _policy_file(tmp_path: Path, rules: list[dict]) -> None:

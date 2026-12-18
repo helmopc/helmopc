@@ -15,8 +15,8 @@ import time
 
 import pytest_asyncio
 
-from loadn_webui import db as db_mod
-from loadn_webui.engine import Engine
+from helmopc_webui import db as db_mod
+from helmopc_webui.engine import Engine
 
 
 @pytest_asyncio.fixture()
@@ -71,7 +71,7 @@ async def test_verify_pass_and_fail(client, eng):
 async def test_verify_cwd_is_workspace(client, eng, ws_root):
     """验收命令 cwd=会话工作区根（产物检查语义）。"""
     sid = await _mk_session(client)
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     (ws_mod.ws_of(sid) / "MARKER.txt").write_text("x", encoding="utf-8")
     await client.patch(f"/api/sessions/{sid}", json={
         "verify_cmd": ["test -f MARKER.txt", "test -f no-such-file"]})
@@ -100,7 +100,7 @@ async def test_verify_timeout_kills_group(client, eng, monkeypatch):
 async def test_no_verify_cmd_zero_overhead(client, eng):
     """未配置验收：verify_json 无 pass/fail 产物（claim_noop 也未触发时为 NULL）。"""
     sid = await _mk_session(client)
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     fake = ws_mod.ws_of(sid) / ".fake"
     fake.mkdir(exist_ok=True)
     (fake / "reply").write_text("普通进度汇报，继续中")
@@ -112,7 +112,7 @@ async def test_no_verify_cmd_zero_overhead(client, eng):
 
 async def test_verify_audit_recorded(client, eng):
     """验收裁决落审计（type=verify，detail_json 里带 sid/verdict）。"""
-    from loadn_webui.security import audit as audit_mod
+    from helmopc_webui.security import audit as audit_mod
     sid = await _mk_session(client)
     await client.patch(f"/api/sessions/{sid}", json={"verify_cmd": ["true"]})
     await client.post(f"/api/sessions/{sid}/messages", json={"text": "推进"})
@@ -129,7 +129,7 @@ async def test_verify_audit_recorded(client, eng):
 # ---------------------------------------------------------------- AV-2 预检
 async def test_claim_noop_marks_and_tool_writes_exempt(client, eng):
     """自述完成+零写工具 → claim_noop；有写工具不标；无完成声明不标。"""
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     sid = await _mk_session(client)
     fake = ws_mod.ws_of(sid) / ".fake"
     fake.mkdir(exist_ok=True)
@@ -161,7 +161,7 @@ async def test_auto_continue_prefix_on_verify_fail(client, eng, monkeypatch):
     """验收失败 + 自动续跑：续跑指令先带「先修复验收」——防虚假完成循环。
     v0.7.88 起判定主体是轻量模型（此处打桩恒继续）：验收结果作为证据传给
     判定器，续跑消息仍带修复前缀。"""
-    from loadn_webui.integrations import autocont
+    from helmopc_webui.integrations import autocont
     calls: list[dict] = []
 
     async def _go(**kw):

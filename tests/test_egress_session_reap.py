@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import time
 
-from loadn_webui.security import egress_proxy
-from loadn_webui.security.egress_proxy import EgressProxy
+from helmopc_webui.security import egress_proxy
+from helmopc_webui.security.egress_proxy import EgressProxy
 
 
 async def test_close_session_releases_and_reopens():

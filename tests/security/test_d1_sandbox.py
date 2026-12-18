@@ -20,27 +20,27 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.security import sandbox
+from helmopc_webui.security import sandbox
 
 pytestmark = pytest.mark.skipif(not sandbox.bwrap_available(),
                                 reason="bwrap 不可用（CI/受限环境）")
 
 # real_turn 前提：wrap_loadn 的 bind 矩阵按「引擎 bin 所在 venv 的
-# parent=仓库根」假设挂载包树（--ro-bind-try venv.parent/loadn_webui 等）。
+# parent=仓库根」假设挂载包树（--ro-bind-try venv.parent/helmopc_webui 等）。
 # venv 不在仓库内（CI runner 的临时 venv）时沙箱内 import 必败——环境
 # 前提不满足，skip（根治=矩阵显式解析 -e 包树，见 ROADMAP）。
 import shutil as _shutil
 
-_engine_bin = (_shutil.which("loadn")
-               or str(Path(sys.executable).parent / "loadn"))
+_engine_bin = (_shutil.which("helmopc") or _shutil.which("loadn")
+               or str(Path(sys.executable).parent / "helmopc"))
 _REAL_TURN_OK = (Path(_engine_bin).resolve().parent.parent.parent
-                 == Path(__import__("loadn_webui").__file__)
+                 == Path(__import__("helmopc_webui").__file__)
                  .resolve().parent.parent)
 
 
 def _engine_home() -> Path:
     import os
-    return Path(os.environ.get("LOADN_HOME") or Path.home() / ".loadn")
+    return Path(os.environ.get("HELMOPC_HOME") or Path.home() / ".loadn")
 
 
 def _run_in_sandbox(ws: Path, sid_session: str, script: str,
@@ -99,8 +99,8 @@ def test_d1_env_cleared(tmp_path):
     import os
     p = subprocess.run(
         sandbox.wrap_loadn(
-            ["bash", "-c", "echo DUMMY=$DUMMY_EVIL; echo KEEP=$LOADN_TURN_ID"],
-            {"LOADN_TURN_ID": "7"}, sid_session=str(uuid.uuid4()),
+            ["bash", "-c", "echo DUMMY=$DUMMY_EVIL; echo KEEP=$HELMOPC_TURN_ID"],
+            {"HELMOPC_TURN_ID": "7"}, sid_session=str(uuid.uuid4()),
             cwd=tmp_path),
         capture_output=True, text=True, timeout=60,
         env={**os.environ, "DUMMY_EVIL": "leak"})
@@ -113,10 +113,10 @@ def test_d1_env_cleared(tmp_path):
 async def test_d1_sandboxed_real_turn(client, ws_root, monkeypatch):
     """W2-a 门禁：sandbox=bwrap 下 loadn 引擎真 turn（fake）全链跑通——
     沙箱不破坏 spawn/事件流/steer 协议通道（同路径 bind）。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "sandbox", "bwrap")
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     r = await client.post("/api/sessions", json={"title": "D1 沙箱 turn"})
     sid = r.json()["session"]["id"]
     ws = ws_root / sid
@@ -131,13 +131,13 @@ async def test_d1_sandboxed_real_turn(client, ws_root, monkeypatch):
     assert t["status"] == "done", t.get("error")
     # turn 产物落在宿主侧 workspace（bind 写透）：引擎 transcript 落档
     # （fake 引擎 Bash 不真执行——断言档案+审计，产物执行面由 D1 单测锁定）
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         sess = db_mod.get_session(c, sid)
-    ts = Path(os.environ.get("LOADN_HOME") or Path.home() / ".loadn")
+    ts = Path(os.environ.get("HELMOPC_HOME") or Path.home() / ".loadn")
     assert (ts / "sessions" / sess["claude_session_id"] / "transcript.jsonl").exists()
     # 审计留痕 mode=bwrap
-    from loadn_webui.security import audit as audit_mod
+    from helmopc_webui.security import audit as audit_mod
     rows = [r_ for r_ in audit_mod.tail(30, "snapshot")
             if r_["detail_json"].find('"mode": "bwrap"') >= 0]
     assert rows
@@ -148,7 +148,7 @@ def test_d1_unshare_net_direct_blocked(tmp_path, monkeypatch):
     代理通道（uds→宿主）可达。"""
     import socket as _sock
 
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     uds = PATHS["run"] / "egress.sock"
     if not uds.exists():                 # 代理未起（纯单元环境）→ 造一个假 socket 文件
         PATHS["run"].mkdir(parents=True, exist_ok=True)

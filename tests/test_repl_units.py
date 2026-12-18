@@ -1,4 +1,4 @@
-"""T4：loadn/cli/repl.py 指令面单测（原 0%）。
+"""T4：helmopc/cli/repl.py 指令面单测（原 0%）。
 
 run_repl 是薄壳（input 循环+指令分派+emit 打印）——core/session/compactor
 是注入依赖，用最小 stub（不是 mock 被测物：被测的是分派与呈现逻辑）。
@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from loadn.cli.repl import run_repl, trust_preflight
+from helmopc.cli.repl import run_repl, trust_preflight
 
 
 def _bundle(tmp_path: Path, turns=None):
@@ -81,7 +81,7 @@ async def test_repl_undo_calls_autocommit(tmp_path, monkeypatch, capsys):
     b, _ = _bundle(tmp_path)
     called = {}
     monkeypatch.setattr(
-        "loadn.core.autocommit.undo",
+        "helmopc.core.autocommit.undo",
         lambda cwd, sid: called.update(cwd=str(cwd), sid=sid) or "已回滚")
     _feed(monkeypatch, ["/undo", "/exit"])
     await run_repl(b, None, "text", _Stop())
@@ -104,7 +104,7 @@ async def test_repl_resume_and_fork(tmp_path, monkeypatch, capsys):
             made["fork"] = (sid, str(cwd))
             return SimpleNamespace(session_id=f"fork-of-{sid}")
 
-    monkeypatch.setattr("loadn.core.session.SessionManager", _FakeSM)
+    monkeypatch.setattr("helmopc.core.session.SessionManager", _FakeSM)
     _feed(monkeypatch, ["/resume new-sid", "/fork", "/exit"])
     await run_repl(b, None, "text", _Stop())
     assert made["resume"] == ("new-sid", str(tmp_path))
@@ -192,13 +192,13 @@ async def test_repl_stop_flag_reset(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- 信任门
 def test_trust_preflight_pass(monkeypatch):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     trust_preflight("/x")                        # 直通不问不打扰
 
 
 def test_trust_preflight_admit_on_yes(tmp_path, monkeypatch, capsys):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate",
                         lambda cwd: (False, "unconfirmed-resources"))
     monkeypatch.setattr(trust, "project_root", lambda cwd: tmp_path)
@@ -213,7 +213,7 @@ def test_trust_preflight_admit_on_yes(tmp_path, monkeypatch, capsys):
 
 
 def test_trust_preflight_revoke_on_no(tmp_path, monkeypatch, capsys):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate",
                         lambda cwd: (False, "unconfirmed-resources"))
     monkeypatch.setattr(trust, "project_root", lambda cwd: tmp_path)

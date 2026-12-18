@@ -2,7 +2,7 @@
 分支从未跑过）+ validate SyntaxError / fs_* 双向越界。
 
 config 门：server 子进程读真 CONFIG（进程内 import 时求值）——
-LOADN_WEBUI_HOME 指到带 codemode_enabled: true 的临时根。
+HELMOPC_WEBUI_HOME 指到带 codemode_enabled: true 的临时根。
 """
 from __future__ import annotations
 
@@ -14,17 +14,17 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations import codemode_mcp as cm
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations import codemode_mcp as cm
 
 
 def _mcp_session(calls: list[dict], tmp_path: Path):
     (tmp_path / "config.yaml").write_text(
         "security:\n  codemode_enabled: true\n", encoding="utf-8")
-    env = {**os.environ, "LOADN_WEBUI_HOME": str(tmp_path)}
+    env = {**os.environ, "HELMOPC_WEBUI_HOME": str(tmp_path)}
     lines = "\n".join(json.dumps(c) for c in calls) + "\n"
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui.integrations.codemode_mcp"],
+        [sys.executable, "-m", "helmopc_webui.integrations.codemode_mcp"],
         input=lines, capture_output=True, text=True, timeout=30, env=env)
     evs = [json.loads(ln) for ln in p.stdout.splitlines()
            if ln.startswith("{")]
@@ -61,9 +61,9 @@ def test_stdio_server_protocol(tmp_path):
 def test_stdio_gate_off(tmp_path):
     """门关：run 返回「未启用」可读文案（fail-closed 不炸）。"""
     (tmp_path / "config.yaml").write_text("", encoding="utf-8")
-    env = {**os.environ, "LOADN_WEBUI_HOME": str(tmp_path)}
+    env = {**os.environ, "HELMOPC_WEBUI_HOME": str(tmp_path)}
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui.integrations.codemode_mcp"],
+        [sys.executable, "-m", "helmopc_webui.integrations.codemode_mcp"],
         input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                           "params": {"name": "codemode.run",
                                      "arguments": {"code": "print(1)"}}}) + "\n",

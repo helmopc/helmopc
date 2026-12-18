@@ -14,9 +14,9 @@ import json
 import httpx
 import pytest
 
-from loadn import model_tiers as mt
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations import titlegen
+from helmopc import model_tiers as mt
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations import titlegen
 
 _TIER_VARS = ("ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
               "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
@@ -30,7 +30,7 @@ def _isolated(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: home)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lh"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lh"))
     (tmp_path / "lh").mkdir()
     for v in _TIER_VARS:
         monkeypatch.delenv(v, raising=False)
@@ -219,10 +219,10 @@ async def test_chat_http_error_propagates(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- 消费点的可用性单点
 async def test_consumers_gate_on_available_not_raw_key(tmp_path, monkeypatch):
     """别名模式下 titlegen.api_key 为空——消费点仍应工作（此前各自看 api_key 会误判未配置）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.api.routes import consolidate as croute
-    from loadn_webui.artifacts import ensure_summaries
-    from loadn_webui.integrations import skill_zh, subtask
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.api.routes import consolidate as croute
+    from helmopc_webui.artifacts import ensure_summaries
+    from helmopc_webui.integrations import skill_zh, subtask
     monkeypatch.setattr(db_mod, "PATHS", {"root": tmp_path, "var": tmp_path / "var",
                                           "db": tmp_path / "var" / "loadn.db"})
     with db_mod.conn() as c:
@@ -264,7 +264,7 @@ def test_engine_title_gate_uses_available():
     """自动标题的点火门（engine.submit）不得再直接看 titlegen.api_key。"""
     import inspect
 
-    from loadn_webui import engine
+    from helmopc_webui import engine
     src = inspect.getsource(engine.Engine.submit) if hasattr(engine, "Engine") \
         else inspect.getsource(engine)
     assert "CONFIG.titlegen.enabled and CONFIG.titlegen.api_key" not in src
@@ -273,7 +273,7 @@ def test_engine_title_gate_uses_available():
 
 # ---------------------------------------------------------------- settings
 def test_put_titlegen_accepts_alias_and_protocol(tmp_path, monkeypatch):
-    from loadn_webui import settings_admin
+    from helmopc_webui import settings_admin
     monkeypatch.setattr(settings_admin, "_conf_path", lambda: tmp_path / "config.yaml")
     out = settings_admin.put_titlegen({"model": "haiku", "protocol": "anthropic"})
     tg = out["titlegen"]
@@ -319,7 +319,7 @@ async def test_models_tiers_route_has_no_secrets(client, tmp_path):
 
 def test_cli_models_tiers(capsys):
     """loadn-web models tiers：档位表 + 轻量通道 + 规划轮档位三段诊断。"""
-    from loadn_webui.cli import main
+    from helmopc_webui.cli import main
     assert main(["models", "tiers"]) == 0
     out = capsys.readouterr().out
     assert "规划轮模型档" in out and "轻量模型通道" in out and "flagship" in out

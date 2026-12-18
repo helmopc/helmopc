@@ -17,7 +17,7 @@ def check(name, cond, detail=""):
 
 def base_env(home: Path) -> dict:
     return {"PATH": "/usr/bin:/bin", "HOME": str(home),
-            "LOADN_HOME": str(home / ".loadn"),
+            "HELMOPC_HOME": str(home / ".loadn"),
             "TERM": "xterm-256color", "LANG": "C.UTF-8"}
 
 with tempfile.TemporaryDirectory() as td:
@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as td:
     c4.expect(pexpect.EOF, timeout=10)
 
     # O5: 已配置（O1 的 home）裸跑 → 无引导直达 TUI（fake 假端点可渲染）
-    env5 = base_env(home); env5["LOADN_PROVIDER"] = "fake"
+    env5 = base_env(home); env5["HELMOPC_PROVIDER"] = "fake"
     c5 = pexpect.spawn(LOADN, [], encoding="utf-8", timeout=40,
                        env=env5, cwd=str(ws), dimensions=(30, 100))
     idx = c5.expect(["选择端点", "发消息|/help|Ctrl-D"], timeout=30)

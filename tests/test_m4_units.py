@@ -12,8 +12,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from loadn.core.hooks import HookRunner
-from loadn.core.session import SessionManager
+from helmopc.core.hooks import HookRunner
+from helmopc.core.session import SessionManager
 
 
 async def _mk(tmp_path) -> SessionManager:
@@ -55,7 +55,7 @@ async def test_todos_replay_shape(tmp_path):
 
 def test_record_usage_model_index(tmp_path):
     """turn 记账的 per-model 索引落库（models_json——成本面板数据源）。"""
-    from loadn.persistence import db as db_mod
+    from helmopc.persistence import db as db_mod
     s1 = SessionManager.create(tmp_path, home=tmp_path / "home")
     s1.record_usage(SimpleNamespace(
         usage={"input_tokens": 100, "output_tokens": 5},
@@ -72,7 +72,7 @@ def test_record_usage_model_index(tmp_path):
 # ================================================================ hooks
 async def test_hook_load_skips_nonobject_entries(tmp_path, monkeypatch):
     """settings 钩子条目非对象/无 command → 跳过且 load 不炸（and→or=炸穿）。"""
-    import loadn.core.hooks as hooks_mod
+    import helmopc.core.hooks as hooks_mod
     ghome = tmp_path / "ghome"
     ghome.mkdir()
     monkeypatch.setattr(hooks_mod, "loadn_home", lambda: ghome)
@@ -100,7 +100,7 @@ async def test_failed_hook_cannot_override(tmp_path):
 # ================================================================ daemon
 async def test_daemon_disconnect_removes_only_self():
     """连接断开只摘自己的 writer（is not 反转=保自己踢他人，镜像连坐全断）。"""
-    from loadn.transport.daemon import EngineDaemon
+    from helmopc.transport.daemon import EngineDaemon
 
     class _W:
         closed = False

@@ -15,7 +15,7 @@ HelmOPC 是独立实现的客户端，不是官方 SDK。部分 Anthropic 形网
 属于**协议兼容工程**，与 egress 网关的凭证注入（docs/ARCHITECTURE W5）
 配合使用。
 
-开关：`LOADN_STEALTH=cc`（env）或 config.json `extra.stealth`——
+开关：`HELMOPC_STEALTH=cc`（env）或 config.json `extra.stealth`——
 `fingerprint.py` 的 `active()` 解析；`cc` 对齐请求头与 metadata，
 `cc-all` 仅用于测试（含 system 块身份行）。不开启则发 HelmOPC 原生形态。
 
@@ -40,7 +40,7 @@ TodoWrite（官方 Agent 形态用内部搜索替代）——砍掉会瘫痪引�
    echo '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:18923","ANTHROPIC_AUTH_TOKEN":"sk-fake"}}' > /tmp/ovr.json
    claude -p --settings /tmp/ovr.json --model glm-5.3 "回复一个字"
    ```
-3. 回填 `loadn/providers/fingerprint.py` 的 `CC_PROFILE`（版本串←UA、
+3. 回填 `helmopc/providers/fingerprint.py` 的 `CC_PROFILE`（版本串←UA、
    SDK 版本←x-stainless、beta flags 全串、metadata/body 块结构）
 4. HelmOPC 指向同一捕获服务跑一 turn，与官方捕获**逐字段 diff**
 5. `pytest tests/test_fingerprint.py` 全绿

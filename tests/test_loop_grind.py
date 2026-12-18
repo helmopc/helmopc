@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import tests.helpers as H
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
 
 
 def _core(tmp_path, rounds, **settings_kw):
@@ -162,7 +162,7 @@ async def test_grind_gate_ignores_dependency_dirs_for_same_name(tmp_path):
 
 
 def test_workspace_basenames_prunes_dependency_dirs(tmp_path):
-    from loadn.core.loop import _workspace_basenames
+    from helmopc.core.loop import _workspace_basenames
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "keep.py").write_text("")
     (tmp_path / "node_modules" / "p").mkdir(parents=True)

@@ -16,7 +16,7 @@ import sqlite3
 
 import httpx
 
-from loadn_webui.config import PATHS
+from helmopc_webui.config import PATHS
 
 _TPL = "处理这个事件：{{payload}}"
 
@@ -79,7 +79,7 @@ async def test_hook_crud_validation(client):
 async def test_hooks_write_requires_auth(server_url, monkeypatch):
     """hooks 写面降普通面（多用户批2）后仍需认证：token 强制期（宽限
     归零模拟）裸 client POST → 401。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     old_grace = CONFIG.server.token_grace_until
     CONFIG.server.token_grace_until = 0.0
     try:
@@ -99,7 +99,7 @@ async def test_valid_token_fires_session(client, server_url):
     sid = r.json()["session_id"]
     run_id = r.json()["run_id"]
     # 会话真实建立 + run 映射；user 消息含 payload 原文与来源标注包装
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         assert db_mod.get_session(c, sid) is not None
         run = db_mod.get_hook_run(c, h["id"], run_id)
@@ -143,7 +143,7 @@ async def test_payload_clip_64k(client, server_url):
     r = await _fire(server_url, h["token"], big)
     assert r.status_code == 202
     sid = r.json()["session_id"]
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         msg = c.execute("SELECT content FROM messages WHERE session_id=? "
                         "AND role='user' ORDER BY id DESC LIMIT 1",
@@ -193,8 +193,8 @@ async def test_runs_polling(client, server_url):
 # ---------------------------------------------------------------- 边界与守卫补强
 async def test_clip_boundary_and_explicit_profile(client, server_url):
     """64KB 恰好不截断/64KB+1 截断；显式 profile 生效（不落 auto 分支）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import profile as profile_mod
     prof_name = sorted(profile_mod.load_registry())[0]
     h = await _mk_hook(client, profile=prof_name)
 
@@ -219,7 +219,7 @@ async def test_clip_boundary_and_explicit_profile(client, server_url):
 
 async def test_corrupt_ip_allowlist_fail_closed(client, server_url):
     """白名单 JSON 损坏 → 拒绝（fail-closed，不静默放行）。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     h = await _mk_hook(client)
     with db_mod.conn() as c:
         db_mod.update_hook(c, h["id"], allowed_ips_json="{bad json")
@@ -231,7 +231,7 @@ async def test_corrupt_ip_allowlist_fail_closed(client, server_url):
 # ---------------------------------------------------------------- 执行面故障
 async def test_engine_failure_503_and_audited(client, server_url, monkeypatch):
     """submit 被熔断/队列故障拒绝：session 已建 → 留痕（reject_engine）+ 503。"""
-    from loadn_webui import engine as engine_mod
+    from helmopc_webui import engine as engine_mod
 
     async def boom(sid, text, mode="foreground", attachments=None):
         raise PermissionError("会话已熔断（canary）")
@@ -247,7 +247,7 @@ async def test_engine_failure_503_and_audited(client, server_url, monkeypatch):
 # ---------------------------------------------------------------- 模板安全
 def test_render_is_literal_only():
     """{{payload}} 仅字面替换：模板代码/花括号表达式不求值；无占位兜底追加。"""
-    from loadn_webui.hooks import render_prompt
+    from helmopc_webui.hooks import render_prompt
     tpl = "执行 {{ 7*7 }} 与 {{payload}}"
     out = render_prompt(tpl, "P{{x}}DATA")
     assert "{{ 7*7 }}" in out and "49" not in out      # 非占位花括号原样

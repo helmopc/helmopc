@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from loadn_webui.integrations.resources import SsrfBlocked, _ssrf_check
+from helmopc_webui.integrations.resources import SsrfBlocked, _ssrf_check
 
 
 def test_proxied_skips_ip_segment():
@@ -29,7 +29,7 @@ def test_scheme_and_domain_block_always():
     with pytest.raises(SsrfBlocked, match=r"协议"):
         asyncio.run(_ssrf_check("ftp://example.com/f"))
     # 敏感域后缀（无论是否 proxied）——取清单首项动态验证
-    from loadn_webui.integrations.resources import _ssrf_deny_suffixes
+    from helmopc_webui.integrations.resources import _ssrf_deny_suffixes
     suf = next(iter(_ssrf_deny_suffixes()))
     with pytest.raises(SsrfBlocked, match=r"敏感域"):
         asyncio.run(_ssrf_check(f"https://a.{suf}/x", proxied=True))

@@ -21,7 +21,7 @@ body:
       label: 组件
       options:
         - 引擎 CLI（loadn 包）
-        - 平台后端（loadn_webui）
+        - 平台后端（helmopc_webui）
         - 前端（ui/）
         - desktop
         - 文档

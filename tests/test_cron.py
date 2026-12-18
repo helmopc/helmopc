@@ -5,7 +5,7 @@ from datetime import datetime
 
 import pytest
 
-from loadn_webui.cron import describe, next_run, next_run_iso, parse_cron
+from helmopc_webui.cron import describe, next_run, next_run_iso, parse_cron
 
 
 def _dt(s: str) -> datetime:

@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from loadn_webui import maintenance as maint
-from loadn_webui.security import audit as audit_mod
+from helmopc_webui import maintenance as maint
+from helmopc_webui.security import audit as audit_mod
 
 pytestmark = [pytest.mark.coverage("perf.audit_arch")]
 
@@ -62,7 +62,7 @@ def test_current_month_never_exported():
     audit_mod.audit("system", {"probe": "current-month"})
     r = audit_mod.archive_months()
     tables = [x["table"] for x in r["results"]]
-    assert audit_mod._table_for(__import__("loadn_webui.util", fromlist=["iso"]).iso()) \
+    assert audit_mod._table_for(__import__("helmopc_webui.util", fromlist=["iso"]).iso()) \
         not in tables
 
 

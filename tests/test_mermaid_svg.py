@@ -1,6 +1,6 @@
 """mermaid 服务端预渲染（v0.7.88）：块提取 / SVG 白名单 / convert 内嵌 /
 分享页 CSP 收紧 / 渲染器不可用回退 / 熔断 / 超时整组回收；真渲染集成用例
-需显式 LOADN_MERMAID_REAL_RENDER=1（本机手动跑，CI 不跑）。"""
+需显式 HELMOPC_MERMAID_REAL_RENDER=1（本机手动跑，CI 不跑）。"""
 from __future__ import annotations
 
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.exporter import md_to_html, mermaid_svg
+from helmopc_webui.exporter import md_to_html, mermaid_svg
 
 GOOD = "graph TD\n    A[开始] --> B[结束]"
 BAD = "graph TD\n    X[ 未闭合 -- 语法错"
@@ -169,7 +169,7 @@ def test_sanitize_html_does_not_revive_escaped_tags():
 # ---------------------------------------------------------------- 分享路由
 async def test_share_md_zero_script_csp(client, monkeypatch):
     """含 mermaid 的 md 预渲染成功 → CSP 纯 sandbox（禁脚本）。"""
-    from loadn_webui.config import CONFIG, PATHS
+    from helmopc_webui.config import CONFIG, PATHS
     resp = await client.post("/api/sessions", json={"title": "mermaid 分享"})
     sid = resp.json()["session"]["id"]
     arts = PATHS["workspace"] / sid / "artifacts"
@@ -192,7 +192,7 @@ async def test_share_md_zero_script_csp(client, monkeypatch):
 
 async def test_share_md_boot_fallback_keeps_script_csp(client, monkeypatch):
     """渲染器不可用 → 回退 boot 脚本路线，CSP 仍放行脚本（v0.7.68 那组）。"""
-    from loadn_webui.config import CONFIG, PATHS
+    from helmopc_webui.config import CONFIG, PATHS
     resp = await client.post("/api/sessions", json={"title": "mermaid 回退"})
     sid = resp.json()["session"]["id"]
     arts = PATHS["workspace"] / sid / "artifacts"
@@ -249,7 +249,7 @@ def test_run_chrome_timeout_kills_whole_group(tmp_path, monkeypatch):
     fake.write_text("#!/bin/sh\necho $$ > '" + str(pidfile) + "'\n"
                     "sleep 300 &\nsleep 300\n", encoding="utf-8")
     fake.chmod(0o755)
-    monkeypatch.setenv("LOADN_MERMAID_CHROME", str(fake))
+    monkeypatch.setenv("HELMOPC_MERMAID_CHROME", str(fake))
     monkeypatch.setattr(mermaid_svg, "find_lib", lambda: fake)   # 库文件只要求存在
     monkeypatch.setattr(mermaid_svg, "RENDER_TIMEOUT_S", 2)
     t0 = time.monotonic()
@@ -264,25 +264,25 @@ def test_run_chrome_timeout_kills_whole_group(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------- 真渲染（显式 opt-in：
-# LOADN_MERMAID_REAL_RENDER=1，本机手动跑；CI 永不跑——webui job 有 node_modules+
+# HELMOPC_MERMAID_REAL_RENDER=1，本机手动跑；CI 永不跑——webui job 有 node_modules+
 # Chromium，真起 Chrome 会把整个 job 拖到超时（72e2cb7 实证 30 分钟被杀））
 def _real_renderer():
     import os
     from pathlib import Path
 
-    from loadn_webui.config import CODE_ROOT
-    if os.environ.get("LOADN_MERMAID_REAL_RENDER", "") != "1":
+    from helmopc_webui.config import CODE_ROOT
+    if os.environ.get("HELMOPC_MERMAID_REAL_RENDER", "") != "1":
         return False
     has_lib = ((CODE_ROOT / "ui" / "node_modules" / "mermaid" / "dist" / "mermaid.min.js").is_file()
                or (Path(mermaid_svg.__file__).parent / "static" / "mermaid.min.js").is_file())
-    chrome = os.environ.get("LOADN_MERMAID_CHROME") or mermaid_svg.find_chrome()
+    chrome = os.environ.get("HELMOPC_MERMAID_CHROME") or mermaid_svg.find_chrome()
     return bool(has_lib and chrome)
 
 
 @pytest.mark.skipif(not _real_renderer(),
-                    reason="未设 LOADN_MERMAID_REAL_RENDER=1 或无 Chrome/mermaid.min.js（CI 不跑）")
+                    reason="未设 HELMOPC_MERMAID_REAL_RENDER=1 或无 Chrome/mermaid.min.js（CI 不跑）")
 def test_real_headless_render(monkeypatch):
-    monkeypatch.setenv("LOADN_MERMAID_PRERENDER", "1")
+    monkeypatch.setenv("HELMOPC_MERMAID_PRERENDER", "1")
     mermaid_svg._reset_cache()
     try:
         # 探活：runner 容器里 chrome 可能起不来（沙箱/缺库）——那是环境差异而非

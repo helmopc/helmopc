@@ -7,7 +7,7 @@ import pytest_asyncio
 @pytest_asyncio.fixture()
 async def share_env(client):
     """一个带产物文件的会话 + 临时启用 share 配置（路由挂在主服务测试进程里）。"""
-    from loadn_webui.config import CONFIG, PATHS
+    from helmopc_webui.config import CONFIG, PATHS
 
     resp = await client.post("/api/sessions", json={"title": "分享测试"})
     sid = resp.json()["session"]["id"]
@@ -80,7 +80,7 @@ async def test_serve_html_sandbox_and_inline(share_env):
 
 async def test_serve_gone_after_delete(share_env):
     client, sid = share_env["client"], share_env["sid"]
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     token = (await _mint(client, sid, "artifacts/report.md"))["token"]
     (PATHS["workspace"] / sid / "artifacts" / "report.md").unlink()
     resp = await client.get(f"/share/{token}")
@@ -88,7 +88,7 @@ async def test_serve_gone_after_delete(share_env):
 
 
 async def test_mint_disabled_without_base_url(share_env):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     client, sid = share_env["client"], share_env["sid"]
     old = CONFIG.share.base_url
     CONFIG.share.base_url = ""
@@ -108,7 +108,7 @@ def test_openapi_no_duplicate_operation_ids():
     无 Duplicate 警告，/share/{token} 只文档化 get；HEAD 仍通（上面用例已盯）。"""
     import warnings
 
-    from loadn_webui.api.app import app
+    from helmopc_webui.api.app import app
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         spec = app.openapi()

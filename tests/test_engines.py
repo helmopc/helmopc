@@ -21,7 +21,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 def _call(**kw):
     """最小 TurnCall（engine 字段只是簿记，build_argv 由显式 spec 驱动）。"""
-    from loadn_webui.claude_runner import TurnCall
+    from helmopc_webui.claude_runner import TurnCall
     base = dict(prompt="PROMPT", cwd=Path("/tmp/ws"), session_id=str(uuid.uuid4()),
                 resume=False, effort="high", model=None, engine="claude")
     base.update(kw)
@@ -34,11 +34,11 @@ def _flag_value(cmd: list[str], flag: str) -> str:
 
 # ---------------------------------------------------------------- argv 快照
 def test_claude_argv_snapshot():
-    from loadn_webui.engines import ENGINES
+    from helmopc_webui.engines import ENGINES
     spec = ENGINES["claude"]
     call = _call()
     cmd, env = spec.build_argv(call)
-    assert cmd[0].endswith("fake_claude.py")          # conftest 的 LOADN_CLAUDE_BIN
+    assert cmd[0].endswith("fake_claude.py")          # conftest 的 HELMOPC_CLAUDE_BIN
     assert cmd[1] == "-p" and "--verbose" in cmd       # stream-json 必需
     assert _flag_value(cmd, "--output-format") == "stream-json"
     assert "--dangerously-skip-permissions" in cmd
@@ -60,13 +60,13 @@ def test_claude_argv_snapshot():
 
 
 def test_loadn_argv_snapshot():
-    from loadn_webui.engines import ENGINES
-    spec = ENGINES["loadn"]
+    from helmopc_webui.engines import ENGINES
+    spec = ENGINES["helmopc"]
     call = _call()
     cmd, env = spec.build_argv(call)
     # T2 改名：装了新入口点时优先 helmopc console script；否则旧名 loadn / -m loadn 兜底
     assert (cmd[0].endswith("/helmopc") or cmd[0].endswith("/loadn")
-            or cmd[:3] == [sys.executable, "-m", "loadn"])
+            or cmd[:3] == [sys.executable, "-m", "helmopc"])
     # R1 起：console_script/venv 解析，不再注入 PYTHONPATH hack
     assert "-p" in cmd and "--verbose" in cmd
     assert _flag_value(cmd, "--output-format") == "stream-json"
@@ -79,12 +79,12 @@ def test_loadn_argv_snapshot():
     assert "--no-compact" in cmd2                           # 外层轮换已设 → 禁内压
 
 
-@pytest.mark.parametrize("engine_name", ["loadn", "claude"])
+@pytest.mark.parametrize("engine_name", ["helmopc", "claude"])
 def test_engine_fallback_chain_precedence(monkeypatch, engine_name):
     """argv 回退链对赌（DG-1 突变补）：call 值 > 全局 CONFIG > 引擎 CONFIG
     ——or→and 变异会让回退全断（None and X=None，flag 消失）。"""
-    from loadn_webui.config import CONFIG
-    from loadn_webui.engines import ENGINES
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.engines import ENGINES
     spec = ENGINES[engine_name]
     eng_cfg = getattr(CONFIG.engines, engine_name)
     monkeypatch.setattr(CONFIG.claude, "model", "cfg-global-model")
@@ -107,10 +107,10 @@ def test_engine_fallback_chain_precedence(monkeypatch, engine_name):
 
 
 def test_opencode_argv_flag_face(monkeypatch, tmp_path):
-    from loadn_webui.engines import ENGINES
+    from helmopc_webui.engines import ENGINES
     fake_bin = str(tmp_path / "opencode")
-    monkeypatch.setenv("LOADN_OPENCODE_BIN", fake_bin)
-    monkeypatch.setattr("loadn_webui.config.CONFIG.engines.opencode.bin", None)
+    monkeypatch.setenv("HELMOPC_OPENCODE_BIN", fake_bin)
+    monkeypatch.setattr("helmopc_webui.config.CONFIG.engines.opencode.bin", None)
     spec = ENGINES["opencode"]
     assert spec.resolve_bin() == fake_bin
 
@@ -133,9 +133,9 @@ def test_opencode_argv_flag_face(monkeypatch, tmp_path):
 
 
 def test_opencode_model_and_effort_mapping(monkeypatch, tmp_path):
-    from loadn_webui.engines import ENGINES
-    monkeypatch.setenv("LOADN_OPENCODE_BIN", str(tmp_path / "oc"))
-    monkeypatch.setattr("loadn_webui.config.CONFIG.engines.opencode.bin", None)
+    from helmopc_webui.engines import ENGINES
+    monkeypatch.setenv("HELMOPC_OPENCODE_BIN", str(tmp_path / "oc"))
+    monkeypatch.setattr("helmopc_webui.config.CONFIG.engines.opencode.bin", None)
     spec = ENGINES["opencode"]
     # 裸模型名 → opencode_provider 前缀（默认 zai）
     cmd, _ = spec.build_argv(_call(model="glm-4.7"))
@@ -154,9 +154,9 @@ def test_opencode_model_and_effort_mapping(monkeypatch, tmp_path):
 
 
 def test_opencode_session_flag_semantics(monkeypatch, tmp_path):
-    from loadn_webui.engines import ENGINES
-    monkeypatch.setenv("LOADN_OPENCODE_BIN", str(tmp_path / "oc"))
-    monkeypatch.setattr("loadn_webui.config.CONFIG.engines.opencode.bin", None)
+    from helmopc_webui.engines import ENGINES
+    monkeypatch.setenv("HELMOPC_OPENCODE_BIN", str(tmp_path / "oc"))
+    monkeypatch.setattr("helmopc_webui.config.CONFIG.engines.opencode.bin", None)
     spec = ENGINES["opencode"]
     # fresh（首 turn）：不传任何 session flag，会话由引擎自建
     cmd, _ = spec.build_argv(_call(session_id="", resume=False))
@@ -170,13 +170,13 @@ def test_opencode_session_flag_semantics(monkeypatch, tmp_path):
 
 
 def test_opencode_no_max_turns_flag_degrades_with_warning(caplog, monkeypatch, tmp_path):
-    import loadn_webui.engines.opencode as oc_mod
-    from loadn_webui.engines import ENGINES
-    monkeypatch.setenv("LOADN_OPENCODE_BIN", str(tmp_path / "oc"))
-    monkeypatch.setattr("loadn_webui.config.CONFIG.engines.opencode.bin", None)
+    import helmopc_webui.engines.opencode as oc_mod
+    from helmopc_webui.engines import ENGINES
+    monkeypatch.setenv("HELMOPC_OPENCODE_BIN", str(tmp_path / "oc"))
+    monkeypatch.setattr("helmopc_webui.config.CONFIG.engines.opencode.bin", None)
     monkeypatch.setattr(oc_mod, "_no_max_turns_warned", False)
     spec = ENGINES["opencode"]
-    with caplog.at_level(logging.WARNING, logger="loadn_webui.engines.opencode"):
+    with caplog.at_level(logging.WARNING, logger="helmopc_webui.engines.opencode"):
         cmd, _ = spec.build_argv(_call(max_turns=7, timeout_s=600))
         cmd2, _ = spec.build_argv(_call(max_turns=7))
     assert "--max-turns" not in cmd and "--max-turns" not in cmd2
@@ -186,17 +186,17 @@ def test_opencode_no_max_turns_flag_degrades_with_warning(caplog, monkeypatch, t
 
 
 def test_opencode_bin_resolution_and_capability_bits(monkeypatch):
-    import loadn_webui.engines.opencode as oc_mod
-    from loadn_webui.config import CONFIG
-    from loadn_webui.engines import ENGINES
+    import helmopc_webui.engines.opencode as oc_mod
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.engines import ENGINES
     spec = ENGINES["opencode"]
     # 配置 bin > env
     monkeypatch.setattr(CONFIG.engines.opencode, "bin", "/opt/oc/opencode")
-    monkeypatch.setenv("LOADN_OPENCODE_BIN", "/usr/local/bin/opencode")
+    monkeypatch.setenv("HELMOPC_OPENCODE_BIN", "/usr/local/bin/opencode")
     assert spec.resolve_bin() == "/opt/oc/opencode"
     # env > PATH 探测；未安装 → 空串（spawn_failed 路）
     monkeypatch.setattr(CONFIG.engines.opencode, "bin", None)
-    monkeypatch.delenv("LOADN_OPENCODE_BIN", raising=False)
+    monkeypatch.delenv("HELMOPC_OPENCODE_BIN", raising=False)
     monkeypatch.setattr(oc_mod.shutil, "which", lambda name: None)
     assert spec.resolve_bin() == ""
     cmd, _ = spec.build_argv(_call())
@@ -223,7 +223,7 @@ def _feed_all(name: str, adapter):
 
 
 def _adapter():
-    from loadn_webui.engines.opencode import OpencodeEventAdapter
+    from helmopc_webui.engines.opencode import OpencodeEventAdapter
     return OpencodeEventAdapter()
 
 
@@ -398,8 +398,8 @@ def test_r3_flag_like_prompt_not_hijacked():
     """三轮修对赌：单词 flag 形态的用户消息（--version/-h/--fork）经 --
     终结符后仍是 prompt（原 argv[-1] 无 --：argparse 把它当 flag——消息
     静默丢失/turn 行为被劫持）。"""
-    from loadn_webui.engines import ENGINES
-    for key in ("loadn", "claude"):
+    from helmopc_webui.engines import ENGINES
+    for key in ("helmopc", "claude"):
         spec = ENGINES[key]
         call = _call(engine=key)
         call.prompt = "--version"

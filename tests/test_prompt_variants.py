@@ -4,7 +4,7 @@
   slug 回退 generic；ContextAssembler(model=…) 传导
 - prompt 外置纪律：代码内无长 prompt 字符串（generic.md 等文件承载）
 - 标题：fake provider 首 turn 后 db 出现标题；第二 turn 不再生成（一次性）；
-  已有标题不覆盖；平台托管（LOADN_SESSION_ID）跳过
+  已有标题不覆盖；平台托管（HELMOPC_SESSION_ID）跳过
 """
 from __future__ import annotations
 
@@ -13,16 +13,16 @@ from pathlib import Path
 import pytest
 
 import tests.helpers as H
-from loadn.core.context import ContextAssembler, _core_prompt_for
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.providers import Chunk
-from loadn.providers.fake import _fake_model, _stop_chunk
+from helmopc.core.context import ContextAssembler, _core_prompt_for
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.providers import Chunk
+from helmopc.providers.fake import _fake_model, _stop_chunk
 
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("LOADN_SESSION_ID", raising=False)
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
     yield
 
 
@@ -47,11 +47,11 @@ def test_core_prompt_externalized():
     三引号 prompt。plan/subagent 旧内嵌属相邻问题，记 backlog。"""
     import subprocess
     r = subprocess.run(
-        ["grep", "-c", 'CORE_PROMPT = """', "loadn/core/context.py"],
+        ["grep", "-c", 'CORE_PROMPT = """', "helmopc/core/context.py"],
         capture_output=True, text=True)
     assert r.stdout.strip() == "0"
     assert (Path(__file__).resolve().parent.parent
-            / "loadn/prompts/models/generic.md").exists()
+            / "helmopc/prompts/models/generic.md").exists()
 
 
 # ---------------------------------------------------------------- 标题
@@ -72,7 +72,7 @@ async def test_first_turn_generates_title_once(tmp_path):
         _title_round("再加一个重试的主轮回复"),
         _title_round("修复登录超时问题"),
     ])
-    session = __import__("loadn.core.session", fromlist=[
+    session = __import__("helmopc.core.session", fromlist=[
         "SessionManager"]).SessionManager.create(tmp_path, home=tmp_path / "home")
     core = AgentCore(provider=provider, tools={}, session=session,
                      cwd=tmp_path, settings=LoopSettings(max_turns=5))
@@ -80,7 +80,7 @@ async def test_first_turn_generates_title_once(tmp_path):
     import asyncio
     for _ in range(10):
         await asyncio.sleep(0)
-    from loadn.persistence import db as db_mod
+    from helmopc.persistence import db as db_mod
     with db_mod.conn(tmp_path / "home") as c:
         row = c.execute("SELECT title FROM sessions WHERE id=?",
                         (session.session_id,)).fetchone()
@@ -96,9 +96,9 @@ async def test_first_turn_generates_title_once(tmp_path):
 
 
 async def test_platform_managed_skips(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_SESSION_ID", "plat-123")
+    monkeypatch.setenv("HELMOPC_SESSION_ID", "plat-123")
     provider = H.ScriptedProvider([_title_round("done")])
-    session = __import__("loadn.core.session", fromlist=[
+    session = __import__("helmopc.core.session", fromlist=[
         "SessionManager"]).SessionManager.create(tmp_path, home=tmp_path / "home")
     core = AgentCore(provider=provider, tools={}, session=session,
                      cwd=tmp_path, settings=LoopSettings(max_turns=5))
@@ -106,7 +106,7 @@ async def test_platform_managed_skips(tmp_path, monkeypatch):
     import asyncio
     for _ in range(5):
         await asyncio.sleep(0)
-    from loadn.persistence import db as db_mod
+    from helmopc.persistence import db as db_mod
     with db_mod.conn(tmp_path / "home") as c:
         row = c.execute("SELECT title FROM sessions WHERE id=?",
                         (session.session_id,)).fetchone()
@@ -114,7 +114,7 @@ async def test_platform_managed_skips(tmp_path, monkeypatch):
 
 
 def test_set_title_no_overwrite(tmp_path):
-    from loadn.persistence import db as db_mod
+    from helmopc.persistence import db as db_mod
     with db_mod.conn(tmp_path / "home") as c:
         db_mod.upsert_session(c, "s1", title="用户手改的标题", cwd=str(tmp_path))
         db_mod.set_title(c, "s1", "自动标题")

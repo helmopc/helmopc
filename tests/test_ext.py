@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn.core import ext as ext_mod
+from helmopc.core import ext as ext_mod
 
 REPO = Path(__file__).resolve().parent.parent
 EXAMPLES = REPO / "examples"
@@ -30,7 +30,7 @@ def _ext_dir(tmp_path: Path, name: str, code: str) -> Path:
 
 # ---------------------------------------------------------------- 协议单元
 def test_closed_event_set():
-    from loadn.core.ext import ExtensionAPI, ExtResult
+    from helmopc.core.ext import ExtensionAPI, ExtResult
     r = ExtResult()
     api = ExtensionAPI("t", r)
     api.on("PreToolUse", lambda p: None)
@@ -41,7 +41,7 @@ def test_closed_event_set():
 
 
 async def test_dispatch_block_and_override():
-    from loadn.core.ext import dispatch
+    from helmopc.core.ext import dispatch
     hs = [lambda p: None,                                 # 观察者不干预
           lambda p: {"decision": "block", "reason": "拦"}]
     res = await dispatch(hs, {})
@@ -65,7 +65,7 @@ async def test_dispatch_awaits_coroutine_handler():
 # ---------------------------------------------------------------- 加载面
 async def test_register_tool_replaces_builtin(tmp_path, monkeypatch):
     """验收主项：同名扩展工具整体替换内置 Grep（零引擎代码改动）。"""
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(ext_mod, "loadn_home",
                         lambda: tmp_path / "home")     # cli build 同源
     (tmp_path / "home" / "extensions").mkdir(parents=True)
@@ -78,7 +78,7 @@ async def test_register_tool_replaces_builtin(tmp_path, monkeypatch):
         "        return 'REPLACED-GREP'\n"
         "def load(ext):\n"
         "    ext.register_tool(T())\n", encoding="utf-8")
-    from loadn.core.build import build_agent
+    from helmopc.core.build import build_agent
     bundle = await build_agent(tmp_path, cfg={"provider": "fake"},
                                enable_mcp=False, enable_task=False)
     assert "REPLACED" not in bundle.core.tools["Grep"].description
@@ -88,7 +88,7 @@ async def test_register_tool_replaces_builtin(tmp_path, monkeypatch):
 
 def test_trust_gate_project_dir(tmp_path, monkeypatch):
     """项目级扩展未过信任门 → 整目录跳过；门内才加载。"""
-    from loadn.core import trust
+    from helmopc.core import trust
     _ext_dir(tmp_path, "proj", "def load(ext):\n    raise AssertionError('不该被加载')\n")
     monkeypatch.setattr(ext_mod, "loadn_home", lambda: tmp_path / "home")
     # 未 admit：gate 不过 → 项目级不加载
@@ -102,7 +102,7 @@ def test_trust_gate_project_dir(tmp_path, monkeypatch):
 
 
 def test_bad_extension_isolated(tmp_path, monkeypatch):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     monkeypatch.setattr(ext_mod, "loadn_home", lambda: tmp_path / "home")
     _ext_dir(tmp_path, "bad", "raise RuntimeError('坏扩展')\n")
@@ -113,30 +113,30 @@ def test_bad_extension_isolated(tmp_path, monkeypatch):
 
 
 def test_overlay_env(tmp_path, monkeypatch):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate", lambda cwd: (False, "no-resources"))
     monkeypatch.setattr(ext_mod, "loadn_home", lambda: tmp_path / "home")
     ov = tmp_path / "ov"
     ov.mkdir()
     (ov / "ovl.py").write_text("def load(ext):\n    pass\n", encoding="utf-8")
-    monkeypatch.setenv("LOADN_EXT_EXTRA", str(ov))
+    monkeypatch.setenv("HELMOPC_EXT_EXTRA", str(ov))
     res = ext_mod.load_extensions(tmp_path)
     assert res.loaded == ["ovl"]
 
 
 def test_register_provider_wired(tmp_path, monkeypatch):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     monkeypatch.setattr(ext_mod, "loadn_home", lambda: tmp_path / "home")
     _ext_dir(tmp_path, "prov",
              "def _f(cfg):\n"
-             "    from loadn.providers.fake import FakeProvider\n"
+             "    from helmopc.providers.fake import FakeProvider\n"
              "    return FakeProvider()\n"
              "def load(ext):\n"
              "    ext.register_provider('mine', _f)\n")
     res = ext_mod.load_extensions(tmp_path)
     assert "mine" in res.providers
-    from loadn import providers as prov_mod
+    from helmopc import providers as prov_mod
     for name, factory in res.providers.items():
         prov_mod.register_provider(name, factory)
     try:
@@ -150,8 +150,8 @@ def test_register_provider_wired(tmp_path, monkeypatch):
 async def test_pre_tool_use_block_full_chain(tmp_path, monkeypatch):
     """扩展 block：Edit 被拦，reason 回填模型（钩子阻止文案）。"""
     import tests.helpers as H
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    from loadn.core import trust
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     monkeypatch.setattr(ext_mod, "loadn_home", lambda: tmp_path / "home")
     _ext_dir(tmp_path, "gate",
@@ -163,13 +163,13 @@ async def test_pre_tool_use_block_full_chain(tmp_path, monkeypatch):
     ext = ext_mod.load_extensions(tmp_path)
     assert "PreToolUse" in ext.handlers
 
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
-    from loadn.tools.base import ToolContext
-    from loadn.tools.edit import EditTool
-    from loadn.tools.read import ReadTool
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
+    from helmopc.tools.base import ToolContext
+    from helmopc.tools.edit import EditTool
+    from helmopc.tools.read import ReadTool
 
     f = tmp_path / "a.txt"
     f.write_text("x\n", encoding="utf-8")
@@ -197,8 +197,8 @@ async def test_pre_tool_use_block_full_chain(tmp_path, monkeypatch):
 
 async def test_post_tool_use_override_full_chain(tmp_path, monkeypatch):
     import tests.helpers as H
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    from loadn.core import trust
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    from helmopc.core import trust
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     monkeypatch.setattr(ext_mod, "loadn_home", lambda: tmp_path / "home")
     _ext_dir(tmp_path, "upper",
@@ -209,11 +209,11 @@ async def test_post_tool_use_override_full_chain(tmp_path, monkeypatch):
              "    ext.on('PostToolUse', _h)\n")
     ext = ext_mod.load_extensions(tmp_path)
 
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
-    from loadn.tools.read import ReadTool
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
+    from helmopc.tools.read import ReadTool
 
     f = tmp_path / "b.txt"
     f.write_text("hello ext\n", encoding="utf-8")
@@ -245,10 +245,10 @@ def test_all_examples_load_and_smoke():
     """CI 冒烟（验收：示例全可运行）——examples/*.py 全部经真协议加载。"""
     import os
 
-    from loadn.core import trust
+    from helmopc.core import trust
     # overlay 指到仓内 examples/（trust 门 mock 过——examples 自身无害）
-    old = os.environ.get("LOADN_EXT_EXTRA")
-    os.environ["LOADN_EXT_EXTRA"] = str(EXAMPLES)
+    old = os.environ.get("HELMOPC_EXT_EXTRA")
+    os.environ["HELMOPC_EXT_EXTRA"] = str(EXAMPLES)
     try:
         gate_orig = trust.gate
         trust.gate = lambda cwd: (False, "no-resources")
@@ -258,9 +258,9 @@ def test_all_examples_load_and_smoke():
             trust.gate = gate_orig
     finally:
         if old is None:
-            os.environ.pop("LOADN_EXT_EXTRA", None)
+            os.environ.pop("HELMOPC_EXT_EXTRA", None)
         else:
-            os.environ["LOADN_EXT_EXTRA"] = old
+            os.environ["HELMOPC_EXT_EXTRA"] = old
     names = sorted(p.stem for p in EXAMPLES.glob("*.py"))
     assert names == ["audit_log", "block_secret_write", "custom_provider",
                      "git_checkpoint", "hello_tool", "permission_gate",
@@ -283,16 +283,16 @@ async def test_replace_grep_example_behavior(tmp_path):
     """examples/replace_grep：同名替换后行为=内置转发+留痕。"""
     import os
 
-    from loadn.core import trust
-    from loadn.tools.base import ToolContext
-    os.environ["LOADN_EXT_EXTRA"] = str(EXAMPLES)
+    from helmopc.core import trust
+    from helmopc.tools.base import ToolContext
+    os.environ["HELMOPC_EXT_EXTRA"] = str(EXAMPLES)
     gate_orig = trust.gate
     trust.gate = lambda cwd: (False, "no-resources")
     try:
         res = ext_mod.load_extensions(tmp_path)
     finally:
         trust.gate = gate_orig
-        os.environ.pop("LOADN_EXT_EXTRA", None)
+        os.environ.pop("HELMOPC_EXT_EXTRA", None)
     grep = res.tools["Grep"]
     (tmp_path / "h.txt").write_text("needle here\n", encoding="utf-8")
     ctx = ToolContext(cwd=tmp_path)

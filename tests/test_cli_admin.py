@@ -5,14 +5,14 @@ import json
 
 import pytest
 
-from loadn_webui import cli
+from helmopc_webui import cli
 
 
 def test_token_show(capsys, monkeypatch, tmp_path):
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "var", tmp_path / "var")
     (tmp_path / "var").mkdir()
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.server, "token", "t0")
     monkeypatch.setattr(CONFIG.server, "token_grace_until", 0.0)
     assert cli.main(["token", "show"]) == 0
@@ -27,7 +27,7 @@ def test_vault_verify_cli(capsys):
 
 
 def test_audit_tail_and_verify(capsys):
-    from loadn_webui.security import audit
+    from helmopc_webui.security import audit
     audit.audit("anomaly", {"k": 1})
     assert cli.main(["audit", "tail", "-n", "3"]) == 0
     assert "anomaly" in capsys.readouterr().out
@@ -52,7 +52,7 @@ def test_kill_all_cli_offline(monkeypatch, tmp_path, capsys):
     """API 不可达 → 落 KILL_ALL 标记（离线熔断路径）。"""
     import httpx
 
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "run", tmp_path / "run")
     (tmp_path / "run").mkdir(exist_ok=True)
     monkeypatch.setattr(httpx, "post",
@@ -68,8 +68,8 @@ async def test_r3_killall_rejects_new_submissions(client, monkeypatch,
     """三轮修（backlog 清）对赌：kill-all 落标记后 submit fail-closed——
     空闲会话的新消息也被拒（原 submit 从不查 KILL_ALL：熔断只拦调度+已
     lock 会话，端点宣称的「拒绝新任务」半开）；解除即恢复。"""
-    from loadn_webui.config import PATHS
-    from loadn_webui.engine import ENGINE
+    from helmopc_webui.config import PATHS
+    from helmopc_webui.engine import ENGINE
     r = await client.post("/api/sessions", json={"title": "熔断面"})
     sid = r.json()["session"]["id"]
     marker_dir = PATHS["run"]

@@ -13,8 +13,8 @@ import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from loadn_webui import db as db_mod
-from loadn_webui.scheduler import (
+from helmopc_webui import db as db_mod
+from helmopc_webui.scheduler import (
     AWAIT_MARK,
     Scheduler,
     check_await_gate,
@@ -22,7 +22,7 @@ from loadn_webui.scheduler import (
     read_goal_state,
     resume_await_jobs,
 )
-from loadn_webui.util import iso
+from helmopc_webui.util import iso
 
 
 def _job_dict(**kw):
@@ -63,7 +63,7 @@ async def test_wrap_goal_from_state_json(client):
     """无 job.goal 的 message 类 → 回落会话 state.json 三字段（含已证伪路线）。"""
     r = await client.post("/api/sessions", json={"title": "目标契约"})
     sid = r.json()["session"]["id"]
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     ws = ws_mod.ws_of(sid)
     (ws / "state.json").write_text(json.dumps({
         "goal": "恢复 alphas 日提交量 ≥10",
@@ -170,13 +170,13 @@ async def test_rotation_anchor_goal_first(client):
     """轮换 anchor：目标白皮书先于尾部叙事注入（对抗叙事惯性继承）。"""
     r = await client.post("/api/sessions", json={"title": "anchor"})
     sid = r.json()["session"]["id"]
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     ws = ws_mod.ws_of(sid)
     ws.mkdir(parents=True, exist_ok=True)
     (ws / "state.json").write_text(json.dumps(
         {"goal": "日化 1%", "success_criteria": "5 日滚动 ≥5%",
          "falsified_routes": ["网格微调：4 天 -2.4%"]}), encoding="utf-8")
-    from loadn_webui.engine import Engine
+    from helmopc_webui.engine import Engine
     spec = SimpleNamespace(name="claude",
                            session_tail=lambda _s: "【用户最后指令】看看挂单成交没")
     a = Engine._rotation_anchor(spec, sid, "old-uuid", "context_inflation")
@@ -195,7 +195,7 @@ async def test_read_goal_state_tolerant(client):
     assert read_goal_state("no-such-sid-zzz") == {}
     r = await client.post("/api/sessions", json={"title": "容错"})
     sid = r.json()["session"]["id"]
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     ws = ws_mod.ws_of(sid)
     ws.mkdir(parents=True, exist_ok=True)
     (ws / "state.json").write_text("{bad json", encoding="utf-8")

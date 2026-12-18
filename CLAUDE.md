@@ -1,6 +1,6 @@
 # loadn 仓库宪法
 
-引擎 `loadn/`（单依赖 httpx，argv 与 claude CLI 同构）+ 平台 `loadn_webui/`（FastAPI）。
+引擎 `loadn/`（单依赖 httpx，argv 与 claude CLI 同构）+ 平台 `helmopc_webui/`（FastAPI）。
 测试：`.venv/bin/python -m pytest tests/ -q`（零 token）；Lint：`ruff check .`。
 
 ## 实现纪律（impl-specs 配套）
@@ -27,7 +27,7 @@
 
 ## 测试同步纪律（新功能/改功能的覆盖面保障——M0-M6 突变战役沉淀）
 
-1. **新文件必进映射**：新增 `loadn/`·`loadn_webui/` 模块或大改现有模块时，同步登记
+1. **新文件必进映射**：新增 `loadn/`·`helmopc_webui/` 模块或大改现有模块时，同步登记
    `scripts/mutate.py` 的 `TARGET_TESTS`（文件→窄测试集）——映射缺席=突变验证永远
    够不着（vault/balance/grind 三起假存活的教训）。
 2. **守卫必配否定路径对赌**：新增/修改判定门（if 守卫、白名单、fail-closed、阈值）

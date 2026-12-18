@@ -10,9 +10,9 @@ import json
 
 async def _seed(client):
     """铺三源数据：会话+带 blocks 的 assistant 消息 + 审批 + 拦截审计。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.security import approve as approve_mod
-    from loadn_webui.security.audit import audit
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.security import approve as approve_mod
+    from helmopc_webui.security.audit import audit
     r = await client.post("/api/sessions", json={"title": "台账测试"})
     sid = r.json()["session"]["id"]
     blocks = json.dumps([
@@ -78,7 +78,7 @@ async def test_activity_pagination_and_bounds(client):
 
 async def test_activity_denied_approval_state(client):
     """审批裁决后台账状态迁移：pending → denied（denied 也是三态之一）。"""
-    from loadn_webui.security import approve as approve_mod
+    from helmopc_webui.security import approve as approve_mod
     sid = await _seed(client)
     with approve_mod._conn() as _c:   # 直接造一条已裁决记录（decide 需确认码链路）
         _c.execute(

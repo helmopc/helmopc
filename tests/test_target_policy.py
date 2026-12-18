@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from loadn_webui.config import PATHS
-from loadn_webui.security import target_policy as tp
+from helmopc_webui.config import PATHS
+from helmopc_webui.security import target_policy as tp
 
 
 def _policy_audit() -> list[dict]:
@@ -37,8 +37,8 @@ async def _mk_session(client) -> str:
 
 # ---------------------------------------------------------------- 单元
 def test_match_and_fail_closed(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(tmp_path))
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "eng"))
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "eng"))
     assert tp.match_hit("a.com", "a.com") and not tp.match_hit("a.com", "b.com")
     assert not tp.match_hit("", "a.com") and not tp.match_hit("a.com", "")
     assert tp.match_hit("*.evil.com", "x.evil.com")
@@ -103,7 +103,7 @@ async def test_never_always_ask_gates(client):
 
 # ---------------------------------------------------------------- ④ 窄化
 async def test_always_allow_three_scopes(client):
-    from loadn_webui.security import approve as approve_mod
+    from helmopc_webui.security import approve as approve_mod
     sid = await _mk_session(client)
     out = approve_mod.create(sid, "mail_send",
                              {"host": "api.mail.com", "to": "a@b.c"})

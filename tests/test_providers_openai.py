@@ -11,10 +11,10 @@ import logging
 
 import httpx
 
-from loadn.providers import retry as retry_mod
-from loadn.providers.anthropic import JsonAccumulator
-from loadn.providers.openai_compat import OpenAICompatProvider
-from loadn.types import Message, TextBlock, ThinkingBlock, ToolDef, ToolResultBlock, ToolUseBlock
+from helmopc.providers import retry as retry_mod
+from helmopc.providers.anthropic import JsonAccumulator
+from helmopc.providers.openai_compat import OpenAICompatProvider
+from helmopc.types import Message, TextBlock, ThinkingBlock, ToolDef, ToolResultBlock, ToolUseBlock
 
 SSE_HEADERS = {"content-type": "text/event-stream"}
 

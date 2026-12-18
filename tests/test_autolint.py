@@ -13,11 +13,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from loadn.core import autolint as al
-from loadn.tools.base import ToolContext
-from loadn.tools.edit import EditTool
-from loadn.tools.read import ReadTool
-from loadn.tools.write import WriteTool
+from helmopc.core import autolint as al
+from helmopc.tools.base import ToolContext
+from helmopc.tools.edit import EditTool
+from helmopc.tools.read import ReadTool
+from helmopc.tools.write import WriteTool
 
 
 def _cfg(cwd: Path, **kv) -> None:
@@ -126,12 +126,12 @@ async def test_write_path_also_lints(tmp_path):
 async def test_run_turn_injects_reminder(tmp_path, monkeypatch):
     """turn1 坏编辑 → turn2 messages 头部有 system-reminder。"""
     import tests.helpers as H
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
 
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     f = tmp_path / "app.py"
     f.write_text("v = 1\n", encoding="utf-8")
     provider = H.ScriptedProvider([

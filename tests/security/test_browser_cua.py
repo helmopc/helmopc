@@ -17,8 +17,8 @@ import sys
 
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations import browser_mcp
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations import browser_mcp
 
 
 @pytest.fixture(autouse=True)
@@ -56,7 +56,7 @@ def _mcp_session(calls: list[dict]) -> tuple[str, str]:
     """子进程跑 server：喂 calls，收全部响应行。"""
     lines = "\n".join(json.dumps(c) for c in calls) + "\n"
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui.integrations.browser_mcp"],
+        [sys.executable, "-m", "helmopc_webui.integrations.browser_mcp"],
         input=lines, capture_output=True, text=True, timeout=30)
     return p.stdout, p.stderr
 
@@ -99,7 +99,7 @@ def test_mcp_local_open_hermetic_degradation():
     ——两条退化路径都 isError，agent 可读自救）。环境隔离：cdp_url 指到
     保留测试端点，绝不碰真沙箱。"""
     import os
-    env = {**os.environ, "LOADN_TEST_CDP": "1"}
+    env = {**os.environ, "HELMOPC_TEST_CDP": "1"}
     # server 读 CONFIG（进程内 import 时求值）——经 env 兜不进子进程，
     # 直接给不可达端点：连接失败即 hermetic 验证
     out, _ = _mcp_session([
@@ -118,7 +118,7 @@ def test_mcp_local_open_hermetic_degradation():
 # ---------------------------------------------------------------- 注入
 def test_mcp_json_injection(tmp_path, monkeypatch):
     monkeypatch.setattr(CONFIG.resources, "cdp_url", "http://127.0.0.1:21111/cdp")
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     ws_mod.write_mcp_json(tmp_path, None)
     data = json.loads((tmp_path / ".mcp.json").read_text())
     assert data["mcpServers"]["browser"]["args"] == ["_browser-mcp"]
@@ -134,13 +134,13 @@ def test_mcp_json_injection(tmp_path, monkeypatch):
 def test_no_injection_without_cdp(tmp_path, monkeypatch):
     monkeypatch.setattr(CONFIG.resources, "cdp_url", "")
     monkeypatch.setattr(CONFIG, "mcp", type("M", (), {"servers": {}})())
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     ws_mod.write_mcp_json(tmp_path, None)
     assert not (tmp_path / ".mcp.json").exists()
 
 
 # ---------------------------------------------------------------- 审批
 def test_browser_open_approval_summary():
-    from loadn_webui.security.approve import _render_summary
+    from helmopc_webui.security.approve import _render_summary
     s = _render_summary("browser_open", {"host": "api.example.com"})
     assert "api.example.com" in s and "外部域" in s

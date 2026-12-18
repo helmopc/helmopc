@@ -9,7 +9,7 @@ import pytest
 @pytest.fixture()
 def ds(monkeypatch):
     """DeepSeek 通道环境：key 在场 + _post 打桩。"""
-    from loadn_webui.integrations import resources as R
+    from helmopc_webui.integrations import resources as R
     calls: list[dict] = []
 
     async def fake_post(url, *, headers=None, json=None, **kw):
@@ -117,7 +117,7 @@ async def test_deepseek_fetch(ds):
 
 def test_seed_card_and_anchor():
     """种子卡在册 + 锚键投影字段存在。"""
-    from loadn_webui.config import ANCHOR_SERVICE_KEYS, CONFIG, PRESET_SERVICES
+    from helmopc_webui.config import ANCHOR_SERVICE_KEYS, CONFIG, PRESET_SERVICES
     card = next(s for s in PRESET_SERVICES if s["name"] == "deepseek_search")
     assert card["secrets"][0]["vault_ref"] == "svc:deepseek_search"
     assert card["config"][0]["key"] == "deepseek_search_base"
@@ -147,14 +147,14 @@ def test_cli_search_via_choices():
     """r search 子命令面：--via deepseek / --content 进 help。"""
     import subprocess
     import sys
-    r = subprocess.run([sys.executable, "-m", "loadn_webui.cli", "r", "search", "--help"],
+    r = subprocess.run([sys.executable, "-m", "helmopc_webui.cli", "r", "search", "--help"],
                        capture_output=True, text=True, timeout=60)
     assert "deepseek" in r.stdout and "--content" in r.stdout
 
 
 def test_ops_semver_sort():
     """upgrade 版本排序修复：v0.7.53 > v0.7.9（字典序陷阱回归对赌）。"""
-    from loadn_webui.ops import _ver_key
+    from helmopc_webui.ops import _ver_key
     assert _ver_key("v0.7.53") > _ver_key("v0.7.9")
     assert _ver_key("v0.8.0") > _ver_key("v0.7.53")
     assert _ver_key("v0.7.10") > _ver_key("v0.7.9")

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.claude_runner import TurnCall, run_turn
+from helmopc_webui.claude_runner import TurnCall, run_turn
 
 FAKE_PY = '''#!/usr/bin/env python3
 import sys
@@ -32,9 +32,9 @@ def fake_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     binp.chmod(binp.stat().st_mode | stat.S_IEXEC)
     # CONFIG.engines.claude.bin 优先级最高（生产 config.yaml 可能非空，会压住
     # 环境变量——首跑曾误发真引擎 turn 烧 $0.05，实证修复全链但不可重复）
-    monkeypatch.setattr("loadn_webui.config.CONFIG.engines.claude.bin", str(binp))
-    monkeypatch.setattr("loadn_webui.config.CONFIG.claude.claude_bin", "")
-    monkeypatch.setenv("LOADN_CLAUDE_BIN", str(binp))
+    monkeypatch.setattr("helmopc_webui.config.CONFIG.engines.claude.bin", str(binp))
+    monkeypatch.setattr("helmopc_webui.config.CONFIG.claude.claude_bin", "")
+    monkeypatch.setenv("HELMOPC_CLAUDE_BIN", str(binp))
     return binp
 
 

@@ -22,7 +22,7 @@ class _Resp:
 
 @pytest.fixture()
 def km(monkeypatch):
-    from loadn_webui.integrations import resources as R
+    from helmopc_webui.integrations import resources as R
     calls: list[dict] = []
 
     async def fake_post(url, *, headers=None, json=None, **kw):
@@ -103,7 +103,7 @@ async def test_kimi_no_key(km, monkeypatch):
 
 
 def test_kimi_seed_card_and_anchor():
-    from loadn_webui.config import ANCHOR_SERVICE_KEYS, CONFIG, PRESET_SERVICES
+    from helmopc_webui.config import ANCHOR_SERVICE_KEYS, CONFIG, PRESET_SERVICES
     card = next(s for s in PRESET_SERVICES if s["name"] == "kimi_search")
     assert card["secrets"][0]["vault_ref"] == "svc:kimi_search"
     assert card["config"][0]["key"] == "kimi_search_base"
@@ -131,7 +131,7 @@ def test_kimi_cli_flags():
     import subprocess
     import sys
     r = subprocess.run(
-        [sys.executable, "-m", "loadn_webui.cli", "r", "search", "--help"],
+        [sys.executable, "-m", "helmopc_webui.cli", "r", "search", "--help"],
         capture_output=True, text=True, timeout=60)
     for token in ("kimi_pro", "--sites", "--tw", "tavily"):
         assert token in r.stdout, token
@@ -141,7 +141,7 @@ def test_kimi_cli_flags():
 
 @pytest.fixture()
 def tv(monkeypatch):
-    from loadn_webui.integrations import resources as R
+    from helmopc_webui.integrations import resources as R
     calls: list[dict] = []
 
     async def fake_post(url, *, headers=None, json=None, **kw):
@@ -182,7 +182,7 @@ async def test_tavily_basic_depth_and_no_key(tv, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_scraperapi_fetch(monkeypatch):
-    from loadn_webui.integrations import resources as R
+    from helmopc_webui.integrations import resources as R
     calls: list[dict] = []
 
     class _R2:
@@ -203,7 +203,7 @@ async def test_scraperapi_fetch(monkeypatch):
 
 
 def test_tavily_scraperapi_seed_cards():
-    from loadn_webui.config import ANCHOR_SERVICE_KEYS, CONFIG, PRESET_SERVICES
+    from helmopc_webui.config import ANCHOR_SERVICE_KEYS, CONFIG, PRESET_SERVICES
     names = {s["name"] for s in PRESET_SERVICES}
     assert {"tavily", "scraperapi"} <= names
     assert "tavily_base" in ANCHOR_SERVICE_KEYS

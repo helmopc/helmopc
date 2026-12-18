@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from loadn.constants import BASH_OUTPUT_MAX
-from loadn.supervisor.process import ProcessSupervisor
-from loadn.tools.base import ToolContext, ToolError
-from loadn.tools.bash import BashTool
+from helmopc.constants import BASH_OUTPUT_MAX
+from helmopc.supervisor.process import ProcessSupervisor
+from helmopc.tools.base import ToolContext, ToolError
+from helmopc.tools.bash import BashTool
 
 
 @pytest.fixture
@@ -54,8 +54,8 @@ async def test_cwd_is_ctx_cwd(ctx: ToolContext, tmp_path: Path):
 
 
 async def test_env_extra_injected(ctx: ToolContext):
-    ctx.extras["env_extra"] = {"LOADN_PROBE_VAR": "42"}
-    out = await BashTool().execute({"command": "echo $LOADN_PROBE_VAR"}, ctx)
+    ctx.extras["env_extra"] = {"HELMOPC_PROBE_VAR": "42"}
+    out = await BashTool().execute({"command": "echo $HELMOPC_PROBE_VAR"}, ctx)
     assert out.strip() == "42"
 
 

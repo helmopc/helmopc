@@ -26,7 +26,7 @@ import pytest_asyncio
 def _r_parser() -> argparse.ArgumentParser:
     """构建与 main 等价的 r 子树 parser（真实构建——接线缺陷只有真实
     parser 能暴露，SimpleNamespace 会替被测代码补上缺的属性）。"""
-    from loadn_webui import cli as cli_mod
+    from helmopc_webui import cli as cli_mod
     top = argparse.ArgumentParser(prog="loadn-web")
     sub = top.add_subparsers(dest="cmd", required=True)
     cli_mod._build_r_parser(sub)
@@ -44,7 +44,7 @@ _GATED_ARGV = {
 # ---------------------------------------------------- 1. 解析级（flag 存在性钉子）
 def test_gated_subcommands_have_approval_flags():
     """注册表成员逐一解析：--request-approval/--confirm 可解析且 dest 正确。"""
-    from loadn_webui.security.approve import R_GATED_COMMANDS
+    from helmopc_webui.security.approve import R_GATED_COMMANDS
     top = _r_parser()
     for rcmd in R_GATED_COMMANDS:
         assert rcmd in _GATED_ARGV, f"gated 子命令 {rcmd} 缺解析样例（请补）"
@@ -70,8 +70,8 @@ async def test_gate_wiring_error_fail_fast(monkeypatch, capsys):
     旧 getattr fail-soft 形态：此缺陷在 enforce=死锁、warn=静默绕过，
     都不该被放行——fail-fast 两种部署下即刻显形。
     """
-    from loadn_webui import cli as cli_mod
-    from loadn_webui.security import audit as audit_mod
+    from helmopc_webui import cli as cli_mod
+    from helmopc_webui.security import audit as audit_mod
     wired = []
     monkeypatch.setattr(audit_mod, "audit",
                         lambda t, d, **kw: wired.append(d))
@@ -85,8 +85,8 @@ async def test_gate_wiring_error_fail_fast(monkeypatch, capsys):
 
 async def test_gate_wiring_error_under_warn_too(monkeypatch, capsys):
     """warn 部署同样 fail-fast——迁移期不再是审批被架空的窗口（S7 收紧）。"""
-    from loadn_webui import cli as cli_mod
-    from loadn_webui.config import CONFIG
+    from helmopc_webui import cli as cli_mod
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "approval_enforce", "warn")
     args = SimpleNamespace(confirm="")             # 缺 request_approval
     gate = await cli_mod._approval_gate(
@@ -98,10 +98,10 @@ async def test_gate_wiring_error_under_warn_too(monkeypatch, capsys):
 # ---------------------------------------------------- 3. 负路径（真实 parser namespace）
 async def test_account_set_enforce_rejects_without_code(monkeypatch, capsys):
     """真实 parser namespace（非伪造）：enforce 无码 → 拒 + 提示自证。"""
-    from loadn_webui import cli as cli_mod
-    from loadn_webui.config import CONFIG
+    from helmopc_webui import cli as cli_mod
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "approval_enforce", "enforce")
-    monkeypatch.delenv("LOADN_SESSION_ID", raising=False)
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
     ns = _r_parser().parse_args(
         ["r", "account", "--platform", "demo", "--set", "password=p"])
     gate = await cli_mod._approval_gate(
@@ -113,10 +113,10 @@ async def test_account_set_enforce_rejects_without_code(monkeypatch, capsys):
 
 def test_account_del_enforce_rejects_without_code(monkeypatch, capsys):
     """--del 补门对赌：enforce 无码删除被拒（此前完全无门）。"""
-    from loadn_webui import cli as cli_mod
-    from loadn_webui.config import CONFIG
+    from helmopc_webui import cli as cli_mod
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "approval_enforce", "enforce")
-    monkeypatch.delenv("LOADN_SESSION_ID", raising=False)
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
     rc = cli_mod.main(["r", "account", "--platform", "demo", "--del"])
     assert rc == 2
     assert "--request-approval" in capsys.readouterr().err
@@ -124,8 +124,8 @@ def test_account_del_enforce_rejects_without_code(monkeypatch, capsys):
 
 def test_account_del_requires_platform(monkeypatch, capsys):
     """--del 无 --platform → 显式报错（此前静默落进列清单分支吞掉删除意图）。"""
-    from loadn_webui import cli as cli_mod
-    monkeypatch.delenv("LOADN_SESSION_ID", raising=False)
+    from helmopc_webui import cli as cli_mod
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
     rc = cli_mod.main(["r", "account", "--del"])
     assert rc == 2
     assert "--platform" in capsys.readouterr().err
@@ -135,7 +135,7 @@ def test_account_del_requires_platform(monkeypatch, capsys):
 def test_cli_gateway_warns_on_account(monkeypatch):
     """account 子命令命中网关不可逆告警（旧 irreversible_tools 双词汇表
     对 account 永不命中——注册表修复后必须命中）。"""
-    from loadn_webui.security import policy
+    from helmopc_webui.security import policy
     warns = []
     monkeypatch.setattr(policy, "audit",
                         lambda t, d, **kw: warns.append(d)
@@ -160,20 +160,20 @@ async def test_account_roundtrip_e2e(server_url, _sid, monkeypatch, request):
     ① 无码写入被 enforce 拦 → ② 审批创建+批准取码 → ③ --confirm 写入
     → ④ --field 读回一致。
     """
-    from loadn_webui.security import approve as approve_mod
-    monkeypatch.setenv("LOADN_API_BASE", server_url)
-    monkeypatch.setenv("LOADN_SESSION_ID", _sid)
+    from helmopc_webui.security import approve as approve_mod
+    monkeypatch.setenv("HELMOPC_API_BASE", server_url)
+    monkeypatch.setenv("HELMOPC_SESSION_ID", _sid)
     env = {**os.environ}
     plat = "e2e-a3w"
     # 写入落在 session 共享的测试数据根（由运行中的测试服务端执行，换子进程
     # 数据根也躲不开）——用例结束即删，否则污染后续读全局保险库的用例
     # （CI 实证：test_vault 的 rows[0] 变成 e2e-a3w、test_w0 概览断言红）
-    from loadn_webui.security import vault as vault_mod
+    from helmopc_webui.security import vault as vault_mod
     request.addfinalizer(lambda: vault_mod.delete(plat))
 
     # ① 无码被拦（子进程 config 无测试 yaml → approval_enforce 默认 enforce）
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui", "r", "account",
+        [sys.executable, "-m", "helmopc_webui", "r", "account",
          "--platform", plat, "--set", "password=old1"],
         capture_output=True, text=True, timeout=60, env=env)
     assert p.returncode == 2
@@ -187,7 +187,7 @@ async def test_account_roundtrip_e2e(server_url, _sid, monkeypatch, request):
 
     # ③ --confirm 写入
     p2 = subprocess.run(
-        [sys.executable, "-m", "loadn_webui", "r", "account",
+        [sys.executable, "-m", "helmopc_webui", "r", "account",
          "--platform", plat, "--set", "password=new9",
          "--confirm", d["code"]],
         capture_output=True, text=True, timeout=60, env=env)
@@ -195,7 +195,7 @@ async def test_account_roundtrip_e2e(server_url, _sid, monkeypatch, request):
 
     # ④ 读回一致（单值输出形态）
     p3 = subprocess.run(
-        [sys.executable, "-m", "loadn_webui", "r", "account",
+        [sys.executable, "-m", "helmopc_webui", "r", "account",
          "--platform", plat, "--field", "password"],
         capture_output=True, text=True, timeout=60, env=env)
     assert p3.returncode == 0
@@ -208,7 +208,7 @@ async def test_gate_approved_hint_tells_code_arrives_automatically(monkeypatch, 
     """批准后提示：码由平台自动送达——须明示「不要重复发起审批」（生产实证
     agent 拿不到码就重新发起，同动作最多 6 次、19 条批准从未执行），并留
     手工兜底句；不再让 agent 去读「卡片上的码」（它看不到用户界面）。"""
-    from loadn_webui import cli as cli_mod
+    from helmopc_webui import cli as cli_mod
     monkeypatch.setattr(cli_mod, "_session_sid", lambda: "sid-hint")
 
     async def _fake_http(method, path, body=None, timeout=20.0):

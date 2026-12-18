@@ -191,7 +191,7 @@ async def test_multiuser_batch2_isolation(server_url):
         # ⑤ 审批 decide 越权：userc 会话的审批，userd 裁决 → 404
         rses = await userc.post("/api/sessions", json={"title": "c的任务"})
         sid_c = rses.json()["session"]["id"]
-        from loadn_webui.security import approve as approve_mod
+        from helmopc_webui.security import approve as approve_mod
         out = approve_mod.create(sid_c, "mail_send", {"to": "c@x.y"})
         me_d_cookies = None       # userd 已关——用 admin 非属主？admin 放行。
         # userd 重新登一次做裁决面
@@ -261,8 +261,8 @@ async def test_multiuser_batch3_domain_and_channel(server_url):
 
         # ② 渠道认领：造 binding（chat 777）→ admin 认领给 userc →
         # 渠道 /new 建会话归属 userc
-        from loadn_webui import db as db_mod
-        from loadn_webui.integrations.channels import ChannelsService, TelegramAPI
+        from helmopc_webui import db as db_mod
+        from helmopc_webui.integrations.channels import ChannelsService, TelegramAPI
         fake = _FakeTGForNew()
         svc = ChannelsService(_FakeEngineCh(), api=TelegramAPI(
             client=fake.client()))
@@ -304,7 +304,7 @@ async def test_multiuser_batch3_domain_and_channel(server_url):
     finally:
         if _restore_allow:
             _restore_allow()
-        from loadn_webui import db as _dbm
+        from helmopc_webui import db as _dbm
         with _dbm.conn() as _c:      # 清 chat 777 的测试 binding（防污染
             _c.execute("DELETE FROM channel_bindings "  # 后续 channels 测试
                        "WHERE chat_id='777'")            # 的 fetchone 取行）
@@ -340,7 +340,7 @@ class _FakeEngineCh:
 def _allow_ch(ids):
     """全量序卫生：改完即还原（直改 CONFIG 不还原会污染后续 channels
     测试的白名单 monkeypatch 面）。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     old = CONFIG.channels.telegram_allow
     CONFIG.channels.telegram_allow = list(ids)
     return lambda: setattr(CONFIG.channels, "telegram_allow", old)

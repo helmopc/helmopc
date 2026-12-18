@@ -1,13 +1,13 @@
 """config.yaml 裸键（null）不得打穿嵌套 dataclass 默认实例。
 
-实测坑：loadn-web init 生成的模板 `engines.loadn:` 子项全注释——YAML
+实测坑：loadn-web init 生成的模板 `engines.helmopc:` 子项全注释——YAML
 解析为显式 null，_apply_section 直接 setattr 把 default_factory 实例
 覆盖为 None，新装实例 /api/health 500（resolve_bin 取 CONFIG.engines.
 loadn.bin → AttributeError）。语义：裸键=未配置，保留默认实例。
 """
 from __future__ import annotations
 
-from loadn_webui.config import EnginesConfig, PerEngineConfig, _apply_section
+from helmopc_webui.config import EnginesConfig, PerEngineConfig, _apply_section
 
 
 def test_bare_key_keeps_default_instance():
@@ -36,9 +36,9 @@ def test_scalar_none_unchanged():
 
 def test_engines_loadn_resolvable_after_bare_key():
     # 对赌：模板形态构造后 resolve_bin 可走（修复前 AttributeError）
-    from loadn_webui.engines.loadn import LoadnSpec
+    from helmopc_webui.engines.helmopc import HelmopcSpec
     cfg = EnginesConfig()
     _apply_section(cfg, {"default": "loadn", "loadn": None})
-    spec = LoadnSpec()
+    spec = HelmopcSpec()
     bin_ = spec.resolve_bin()
     assert isinstance(bin_, (str, list))   # 不抛即过（兜底 python -m loadn）

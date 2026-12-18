@@ -13,11 +13,11 @@ import json
 import pytest
 
 import tests.helpers as H
-from loadn.core import tool_repair as tr
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
-from loadn.providers import Chunk
-from loadn.providers.fake import _fake_model, _stop_chunk
+from helmopc.core import tool_repair as tr
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
+from helmopc.providers import Chunk
+from helmopc.providers.fake import _fake_model, _stop_chunk
 
 pytestmark = [pytest.mark.coverage("engine.repair")]
 
@@ -69,7 +69,7 @@ def _repair_round(text: str) -> list[Chunk]:
 
 
 def _core(tmp_path, rounds, deny: list[str] | None = None):
-    from loadn.core.permissions import PermissionEngine
+    from helmopc.core.permissions import PermissionEngine
     provider = H.ScriptedProvider(rounds)
     session = SessionManager.create(tmp_path, home=tmp_path)
     core = AgentCore(provider=provider, tools={"Echo": H.EchoTool()},
@@ -130,7 +130,7 @@ async def test_code_fence_same_shape_not_repaired(tmp_path):
 
 
 async def test_disabled_by_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_TOOL_REPAIR", "0")
+    monkeypatch.setenv("HELMOPC_TOOL_REPAIR", "0")
     core, session = _core(tmp_path, [
         _repair_round('`Echo{"msg": "x"}`'),
         [Chunk(kind="text_delta", text="done"),

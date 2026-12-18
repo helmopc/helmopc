@@ -19,13 +19,13 @@ from pathlib import Path
 
 import pytest
 
-from loadn.tools import base as tools_base
-from loadn.tools.base import ToolContext, ToolError, with_file_lock
-from loadn.tools.edit import EditTool
-from loadn.tools.multiedit import MultiEditTool
-from loadn.tools.notebook import NotebookEditTool
-from loadn.tools.read import ReadTool
-from loadn.tools.write import WriteTool
+from helmopc.tools import base as tools_base
+from helmopc.tools.base import ToolContext, ToolError, with_file_lock
+from helmopc.tools.edit import EditTool
+from helmopc.tools.multiedit import MultiEditTool
+from helmopc.tools.notebook import NotebookEditTool
+from helmopc.tools.read import ReadTool
+from helmopc.tools.write import WriteTool
 
 
 async def _edit(tool, path: Path, old: str, new: str, ctx: ToolContext) -> str:
@@ -105,7 +105,7 @@ async def test_parallel_same_file_edits_both_land(tmp_path: Path, monkeypatch):
     await ReadTool().execute({"file_path": str(f)}, ctx)
 
     # 写序探针（同步内核，同步替换）：记录落盘先后
-    import loadn.tools.edit as edit_mod
+    import helmopc.tools.edit as edit_mod
     writes: list[float] = []
     orig_write = edit_mod._write_guarded
 
@@ -115,8 +115,8 @@ async def test_parallel_same_file_edits_both_land(tmp_path: Path, monkeypatch):
         return out
 
     monkeypatch.setattr(edit_mod, "_write_guarded", _probe)
-    import loadn.tools.multiedit as me_mod
-    import loadn.tools.notebook as nb_mod
+    import helmopc.tools.multiedit as me_mod
+    import helmopc.tools.notebook as nb_mod
     monkeypatch.setattr(me_mod, "_write_guarded", _probe, raising=False)
     monkeypatch.setattr(nb_mod, "_write_guarded", _probe, raising=False)
 

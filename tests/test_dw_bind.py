@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loadn import memorystore as ms
-from loadn.core.agent_defs import load_agent_defs
-from loadn.core.subagent import SubagentManager, TaskTool
+from helmopc import memorystore as ms
+from helmopc.core.agent_defs import load_agent_defs
+from helmopc.core.subagent import SubagentManager, TaskTool
 
 
 def _def_md(path: Path, body: str, **fm) -> None:
@@ -20,12 +20,12 @@ async def test_agent_def_bind_keys(tmp_path: Path):
     """frontmatter 三新键：skills/resources（逗号串）/memory（员工名）。"""
     _def_md(tmp_path / ".claude" / "agents" / "emp.md", "你是方维正。",
             name="方维正", skills="web-hands-on, file-parse",
-            resources="foo:LOADN_SVC_FOO_URL+FOO_KEY, bar:BAR_TOKEN",
+            resources="foo:HELMOPC_SVC_FOO_URL+FOO_KEY, bar:BAR_TOKEN",
             memory="方维正")
     out = load_agent_defs(tmp_path, home=tmp_path / "none")
     d = out["方维正"]
     assert d["skills"] == ["web-hands-on", "file-parse"]
-    assert d["resources"] == ["foo:LOADN_SVC_FOO_URL+FOO_KEY", "bar:BAR_TOKEN"]
+    assert d["resources"] == ["foo:HELMOPC_SVC_FOO_URL+FOO_KEY", "bar:BAR_TOKEN"]
     assert d["memory"] == "方维正"
 
 
@@ -39,7 +39,7 @@ async def test_bind_blocks_render(tmp_path: Path, monkeypatch):
         (sk / "SKILL.md").write_text(
             f"---\nname: {name}\ndescription: {desc}\n---\n正文", encoding="utf-8")
     # 员工记忆域：一条岗位记忆
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     d = ms.domain_dir_by_key("e:方维正", create=True)
     e = ms.create_entry(d, "合同审查走三步流程", "先查黑名单再过条款",
                         actor="test")
@@ -52,14 +52,14 @@ async def test_bind_blocks_render(tmp_path: Path, monkeypatch):
                               "tools": None, "system_add": "你是方维正。",
                               "model": None, "description": "",
                               "skills": ["web-hands-on"],
-                              "resources": ["foo:LOADN_SVC_FOO_URL"],
+                              "resources": ["foo:HELMOPC_SVC_FOO_URL"],
                               "memory": "方维正"}})
     bind = mgr._bind_blocks(mgr.types["方维正"])
     assert "## 你的技能面（只可用下列技能）" in bind
     assert "web-hands-on：真浏览器动手包" in bind
     assert "file-parse" not in bind          # 未绑定技能不进面
     assert "## 你的资源面" in bind
-    assert "foo：环境变量 LOADN_SVC_FOO_URL" in bind
+    assert "foo：环境变量 HELMOPC_SVC_FOO_URL" in bind
     assert "## 岗位长期记忆" in bind
     assert "合同审查走三步流程" in bind
 
@@ -76,7 +76,7 @@ async def test_bind_blocks_render(tmp_path: Path, monkeypatch):
 
 async def test_employee_domain_store(tmp_path: Path, monkeypatch):
     """员工域 e: 键：create/entries/枚举（有 manifest 才入列）。"""
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     assert ms.domain_dir_by_key("e:无名氏") is None      # 先有写入才有域
     d = ms.domain_dir_by_key("e:方维正", create=True)
     ms.create_entry(d, "职责一", "内容一", actor="test")
@@ -102,9 +102,9 @@ async def test_org_upsert_bindings_write_def(tmp_path: Path, monkeypatch):
     """DW-7 webui 链：绑定落库（JSON 列）→ sync_agent_def 写三新键
     frontmatter；未知名校验 400；空数组=清绑定。"""
     import sqlite3
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    from loadn_webui import org as org_mod
-    from loadn_webui.db import SCHEMA
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    from helmopc_webui import org as org_mod
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(tmp_path / "org.db")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -115,7 +115,7 @@ async def test_org_upsert_bindings_write_def(tmp_path: Path, monkeypatch):
         raise AssertionError("未知名应被拒")
     except ValueError as e:
         assert "技能不存在" in str(e)
-    # 自建技能到隔离的 LOADN_HOME（skills_dirs 动态读 $LOADN_HOME/skills）——
+    # 自建技能到隔离的 HELMOPC_HOME（skills_dirs 动态读 $HELMOPC_HOME/skills）——
     # 不依赖宿主技能库里恰好有某个真名（CI 干净环境「技能不存在: web-hands-on」）
     _sk = tmp_path / "home" / "skills" / "web-hands-on"
     _sk.mkdir(parents=True)

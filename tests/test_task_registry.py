@@ -13,8 +13,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from loadn.core.tasks import TaskRegistry, notify_policy, render_notice, should_notify
-from loadn.tools.base import ToolContext
+from helmopc.core.tasks import TaskRegistry, notify_policy, render_notice, should_notify
+from helmopc.tools.base import ToolContext
 
 
 # ---------------------------------------------------------------- 注册表
@@ -61,7 +61,7 @@ async def test_registry_lazy_reap_finished():
 
 
 async def test_task_tools_surface():
-    from loadn.core.task_tools import TaskListTool
+    from helmopc.core.task_tools import TaskListTool
     ctx = ToolContext(cwd=Path("."))
     ctx.extras["task_registry"] = TaskRegistry()
     out = await TaskListTool().execute({}, ctx)
@@ -96,24 +96,24 @@ def test_dnd_window_confirm_never_silent():
 
 def test_i18n_copy_layer(monkeypatch):
     assert "需要你的确认" in render_notice("on_confirm", desc="x")
-    monkeypatch.setenv("LOADN_LANG", "en")
+    monkeypatch.setenv("HELMOPC_LANG", "en")
     assert "Needs your confirmation" in render_notice("on_confirm", desc="x")
 
 
 # ---------------------------------------------------------------- E2E
 async def test_build_wires_tools_and_bg_registration(tmp_path, monkeypatch):
     """fake provider：agent 发 Bash 后台 sleep → TaskList 枚举到它。"""
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
-    monkeypatch.setenv("LOADN_FAKE_DIR", str(tmp_path / ".fake"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_FAKE_DIR", str(tmp_path / ".fake"))
     (tmp_path / ".fake").mkdir()
     # 轮 1：工具调用 Bash(run_in_background)；轮 2：TaskList；轮 3 收尾
     (tmp_path / ".fake" / "tools").write_text(json.dumps(
         {"name": "Bash",
          "input": {"command": "sleep 30", "run_in_background": True}}))
     import tests.helpers as H
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
     # ScriptedProvider 逐轮：tool_use(Bash bg) → tool_use(TaskList) → text
     provider = H.ScriptedProvider([
         H.tool_round("tu1", "Bash",
@@ -123,12 +123,12 @@ async def test_build_wires_tools_and_bg_registration(tmp_path, monkeypatch):
          _stop_chunk({"input_tokens": 30, "output_tokens": 5},
                      "end_turn", _fake_model())],
     ])
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
-    from loadn.core.task_tools import TaskListTool
-    from loadn.supervisor.process import ProcessSupervisor
-    from loadn.tools.bash import tool as bash_tool
+    from helmopc.core.task_tools import TaskListTool
+    from helmopc.supervisor.process import ProcessSupervisor
+    from helmopc.tools.bash import tool as bash_tool
     sup = ProcessSupervisor()
     core = AgentCore(provider=provider,
                      tools={"Bash": bash_tool, "TaskList": TaskListTool()},

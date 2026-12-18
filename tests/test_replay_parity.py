@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import json
 
-from loadn_webui.claude_runner import StopHandle
-from loadn_webui.engine import ENGINE, ActiveTurn
+from helmopc_webui.claude_runner import StopHandle
+from helmopc_webui.engine import ENGINE, ActiveTurn
 
 
 def _at(sid: str = "replay-parity", tid: int = 99010) -> ActiveTurn:
@@ -83,15 +83,15 @@ async def test_todos_block_json_roundtrip():
 
 async def test_steer_block_appended_and_retracted(tmp_path, monkeypatch):
     """插话落块进 blocks（时间线原位）；撤回同步摘块（等同没说过）。"""
-    from loadn_webui import engine as engine_mod
+    from helmopc_webui import engine as engine_mod
     sid, tid = "replay-steer", 99011
     at = _at(sid, tid)
     ENGINE.active[tid] = at
     try:
         monkeypatch.setattr(ENGINE, "publish", lambda *a, **k: None)   # SSE/落库链 e2e 另测
-        monkeypatch.setattr(engine_mod.db_mod, "conn", lambda: _ctx({"engine": "loadn"}))
+        monkeypatch.setattr(engine_mod.db_mod, "conn", lambda: _ctx({"engine": "helmopc"}))
         monkeypatch.setattr(engine_mod.db_mod, "get_turn",
-                            lambda c, t: {"engine": "loadn"})
+                            lambda c, t: {"engine": "helmopc"})
         monkeypatch.setattr(engine_mod.ws_mod, "ws_of",
                             lambda s: tmp_path / "ws" / s)
         assert ENGINE.steer_if_running(sid, "先把测试跑了") == tid

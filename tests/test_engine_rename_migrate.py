@@ -1,4 +1,4 @@
-"""db rev19（品牌统一）：引擎旧名 hahaness → loadn 全量数据迁移对赌。
+"""db rev19（品牌统一）：引擎旧名 hahaness → helmopc（经 loadn）全量数据迁移对赌。
 
 三处 engine 字段 + engine_session_ids JSON 键重写（loadn 键已存在时保
 loadn 值不覆盖）+ 幂等（重开连接重跑迁移零变化不炸）。
@@ -7,13 +7,13 @@ import json
 
 import pytest
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 
 @pytest.fixture()
 def fresh_db(tmp_path, monkeypatch):
     """PATHS.db 指向 tmp 库（全新建库 + 控制短路缓存模拟重启）。"""
-    dbfile = tmp_path / "loadn.db"
+    dbfile = tmp_path / "helmopc.db"
     monkeypatch.setitem(db_mod.PATHS, "db", dbfile)
     return dbfile
 
@@ -39,39 +39,42 @@ def test_rev19_engine_fields_and_json_keys(fresh_db):
                   " WHERE id='s-hh-only'")
         c.execute("UPDATE sessions SET engine='claude' WHERE id='s-both'")
         db_mod.create_turn(c, session_id="s-hh-only", engine="hahaness")
-        db_mod.create_turn(c, session_id="s-both", engine="loadn")
+        db_mod.create_turn(c, session_id="s-both", engine="helmopc")
         c.execute("INSERT INTO scheduled_jobs(session_id, kind, title, engine)"
                   " VALUES('s-hh-only', 'message', '每晚比赛', 'hahaness')")
 
-    # ② 模拟升级重启 → _migrate 重跑
+    # ② 模拟升级重启 → _migrate 重跑 + 启动期引擎 id 迁移（loadn → helmopc，幂等）
     _reopen(fresh_db)
+    _n = db_mod.migrate_engine_ids()
+    assert _n >= 1
+    assert db_mod.migrate_engine_ids() == 0          # 幂等：二次零改写
 
     with db_mod.conn() as c:
-        # engine / engine_override → loadn；干净行不受扰
+        # engine / engine_override → helmopc（hahaness 与 loadn 两代旧名都归一）
         assert c.execute("SELECT COUNT(*) FROM sessions"
                          " WHERE engine='hahaness'").fetchone()[0] == 0
         assert c.execute("SELECT engine, engine_override FROM sessions"
-                         " WHERE id='s-hh-only'").fetchone()[:] == ("loadn",
-                                                                   "loadn")
+                         " WHERE id='s-hh-only'").fetchone()[:] == ("helmopc",
+                                                                   "helmopc")
         assert c.execute("SELECT engine FROM sessions"
                          " WHERE id='s-both'").fetchone()[0] == "claude"
         # turns / scheduled_jobs 同迁
         assert c.execute("SELECT engine FROM turns WHERE session_id='s-hh-only'"
-                         ).fetchone()[0] == "loadn"
+                         ).fetchone()[0] == "helmopc"
         assert c.execute("SELECT engine FROM scheduled_jobs"
-                         " WHERE session_id='s-hh-only'").fetchone()[0] == "loadn"
+                         " WHERE session_id='s-hh-only'").fetchone()[0] == "helmopc"
         # engine_session_ids JSON 键重写：
         #   hahaness-only → loadn 值原样（h1）；both → 保 loadn 值（l2）；
         #   clean → 原样（l3）
         m1 = json.loads(c.execute("SELECT engine_session_ids FROM sessions"
                                   " WHERE id='s-hh-only'").fetchone()[0])
-        assert m1 == {"claude": "c1", "loadn": "h1"}
+        assert m1 == {"claude": "c1", "helmopc": "h1"}
         m2 = json.loads(c.execute("SELECT engine_session_ids FROM sessions"
                                   " WHERE id='s-both'").fetchone()[0])
-        assert m2 == {"claude": "c2", "loadn": "l2"}
+        assert m2 == {"claude": "c2", "helmopc": "l2"}
         m3 = json.loads(c.execute("SELECT engine_session_ids FROM sessions"
                                   " WHERE id='s-clean'").fetchone()[0])
-        assert m3 == {"loadn": "l3"}
+        assert m3 == {"helmopc": "l3"}
 
         # ③ 幂等：再重启一次零变化
         _reopen(fresh_db)
@@ -92,12 +95,13 @@ def test_rev19_non_json_mapping_untouched(fresh_db):
     with db_mod.conn() as c:
         # 非 JSON 原样保留（字段迁移仍生效）
         assert c.execute("SELECT engine, engine_session_ids FROM sessions"
-                         " WHERE id='s-bad'").fetchone()[:] == ("loadn",
+                         " WHERE id='s-bad'").fetchone()[:] == ("helmopc",
                                                                "{not-json")
 
 
 def test_engine_registry_no_legacy_alias():
-    """alias 退役对赌：注册表只有 claude/loadn/opencode，ALIASES 符号已删。"""
-    import loadn_webui.engines as eng_mod
-    assert set(eng_mod.ENGINES) == {"claude", "loadn", "opencode"}
+    """注册表只有 claude/helmopc/opencode；旧名 loadn 经 normalize_engine 归一（不再进注册表）。"""
+    import helmopc_webui.engines as eng_mod
+    assert set(eng_mod.ENGINES) == {"claude", "helmopc", "opencode"}
+    assert eng_mod.normalize_engine("loadn") == "helmopc" and eng_mod.normalize_engine("claude") == "claude"
     assert not hasattr(eng_mod, "ALIASES")

@@ -21,7 +21,7 @@ def _read(rel: str) -> str:
 # ---------------------------------------------------------------- P0-1
 def test_engine_has_no_bare_create_task():
     """engine.py 里除 _spawn 自身与 _workers[sid]（已持引用）外不得有裸 asyncio.create_task。"""
-    src = _read("loadn_webui/engine.py")
+    src = _read("helmopc_webui/engine.py")
     assert len(re.findall(r"asyncio\.create_task\(", src)) == 2
     assert "self._bg.add(task)" in src and "task.add_done_callback(self._on_bg_done)" in src
     # 重启恢复三路径都走 _spawn
@@ -30,7 +30,7 @@ def test_engine_has_no_bare_create_task():
 
 
 def test_engine_spawn_holds_references_and_logs_failures(caplog):
-    from loadn_webui.engine import Engine
+    from helmopc_webui.engine import Engine
     fake = types.SimpleNamespace(_bg=set())
     fake._on_bg_done = Engine._on_bg_done.__get__(fake)
 
@@ -58,8 +58,8 @@ def test_engine_spawn_holds_references_and_logs_failures(caplog):
 
 # ---------------------------------------------------------------- P0-2
 def test_canary_failure_is_fail_open_but_visible(monkeypatch, caplog, tmp_path):
-    from loadn_webui.config import CONFIG
-    from loadn_webui.security import canary, policy
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.security import canary, policy
     monkeypatch.setattr(CONFIG.security, "canary_enabled", True, raising=False)
     monkeypatch.chdir(tmp_path)
 
@@ -70,7 +70,7 @@ def test_canary_failure_is_fail_open_but_visible(monkeypatch, caplog, tmp_path):
     monkeypatch.setattr(policy, "audit", lambda *a, **k: seen.append((a, k)))
     monkeypatch.setattr(policy, "_canary_err_seen", False)
     import logging
-    with caplog.at_level(logging.WARNING, logger="loadn_webui.security.policy"):
+    with caplog.at_level(logging.WARNING, logger="helmopc_webui.security.policy"):
         d1 = policy.check_command("ls", source="cli")
         d2 = policy.check_command("ls", source="cli")
     assert d1.matched != "canary" and d2.matched != "canary", "蜜罐面坏不能把 Bash 全拦（fail-open 保持）"
@@ -81,12 +81,12 @@ def test_canary_failure_is_fail_open_but_visible(monkeypatch, caplog, tmp_path):
 
 def test_approval_admit_failure_is_logged():
     """approve.py：admit 失败分支不再 `pass`（静态断言：except 块里有 log.warning + 审计事件）。"""
-    src = _read("loadn_webui/security/approve.py")
+    src = _read("helmopc_webui/security/approve.py")
     i = src.index("admit as _admit")
     block = src[i:i + 900]
     assert "except Exception as e" in block and "log.warning(" in block
     assert "approval_admit_failed" in block
-    assert "approval_admit_failed" in _read("loadn_webui/security/audit.py"), "审计事件类型已登记"
+    assert "approval_admit_failed" in _read("helmopc_webui/security/audit.py"), "审计事件类型已登记"
 
 
 # ---------------------------------------------------------------- P0-3

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import tests.helpers as H
-from loadn.tools.base import ToolError
+from helmopc.tools.base import ToolError
 from tests.test_team_review import GOOD_HANDOFF, SlowProvider, _def_md, _Registry
 
 
@@ -28,8 +28,8 @@ def _defs(tmp_path: Path, *names: str) -> None:
 
 
 def _mgr(tmp_path: Path, rounds, delay: float = 0.0):
-    from loadn.core.agent_defs import load_agent_defs
-    from loadn.core.subagent import SubagentManager
+    from helmopc.core.agent_defs import load_agent_defs
+    from helmopc.core.subagent import SubagentManager
     extra = load_agent_defs(tmp_path, home=tmp_path / "n")
     prov = SlowProvider(rounds, delay) if delay else H.ScriptedProvider(rounds)
     return SubagentManager(registry=_Registry({}), provider_factory=lambda: prov,
@@ -41,12 +41,12 @@ def _good(tmp_path: Path, n: int = 3) -> list:
 
 
 def _task(tmp_path: Path, tid: str) -> dict:
-    from loadn.core.team_task import load_tasks
+    from helmopc.core.team_task import load_tasks
     return next(t for t in load_tasks(tmp_path) if t["id"] == tid)
 
 
 async def _create(tmp_path: Path, tid: str, owner: str, **kw) -> str:
-    from loadn.core.team_task import TeamTaskTool
+    from helmopc.core.team_task import TeamTaskTool
     args = {"action": "create", "id": tid, "owner": owner, "title": f"{tid} 标题", "contract": "artifacts/x.md"}
     args.update(kw)
     return await TeamTaskTool(tmp_path).execute(args, None)
@@ -62,7 +62,7 @@ async def test_dispatch_with_unknown_team_task_is_toolerror(tmp_path: Path):
 async def test_dispatch_on_terminal_task_is_toolerror(tmp_path: Path):
     _defs(tmp_path, "林知夏")
     await _create(tmp_path, "T1", "林知夏")
-    from loadn.core.team_task import TeamTaskTool
+    from helmopc.core.team_task import TeamTaskTool
     await TeamTaskTool(tmp_path).execute({"action": "update", "id": "T1", "status": "done"}, None)
     with pytest.raises(ToolError, match="终态"):
         await _mgr(tmp_path, _good(tmp_path)).task("再派", subagent_type="林知夏", team_task="T1")
@@ -89,7 +89,7 @@ async def test_redispatch_after_review_counts_retry(tmp_path: Path):
     """评审不过 → lead 直接重派（不经 update）→ 计 retries；退回 2 轮后第三次拒绝（升级用户）。"""
     _defs(tmp_path, "林知夏")
     await _create(tmp_path, "T1", "林知夏")
-    from loadn.core.team_task import TeamTaskTool
+    from helmopc.core.team_task import TeamTaskTool
     tool = TeamTaskTool(tmp_path)
     for i in range(2):
         await tool.execute({"action": "update", "id": "T1", "status": "review"}, None)
@@ -129,7 +129,7 @@ async def test_worker_blocked_redispatch_does_not_count(tmp_path: Path):
 async def test_explicit_update_then_dispatch_no_double_count(tmp_path: Path):
     _defs(tmp_path, "林知夏")
     await _create(tmp_path, "T1", "林知夏")
-    from loadn.core.team_task import TeamTaskTool
+    from helmopc.core.team_task import TeamTaskTool
     tool = TeamTaskTool(tmp_path)
     await tool.execute({"action": "update", "id": "T1", "status": "review"}, None)
     await tool.execute({"action": "update", "id": "T1", "status": "doing"}, None)   # +1
@@ -141,7 +141,7 @@ async def test_explicit_update_then_dispatch_no_double_count(tmp_path: Path):
 async def test_review_dispatch_keeps_status_and_blocking_review_reopens(tmp_path: Path):
     _defs(tmp_path, "周砚", "林知夏")
     await _create(tmp_path, "T1", "林知夏")
-    from loadn.core.team_task import TeamTaskTool
+    from helmopc.core.team_task import TeamTaskTool
     await TeamTaskTool(tmp_path).execute({"action": "update", "id": "T1", "status": "review"}, None)
     good = _good(tmp_path)
     await _mgr(tmp_path, good).task("评审 T1", subagent_type="周砚", team_task="T1")      # 通过
@@ -175,7 +175,7 @@ async def test_dispatch_with_unmet_dependency_warns_at_tail(tmp_path: Path):
     await _create(tmp_path, "T3", "陈默", depends_on="T1")
     out2 = await _mgr(tmp_path, _good(tmp_path)).task("做 T3", subagent_type="陈默", team_task="T3")
     assert "T1（todo）" in out2, "上游仍是 todo（未 done）→ 仍提示"
-    from loadn.core.team_task import TeamTaskTool
+    from helmopc.core.team_task import TeamTaskTool
     await TeamTaskTool(tmp_path).execute({"action": "update", "id": "T1", "status": "done"}, None)
     await _create(tmp_path, "T4", "陈默", depends_on="T1")
     out3 = await _mgr(tmp_path, _good(tmp_path)).task("做 T4", subagent_type="陈默", team_task="T4")
@@ -191,14 +191,14 @@ async def test_create_with_unknown_owner_warns(tmp_path: Path):
 
 
 def test_first_line_blocked_tolerates_machine_prefixes():
-    from loadn.core.team_task import first_line_blocked as f
+    from helmopc.core.team_task import first_line_blocked as f
     assert f("[handoff ok]\n[团队预算] 已用 派单 3/40（已达 80%，请收束）\n阻塞：缺数据") is True
     assert f("[handoff ok]\n## 结论\n做成了\n阻塞：不是首行") is False
 
 
 # ---------------------------------------------------------------- ① 派发账幂等键（rev28）
 def _open_db(path: Path) -> sqlite3.Connection:
-    from loadn_webui.db import SCHEMA
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(path)
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -206,7 +206,7 @@ def _open_db(path: Path) -> sqlite3.Connection:
 
 
 def test_agent_runs_key_distinguishes_dispatches(tmp_path: Path):
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _open_db(tmp_path / "t.db")
     base = {"session_id": "s", "turn_id": 1, "prompt_hash": "h", "status": "success"}
     org_mod.record_agent_run(c, {**base, "agent_name": "周砚", "subagent_type": "周砚", "sub_session_id": "sub-a"})
@@ -227,8 +227,8 @@ def test_agent_runs_key_distinguishes_dispatches(tmp_path: Path):
 
 def test_rev28_migrates_old_unique_key(tmp_path: Path):
     """旧库（rev27：UNIQUE(session,turn,prompt_hash)）→ _migrate 重建表：数据照搬、新键生效。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui import org as org_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import org as org_mod
     p = tmp_path / "old.db"
     c = sqlite3.connect(p)
     c.row_factory = sqlite3.Row
@@ -263,7 +263,7 @@ def test_rev28_migrates_old_unique_key(tmp_path: Path):
 
 
 def test_running_run_has_null_ended_at(tmp_path: Path):
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _open_db(tmp_path / "t.db")
     org_mod.record_agent_run(c, {"session_id": "s", "turn_id": 1, "prompt_hash": "h", "agent_name": "江晓",
                                  "subagent_type": "江晓", "status": "running", "sub_session_id": "sub-r",
@@ -277,7 +277,7 @@ def test_running_run_has_null_ended_at(tmp_path: Path):
 
 # ---------------------------------------------------------------- ⑨ 评审态看时效
 def test_review_done_requires_review_after_last_work(tmp_path: Path):
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _open_db(tmp_path / "t.db")
 
     def run(name, at, status="success"):
@@ -303,7 +303,7 @@ def test_team_usage_window_counts_only_recent_runs(tmp_path: Path):
     评审态看全史不受窗口影响。"""
     from datetime import datetime, timedelta
 
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _open_db(tmp_path / "t.db")
     old = (datetime.now(dt.UTC) - timedelta(hours=30)).isoformat(timespec="seconds")
     new = (datetime.now(dt.UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
@@ -338,8 +338,8 @@ async def test_calendar_buckets_turn_and_its_run_on_same_local_day(client):
     """同一时刻的轮次（UTC 口径）与它的派单（本地时区口径）必须落在同一天（本地日期）。
     时刻取「本地 02:30」而非写死字符串：CI runner 是 UTC，写死 +08:00 的期望在 UTC 机器上必红
     （首跑实证）；在 UTC runner 上两种口径同日，退化为一致性检查，在 UTC+8 本机上是真分日场景。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui import org as org_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import org as org_mod
     sid = await _team_session(client, "时区对赌")
     local = dt.datetime.now().astimezone().replace(hour=2, minute=30, second=0, microsecond=0)
     utc_s = local.astimezone(dt.UTC).isoformat(timespec="seconds")
@@ -369,7 +369,7 @@ async def test_calendar_buckets_turn_and_its_run_on_same_local_day(client):
 
 
 async def test_team_tasks_route_tolerates_list_json(client):
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     sid = await _team_session(client, "列表形态")
     d = ws_mod.ws_of(sid) / "work" / "team"
     d.mkdir(parents=True, exist_ok=True)
@@ -380,8 +380,8 @@ async def test_team_tasks_route_tolerates_list_json(client):
 
 
 async def test_timeline_running_run_has_no_end(client):
-    from loadn_webui import db as db_mod
-    from loadn_webui import org as org_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import org as org_mod
     sid = await _team_session(client, "时间线在跑")
     name = "在跑探针员"                      # 共享测试库里不与别人的 running 行撞名（org 树按名全局计数）
     with db_mod.conn() as c:
@@ -398,8 +398,8 @@ async def test_timeline_running_run_has_no_end(client):
 async def test_calendar_from_to_params_take_effect(client):
     """翻月靠 from/to（前端一直这么传）；此前 FastAPI 参数名是 frm 且无 alias → from 被忽略，
     永远返回缺省窗口，历史月份全空。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui import org as org_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import org as org_mod
     sid = await _team_session(client, "日历范围")
     with db_mod.conn() as c:
         org_mod.record_agent_run(c, {"session_id": sid, "turn_id": 1, "prompt_hash": "h", "agent_name": "顾聆",
@@ -418,7 +418,7 @@ async def test_calendar_from_to_params_take_effect(client):
 def test_close_orphan_runs_marks_stale_running(tmp_path: Path):
     """webui 重启时仍在跑的派单行→stopped（否则组织树「出勤中」永久亮着）；收养回传的幂等
     upsert 仍能把它改回真实结果。"""
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _open_db(tmp_path / "t.db")
     org_mod.record_agent_run(c, {"session_id": "s", "turn_id": 1, "prompt_hash": "h1", "agent_name": "江晓",
                                  "subagent_type": "江晓", "status": "running", "sub_session_id": "sub-1",

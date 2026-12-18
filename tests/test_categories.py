@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 
 async def _mk_session(client, title="任务") -> str:
@@ -154,7 +154,7 @@ async def test_queue_touch_and_noop_semantics(client):
     无字段+touch=False=完全 no-op（守卫反转可杀）。"""
     import time as _t
 
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     from tests.conftest import _HOME  # noqa: F401
     r = await client.post("/api/sessions", json={"title": "排序触碰"})
     sid = r.json()["session"]["id"]

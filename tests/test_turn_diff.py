@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from loadn.core import turn_diff as td
+from helmopc.core import turn_diff as td
 
 pytestmark = [pytest.mark.coverage("engine.turndiff")]
 
@@ -70,9 +70,9 @@ def test_summary_line_counts():
 
 # ---------------------------------------------------------------- 工具链
 async def test_edit_records_diff(tmp_path):
-    from loadn.tools.base import ToolContext
-    from loadn.tools.edit import EditTool
-    from loadn.tools.read import ReadTool
+    from helmopc.tools.base import ToolContext
+    from helmopc.tools.edit import EditTool
+    from helmopc.tools.read import ReadTool
     f = tmp_path / "note.txt"
     f.write_text("alpha\nbeta\n", encoding="utf-8")
     ctx = ToolContext(cwd=tmp_path)
@@ -87,8 +87,8 @@ async def test_edit_records_diff(tmp_path):
 
 
 async def test_write_records_diff(tmp_path):
-    from loadn.tools.base import ToolContext
-    from loadn.tools.write import WriteTool
+    from helmopc.tools.base import ToolContext
+    from helmopc.tools.write import WriteTool
     f = tmp_path / "fresh" / "cfg.yaml"
     ctx = ToolContext(cwd=tmp_path)
     await WriteTool().execute(
@@ -100,13 +100,13 @@ async def test_write_records_diff(tmp_path):
 async def test_result_event_carries_diffs(tmp_path):
     """run_turn → result 事件 diffs 字段（v2 可选位；v1 消费方忽略）。"""
     import tests.helpers as H
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
-    from loadn.tools.base import ToolContext
-    from loadn.tools.edit import EditTool
-    from loadn.tools.read import ReadTool
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
+    from helmopc.tools.base import ToolContext
+    from helmopc.tools.edit import EditTool
+    from helmopc.tools.read import ReadTool
 
     f = tmp_path / "code.py"
     f.write_text("x = 1\n", encoding="utf-8")
@@ -136,9 +136,9 @@ async def test_result_event_carries_diffs(tmp_path):
 # ---------------------------------------------------------------- 预算
 async def test_budget_500_files(tmp_path):
     """500 文件各一小改：总耗时受控（每文件 compute 有界；difflib 小 diff 快）。"""
-    from loadn.tools.base import ToolContext
-    from loadn.tools.edit import EditTool
-    from loadn.tools.read import ReadTool
+    from helmopc.tools.base import ToolContext
+    from helmopc.tools.edit import EditTool
+    from helmopc.tools.read import ReadTool
     ctx = ToolContext(cwd=tmp_path)
     edit, reader = EditTool(), ReadTool()
     t0 = time.perf_counter()
@@ -158,7 +158,7 @@ async def test_budget_500_files(tmp_path):
 def test_coarse_granularity_over_size_cap(tmp_path):
     """超单文件字节上限 → 粗粒度摘要（非 unified diff——L43 对赌）。"""
     big = ("x" * 100 + "\n") * 64            # ~6.4KB > MAX_DIFF_BYTES(部分)
-    import loadn.core.turn_diff as td
+    import helmopc.core.turn_diff as td
     if len(big.encode()) <= td.MAX_DIFF_BYTES:
         big = big * (td.MAX_DIFF_BYTES // len(big) + 2)
     f = tmp_path / "big.txt"
@@ -171,7 +171,7 @@ def test_coarse_granularity_over_size_cap(tmp_path):
 
 def test_compute_identical_returns_empty(tmp_path):
     """内容未变（mtime 变了）→ 空文本非 diff（L48 对赌）。"""
-    import loadn.core.turn_diff as td
+    import helmopc.core.turn_diff as td
     f = tmp_path / "same.txt"
     body = "same\n"
     f.write_text(body, encoding="utf-8")

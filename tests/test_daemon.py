@@ -35,11 +35,11 @@ class Daemon:
         self.sock = home / "var" / "engine.sock"
 
     def start(self):
-        env = {**os.environ, "LOADN_HOME": str(self.home),
-               "LOADN_PROVIDER": "fake", "LOADN_FAKE_DIR": str(self.cwd / ".fake"),
+        env = {**os.environ, "HELMOPC_HOME": str(self.home),
+               "HELMOPC_PROVIDER": "fake", "HELMOPC_FAKE_DIR": str(self.cwd / ".fake"),
                "PYTHONPATH": str(REPO)}
         self.proc = subprocess.Popen(
-            [PY, "-m", "loadn", "daemon"], cwd=self.cwd, env=env,
+            [PY, "-m", "helmopc", "daemon"], cwd=self.cwd, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for _ in range(100):
             tok = self.home / "var" / "engine.token"
@@ -147,12 +147,12 @@ async def test_turn_and_resume_same_session(daemon):
 # ---------------------------------------------------------------- 桥
 def test_bridge_relays_stdio(tmp_path, daemon):
     """spawn 桥进程：宿主视角 stdout NDJSON（stdin 发 turn，读回事件流）。"""
-    env = {**os.environ, "LOADN_HOME": str(daemon.home),
-           "LOADN_ENGINE_SOCK": str(daemon.sock),
+    env = {**os.environ, "HELMOPC_HOME": str(daemon.home),
+           "HELMOPC_ENGINE_SOCK": str(daemon.sock),
            "PYTHONPATH": str(REPO)}
     sid = "br1dg3e0-0000-4000-8000-000000000002"
     p = subprocess.Popen(
-        [PY, "-m", "loadn", "daemon-bridge"], cwd=tmp_path, env=env,
+        [PY, "-m", "helmopc", "daemon-bridge"], cwd=tmp_path, env=env,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         text=True)
     hello = json.dumps({"auth": daemon.token, "session_id": sid})

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "helmopc"
 version = "0.8.0"
-description = "HelmOPC (formerly loadn): the AI workforce platform for one-person companies — self-hosted Claude Code-compatible coding-agent engine (stream-json CLI, pluggable providers, tools, MCP, subagents) + multi-agent WebUI with digital employees, scheduling, cost accounting and a 7-layer security stack. Import packages stay loadn / loadn_webui until 1.0."
+description = "HelmOPC (formerly loadn): the AI workforce platform for one-person companies — self-hosted Claude Code-compatible coding-agent engine (stream-json CLI, pluggable providers, tools, MCP, subagents) + multi-agent WebUI with digital employees, scheduling, cost accounting and a 7-layer security stack. Import packages stay loadn / helmopc_webui until 1.0."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -64,15 +64,15 @@ webui = [
 # desktop = [ ... M3+ pywebview ... ]
 
 [project.scripts]
-helmopc = "loadn.cli.main:main"
-helm = "loadn.cli.main:main"            # 别名
-opc = "loadn.cli.main:main"             # 别名
-helmopc-web = "loadn_webui.cli:main"
-helm-web = "loadn_webui.cli:main"       # 别名
-opc-web = "loadn_webui.cli:main"        # 别名
-loadn = "loadn.cli.main:main"            # 旧名 alias（v1.0 移除；曾用名 loadn）
-loadn-web = "loadn_webui.cli:main"       # 旧名 alias（v1.0 移除）
-wd = "loadn_webui.cli:main"          # 旧名 alias（一版后移除）
+helmopc = "helmopc.cli.main:main"
+helm = "helmopc.cli.main:main"            # 别名
+opc = "helmopc.cli.main:main"             # 别名
+helmopc-web = "helmopc_webui.cli:main"
+helm-web = "helmopc_webui.cli:main"       # 别名
+opc-web = "helmopc_webui.cli:main"        # 别名
+loadn = "helmopc.cli.main:main"            # 旧名 alias（v1.0 移除；曾用名 loadn）
+loadn-web = "helmopc_webui.cli:main"       # 旧名 alias（v1.0 移除）
+wd = "helmopc_webui.cli:main"          # 旧名 alias（一版后移除）
 
 [project.urls]
 Homepage = "https://helmopc.com"
@@ -84,17 +84,17 @@ Security = "https://github.com/helmopc/helmopc/blob/main/SECURITY.md"
 Changelog = "https://github.com/helmopc/helmopc/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
-include = ["loadn*"]
+include = ["helmopc*", "loadn*"]
 
 [tool.setuptools.package-data]
 # 数据文件必须随 wheel 走（editable 装直读源码会掩盖遗漏）：
 # models.json=模型目录（窗口/价格，缺失则全降级 128k+cache economics 关闭）；
 # skills.lock.json=技能内容锁基线；protocol/manifest.json=协议自描述；
 # prompts/=标题生成模板与模型人设。docker 干净环境实测缺包即降级（坑 5）。
-loadn_webui = ["frontend/dist/**/*", "prompts/**/*", "profiles/**/*", "scripts/*.py",
+helmopc_webui = ["frontend/dist/**/*", "prompts/**/*", "profiles/**/*", "scripts/*.py",
                "skills_builtin/*/SKILL.md", "skills_builtin/*/references/*.md",
                "skills_builtin/*/scripts/*.py"]
-loadn = ["py.typed", "models.json", "skills.lock.json", "protocol/*.json", "prompts/*.txt", "prompts/models/*.md"]
+helmopc = ["py.typed", "models.json", "skills.lock.json", "protocol/*.json", "prompts/*.txt", "prompts/models/*.md"]
 
 [tool.pytest.ini_options]
 markers = [

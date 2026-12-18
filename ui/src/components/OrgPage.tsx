@@ -1,5 +1,5 @@
 // 组织架构页（DW-3/4）：部门树 + 正式员工卡（编辑操作空间）+ 临时工
-// 召集面板。员工即 agent 定义——编辑保存即同步 $LOADN_HOME/agents/，
+// 召集面板。员工即 agent 定义——编辑保存即同步 $HELMOPC_HOME/agents/，
 // Task 工具 subagent_type=员工名 即点名派发。
 // DW-6：职责说明（duty）卡片展示+进 agent 提示；任务记录抽屉按人名
 // 回查 Task 卡归属（员工=subagent_type 点名 / 临时工=agent_name 出勤）。
@@ -473,7 +473,7 @@ function EmpEditor({ depts, emp, onCancel, onSave }: {
           </label>
         </div>
         <footer>
-          <span className="hint">保存即同步 agent 定义（$LOADN_HOME/agents/），新子代理立即可点名。</span>
+          <span className="hint">保存即同步 agent 定义（$HELMOPC_HOME/agents/），新子代理立即可点名。</span>
           <button className="btn" onClick={onCancel}>取消</button>
           <button className="btn primary" disabled={saving || !name.trim()} onClick={commit}>
             {saving && <Spinner />} 保存

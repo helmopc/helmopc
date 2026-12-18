@@ -1,5 +1,5 @@
 """宿主失败可观测启发式（a060 复盘改进 5）——_result_looks_failed 单测。"""
-from loadn_webui.engine import _result_looks_failed
+from helmopc_webui.engine import _result_looks_failed
 
 
 def test_bash_nonzero_exit():

@@ -16,7 +16,7 @@ English | **[简体中文](README.zh-CN.md)**
 
 > **One person. A full crew.**
 
-> **Renamed.** HelmOPC was previously called **loadn** (repo `loadn-ai/loadn`, domain `loadn.net` — both redirect). From v0.8.0 the commands are `helmopc` / `helmopc-web`; the old names stay as aliases until v1.0, and `HELMOPC_*` environment variables mirror `LOADN_*`.
+> **Renamed.** HelmOPC was previously called **loadn** (repo `loadn-ai/loadn`, domain `loadn.net` — both redirect). From v0.8.0 the commands are `helmopc` / `helmopc-web`; the old names stay as aliases until v1.0, and `HELMOPC_*` environment variables mirror `HELMOPC_*`.
 
 **The AI workforce platform for one-person companies.** HelmOPC gives a company of one
 what used to take a team: a self-hosted crew of digital employees — engineers,
@@ -51,7 +51,7 @@ commanding a digital crew, with cost accounting that keeps a solo budget solo.
 | Path | Contents | How to start |
 |---|---|---|
 | `loadn/` | The agent engine (main subject of this document) | `pip install helmopc` |
-| `loadn_webui/` | Web platform: sessions, organization, resource hub, security, scheduling, cost accounting | `pip install -e ".[webui]"` → `helmopc-web init` → `helmopc-web serve` |
+| `helmopc_webui/` | Web platform: sessions, organization, resource hub, security, scheduling, cost accounting | `pip install -e ".[webui]"` → `helmopc-web init` → `helmopc-web serve` |
 | `desktop/` | Desktop distribution: Tauri shell with a Debian rootfs; the whole execution domain runs inside a Linux VM on macOS and Windows | `desktop/image/` build pipeline |
 | `ui/` | React frontend for the administration center (security, resource, and organization panels) | `cd ui && npm run build` |
 
@@ -101,7 +101,7 @@ questions back to you.
 | [![workspace](docs/assets/workspace-panel.png)](docs/assets/workspace-panel.png) | **Workspace browser** — the task's whole working tree, filtered per subtask, one-click zip export. |
 | [![org](docs/assets/org-page.png)](docs/assets/org-page.png) | **Digital employees** — departments and named employees, each an agent definition (persona, skills, duty) hot-injected into the subagent registry; dispatch by name with `Task(subagent_type="xiaoming")`, or type `@` in the composer to pick an employee (suggestions ranked by how often and how recently you chose them). |
 | [![skills](docs/assets/skills-page.png)](docs/assets/skills-page.png) | **Skills library** — local and marketplace skills (agentskills.io `SKILL.md`), lifecycle states, and a suggestion loop that turns your corrections into reviewable skills. |
-| [![resources](docs/assets/resource-hub.png)](docs/assets/resource-hub.png) | **Resource hub** — every resource is a `Resource.md`; credentials bind from the encrypted vault **by reference** and inject into the task environment as `LOADN_SVC_*` variables. |
+| [![resources](docs/assets/resource-hub.png)](docs/assets/resource-hub.png) | **Resource hub** — every resource is a `Resource.md`; credentials bind from the encrypted vault **by reference** and inject into the task environment as `HELMOPC_SVC_*` variables. |
 | [![drawer](docs/assets/resource-drawer.png)](docs/assets/resource-drawer.png) | **Resource drawer** — structured form ↔ markdown source, two-way live sync, with a preview of exactly what the agent will see. |
 | [![security](docs/assets/security-center.png)](docs/assets/security-center.png) | **Security center** — sandbox, approvals, egress, vault, audit, canary and target-policy posture on one screen. |
 | [![cost](docs/assets/cost-panel.png)](docs/assets/cost-panel.png) | **Cost accounting** — three-way cost (CLI nominal / API metered / plan credits) across 7/30/90-day windows. |
@@ -222,13 +222,13 @@ flowchart LR
 
 | Layer | Term | Mechanism | Source |
 |---|---|---|---|
-| L1 | Vault | AES-GCM encryption; plaintext never enters the agent environment | `loadn_webui/security/vault.py` |
-| L2 | Control point | Bash AST policy: red lines plus token-coverage rules, out-of-process PreToolUse | `loadn_webui/security/policy.py` |
-| L3 | Control point | Egress allowlist proxy; CONNECT allowlist, DNS-rebinding and private-net rejection | `loadn_webui/security/egress_proxy.py` |
-| L4 | Sandbox | bwrap same-path binds; network namespace with the proxy socket as sole egress | `loadn_webui/security/sandbox.py` |
-| L5 | Control point | Irreversible-action approval gate: one-time codes bound to parameter hashes | `loadn_webui/security/approve.py` |
-| L6 | Audit | Canary trips plus hash-chained ledger with daily anchors | `loadn_webui/security/canary.py` · `audit.py` |
-| L7 | Control point | Supply-chain trust gate: skill sha256 locks, eight-class static scans | `loadn_webui/security/skill_scan.py` |
+| L1 | Vault | AES-GCM encryption; plaintext never enters the agent environment | `helmopc_webui/security/vault.py` |
+| L2 | Control point | Bash AST policy: red lines plus token-coverage rules, out-of-process PreToolUse | `helmopc_webui/security/policy.py` |
+| L3 | Control point | Egress allowlist proxy; CONNECT allowlist, DNS-rebinding and private-net rejection | `helmopc_webui/security/egress_proxy.py` |
+| L4 | Sandbox | bwrap same-path binds; network namespace with the proxy socket as sole egress | `helmopc_webui/security/sandbox.py` |
+| L5 | Control point | Irreversible-action approval gate: one-time codes bound to parameter hashes | `helmopc_webui/security/approve.py` |
+| L6 | Audit | Canary trips plus hash-chained ledger with daily anchors | `helmopc_webui/security/canary.py` · `audit.py` |
+| L7 | Control point | Supply-chain trust gate: skill sha256 locks, eight-class static scans | `helmopc_webui/security/skill_scan.py` |
 
 ### Quality
 
@@ -296,15 +296,15 @@ pip install helmopc          # or: pip install git+https://github.com/helmopc/he
 **2 · Configure an endpoint** — no config file required; endpoints resolve
 in this order:
 
-1. `$LOADN_HOME/config.json` — user overrides (`LOADN_HOME` defaults to `~/.loadn`)
+1. `$HELMOPC_HOME/config.json` — user overrides (`HELMOPC_HOME` defaults to `~/.loadn`)
 2. Environment variables: `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`,
-   `LOADN_MODEL`, `LOADN_PROVIDER` (`anthropic` | `openai` | `fake`)
+   `HELMOPC_MODEL`, `HELMOPC_PROVIDER` (`anthropic` | `openai` | `fake`)
 3. The `env` block of `~/.claude/settings.json`, if present — existing
    Claude CLI gateway setups are reused as-is
 
 On first run without a configured endpoint, an interactive terminal starts
 an onboarding wizard (preset endpoint menu, masked key entry) and writes
-`$LOADN_HOME/config.json`. Headless (`-p`) and non-tty stdin never enter
+`$HELMOPC_HOME/config.json`. Headless (`-p`) and non-tty stdin never enter
 the wizard — the CLI fails fast (exit 2) with hints.
 
 **3 · First run:**
@@ -331,7 +331,7 @@ helmopc-web init            # data root + config.yaml template + access token
 helmopc-web serve           # http://127.0.0.1:8792 — interactive API docs at /docs
 ```
 
-`init` can write the endpoint into `config.yaml` in one go (otherwise fill `engines.loadn`
+`init` can write the endpoint into `config.yaml` in one go (otherwise fill `engines.helmopc`
 from the commented template):
 
 ```bash
@@ -342,14 +342,14 @@ helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --mod
 ```
 
 `--force` regenerates the API token (`var/server_token`) as well — scripts holding the
-old token need the new one; to change only the endpoint, edit `engines.loadn` in
+old token need the new one; to change only the endpoint, edit `engines.helmopc` in
 `config.yaml` directly and restart. Until an endpoint resolves, the first message is
 rejected on the spot with the exact fix (the UI shows *未配置模型端点…*; `helmopc-web doctor`
 prints the same line as `endpoint:`) instead of letting the turn spin.
 
 **Calling the API from scripts / interactive docs**: once the first account exists,
 `/api/*` requires credentials — send `Authorization: Bearer $(cat ~/.loadn-data/var/server_token)`
-(or the `X-Loadn-Token` header). The interactive docs at `/docs` have an **Authorize**
+(or the `X-Helmopc-Token` header). The interactive docs at `/docs` have an **Authorize**
 button for the same token; open `/docs` after logging in on the home page (or
 `/docs?token=<token>`).
 
@@ -399,7 +399,7 @@ then `(cd ui && npm ci && npm run build)`.
 > TUI note: verified on Python 3.11. On Python 3.12 under a
 > pseudo-terminal (pexpect, `script(1)`, some CI runners), textual 8.x may
 > not deliver key events to input fields — the plain REPL
-> (`LOADN_NO_TUI=1`) is unaffected.
+> (`HELMOPC_NO_TUI=1`) is unaffected.
 </details>
 
 ## Usage examples
@@ -426,7 +426,7 @@ any `error_*` outcome.
 ```python
 import asyncio
 from pathlib import Path
-from loadn.core.build import build_agent
+from helmopc.core.build import build_agent
 
 async def main():
     bundle = await build_agent(Path.cwd())          # provider/tools/session wired
@@ -437,7 +437,7 @@ asyncio.run(main())
 ```
 
 `AgentCore` is also constructible piecewise (custom tool registry,
-permission mode, hooks, compactor off, …) — see `loadn/core/build.py`.
+permission mode, hooks, compactor off, …) — see `helmopc/core/build.py`.
 
 ### Embedding into an existing harness
 
@@ -450,7 +450,7 @@ spawn `helmopc` instead:
   (`Session ID already in use`, stderr, exit 1)
 - accounting: the final `result` event carries `usage` and per-model
   `modelUsage` for cost dashboards
-- per-session transcripts live under `$LOADN_HOME/sessions/<sid>/`
+- per-session transcripts live under `$HELMOPC_HOME/sessions/<sid>/`
   (append-only JSONL; replay resumes from the last compaction point)
 - long-lived hosting: `helmopc daemon` keeps AgentCore alive across
   disconnects (UDS attach)
@@ -459,16 +459,16 @@ spawn `helmopc` instead:
 
 | Item | Location |
 |---|---|
-| Engine thresholds, budgets, and limits | `loadn/constants.py` |
+| Engine thresholds, budgets, and limits | `helmopc/constants.py` |
 | Permission rules | `.loadn/settings.json` in the project (deny/allow, `Bash:git push*` patterns; the legacy `.agent/` path is still honored); modes: `default` / `acceptEdits` / `plan` / `bypassPermissions` |
 | Plan Mode | On by default ("auto"; the session-header button was removed in v0.7.88 — the mode is settable via the API / `plan.default_mode`) — see [Plan Mode](#plan-mode--read-only-planning-human-adjudication) |
 | Hooks (Pre/PostToolUse, Stop, Session*) | `hooks` key of `.loadn/settings.json` — external commands, stdin JSON, exit code 2 blocks |
 | MCP servers | `.mcp.json` in the project (stdio and streamable HTTP with OAuth) |
-| Skills | `.agents/skills/` (agentskills.io standard, highest priority) / `.claude/skills/` / `.loadn/skills/` / `$LOADN_HOME/skills` — indexed in the system prompt, body loaded on demand via the `Skill` tool |
-| Custom subagents | `.claude/agents/*.md` / `$LOADN_HOME/agents` — frontmatter `name/description/tools/model`; platform employees are hot-injected here |
-| Constitution chain | CLAUDE.md / AGENTS.md from the git root down to cwd, nearest last; `@./file.md` line imports; user-level `$LOADN_HOME/AGENT.md` on top |
+| Skills | `.agents/skills/` (agentskills.io standard, highest priority) / `.claude/skills/` / `.loadn/skills/` / `$HELMOPC_HOME/skills` — indexed in the system prompt, body loaded on demand via the `Skill` tool |
+| Custom subagents | `.claude/agents/*.md` / `$HELMOPC_HOME/agents` — frontmatter `name/description/tools/model`; platform employees are hot-injected here |
+| Constitution chain | CLAUDE.md / AGENTS.md from the git root down to cwd, nearest last; `@./file.md` line imports; user-level `$HELMOPC_HOME/AGENT.md` on top |
 | Platform configuration (50+ keys) | `config.yaml` at the data root, generated by `helmopc-web init` (template: `config.yaml.example`); every key documented in [docs/CONFIG.md](docs/CONFIG.md) |
-| Thinking budget | `LOADN_THINKING_BUDGET` env or `extra.thinking_budget` (Anthropic-form `thinking.budget_tokens`; off by default) |
+| Thinking budget | `HELMOPC_THINKING_BUDGET` env or `extra.thinking_budget` (Anthropic-form `thinking.budget_tokens`; off by default) |
 | Prompt caching | On by default (three breakpoints); `extra.disable_prompt_cache` disables it |
 
 ## Documentation
@@ -500,17 +500,17 @@ Website: **[helmopc.com](https://helmopc.com)** (mirrored on GitHub Pages at `he
 **Which models and providers are supported?**
 The model layer is provider-agnostic: any Anthropic-form SSE endpoint (for
 example Z.AI GLM or Anthropic) and any OpenAI-compatible endpoint
-(DeepSeek, vLLM, LiteLLM, and others). Select with `LOADN_PROVIDER` and
+(DeepSeek, vLLM, LiteLLM, and others). Select with `HELMOPC_PROVIDER` and
 point `ANTHROPIC_BASE_URL` at the gateway.
 
 **Does the CLI require configuration before first use?**
 No. Endpoint resolution follows the order listed under
 [Quick start](#quick-start); an unconfigured first run enters the
-interactive onboarding wizard and writes `$LOADN_HOME/config.json`. The
+interactive onboarding wizard and writes `$HELMOPC_HOME/config.json`. The
 `fake` provider never triggers it.
 
 **Where are sessions stored?**
-Under `$LOADN_HOME/sessions/<session-id>/` (default `~/.loadn`):
+Under `$HELMOPC_HOME/sessions/<session-id>/` (default `~/.loadn`):
 append-only JSONL transcripts plus a SQLite index. Replay resumes from the
 last compaction point.
 

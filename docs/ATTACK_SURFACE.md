@@ -7,7 +7,7 @@
 
 | # | 面 | 暴露 | 默认防线 | 残余风险（诚实） |
 |---|---|---|---|---|
-| 1 | Web API（127.0.0.1:8792） | 本机进程/反代 | token 强制（14 天宽限）+常量时间比较；Host 白名单；管理面 X-Loadn-Admin；SSE ticket；CSRF 免疫（自定义头） | 宽限期内无凭证放行（14 天自 var/server_token mtime/首次生成起算，人配 server.token 则立即 enforce——`loadn_webui/config.py` resolve_runtime_token；W6.5 作者机到期日 2026-10-06 已过，各实例各自计时，2026-11-29 核对）——**宽限只在尚未建账号时放行匿名，首个账号一建即结束**（2026-12-12 修，`security/userauth.py` token_grace_active，对赌 `test_grace_ends_once_accounts_exist`）；?token= 兼容通道在日志/历史留痕 |
+| 1 | Web API（127.0.0.1:8792） | 本机进程/反代 | token 强制（14 天宽限）+常量时间比较；Host 白名单；管理面 X-Loadn-Admin；SSE ticket；CSRF 免疫（自定义头） | 宽限期内无凭证放行（14 天自 var/server_token mtime/首次生成起算，人配 server.token 则立即 enforce——`helmopc_webui/config.py` resolve_runtime_token；W6.5 作者机到期日 2026-10-06 已过，各实例各自计时，2026-11-29 核对）——**宽限只在尚未建账号时放行匿名，首个账号一建即结束**（2026-12-12 修，`security/userauth.py` token_grace_active，对赌 `test_grace_ends_once_accounts_exist`）；?token= 兼容通道在日志/历史留痕 |
 | 2 | /share/<token> 公开只读 | 公网（VPS 反代） | 80-bit URL token+CSP sandbox+nosniff；md 页零脚本时 CSP 为纯 `sandbox`（未发版，main：mermaid 服务端预渲染内嵌 SVG；渲染器不可用回退脚本路线才带 allow-scripts，2026-12-07 核对） | URL 即凭证（设计取舍，攻击面清单如实披露） |
 | 3 | 执行面文件系统 | 引擎进程 | bwrap 全引擎（usr/etc ro+workspace rw+档案单会话+敏感路径物理不挂；claude/opencode 各自运行时+档案矩阵） | /tmp 与系统临时区可写（误删兜底=快照回滚） |
 | 4 | 执行面网络 | 引擎进程 | **unshare-net 物理断网**+唯一出口 unix socket 代理（uds 桥）；CONNECT 按 SNI/明文按 Host 判定+全量审计 | 沙箱内 socat 桥为单点（进程级；die-with-parent 同灭）；DNS 由代理侧解析（沙箱内无 DNS 泄露面） |
@@ -70,18 +70,18 @@ W6.5 后新增（每条一行；括号内为 2026-11-29 收集用例数）：
 （服务+代理 tcp/uds+沙箱+fake 引擎在场：建会话→沙箱 turn→hook 红线
 拦截→审批确认码全链→快照回滚→kill/unlock→审计链 verify）。
 **本测试轮实际抓出并修复的缺陷**：网关响应头拼接在 content-type 缺失时
-提前断头；沙箱内 hook 因 loadn_webui 源码树未挂载而静默失效；沙箱内
+提前断头；沙箱内 hook 因 helmopc_webui 源码树未挂载而静默失效；沙箱内
 hook 审计丢失（新增侧车文件+宿主 turn 终回收入账）；两处 `or True`
 废断言。W6.5 轮全量 687 passed（时点记录：当时覆盖率 81%、CI 阈值 78%）；
 现状（2026-11-29 核对）：全量收集 1884 例（tests/ 顶层 1581 + security 271
 + contract 21 + e2e_ui 10 + e2e 1）；CI 门禁 coverage job
-`pytest -q --cov=helmopc --cov=loadn_webui --cov-report=term --cov-fail-under=83`、
-webui job `--cov=loadn_webui --cov-fail-under=81`（test job
-`pytest -q --timeout=300` 矩阵 3.11/3.12，LOADN_PROVIDER=fake；3.10 于 v0.7.85 退役），
+`pytest -q --cov=helmopc --cov=helmopc_webui --cov-report=term --cov-fail-under=83`、
+webui job `--cov=helmopc_webui --cov-fail-under=81`（test job
+`pytest -q --timeout=300` 矩阵 3.11/3.12，HELMOPC_PROVIDER=fake；3.10 于 v0.7.85 退役），
 实测覆盖率见 CI 运行记录。测试健康（2026-12-01 核对）：main 的 push CI
 9/9 job 绿（lint / test×3 / coverage / webui / secrets / ui / models-catalog）。
 此前记录的「开发机全量 11 例基线失败」已定谳为两类误记：6 例是在 HelmOPC
-会话里跑全量受 `LOADN_STEALTH=cc` 污染的假红（CI 上从不红），5 例是真实的
+会话里跑全量受 `HELMOPC_STEALTH=cc` 污染的假红（CI 上从不红），5 例是真实的
 测试隔离缺陷（CI 上同样红，v0.7.84 修复，详见 KNOWN-ISSUES）。
 
 ## 四、known-gap 清单（终版，按优先级）

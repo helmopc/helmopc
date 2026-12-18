@@ -2,7 +2,7 @@
 
 交互流程经 monkeypatch input/getpass 驱动（无 tty 依赖）；provider_config
 的兜底源（~/.claude/settings.json、env）由 HOME/monkeypatch.delenv 隔离
-——防本机真实配置渗入断言（conftest 只隔了 LOADN_HOME，没隔 claude 源）。
+——防本机真实配置渗入断言（conftest 只隔了 HELMOPC_HOME，没隔 claude 源）。
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn.cli import onboard
+from helmopc.cli import onboard
 
 # ---------------- 纯函数 ----------------
 
@@ -82,16 +82,16 @@ def test_merge_write_survives_corrupt_file(tmp_path: Path):
 
 @pytest.fixture
 def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """隔离 provider_config 的全部现实源：HOME+LOADN_HOME 指临时根、
-    清 ANTHROPIC_*/LOADN_* 端点密钥变量（LOADN_HOME conftest 已设，但
+    """隔离 provider_config 的全部现实源：HOME+HELMOPC_HOME 指临时根、
+    清 ANTHROPIC_*/HELMOPC_* 端点密钥变量（HELMOPC_HOME conftest 已设，但
     覆盖成每用例独立目录防 marker/config 串档）。"""
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     monkeypatch.setenv("HOME", str(home))
     for k in list(os.environ):
-        if k.startswith(("ANTHROPIC_", "LOADN_BASE", "LOADN_API", "LOADN_MODEL",
-                         "LOADN_PROVIDER")):
+        if k.startswith(("ANTHROPIC_", "HELMOPC_BASE", "HELMOPC_API", "HELMOPC_MODEL",
+                         "HELMOPC_PROVIDER")):
             monkeypatch.delenv(k, raising=False)
     return home
 

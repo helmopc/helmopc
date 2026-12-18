@@ -16,7 +16,7 @@
 
 > **一个人，一支团队。**
 
-> **更名说明。** HelmOPC 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`，旧名保留为 alias 至 v1.0；环境变量 `HELMOPC_*` 与 `LOADN_*` 等价。
+> **更名说明。** HelmOPC 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`，旧名保留为 alias 至 v1.0；环境变量 `HELMOPC_*` 与 `HELMOPC_*` 等价。
 > `helmopc` 引擎 / `helmopc-web` 平台 / `helmopc desktop` 桌面版。
 
 **一人公司的 AI 团队平台。** HelmOPC 让一个人拥有过去需要一个团队才能做的事：
@@ -49,7 +49,7 @@ agent 引擎，CLI 原生使用 Claude Code 的 `stream-json` 方言（任何为
 | 路径 | 内容 | 启动方式 |
 |---|---|---|
 | `loadn/` | agent 引擎（本文档的主体） | `pip install helmopc` |
-| `loadn_webui/` | Web 平台：会话 / 组织架构 / 资源 Hub / 安全 / 调度 / 成本核算 | `pip install -e ".[webui]"` → `helmopc-web init` → `helmopc-web serve` |
+| `helmopc_webui/` | Web 平台：会话 / 组织架构 / 资源 Hub / 安全 / 调度 / 成本核算 | `pip install -e ".[webui]"` → `helmopc-web init` → `helmopc-web serve` |
 | `desktop/` | 桌面发行版：Tauri 壳 + Debian rootfs，整个执行域运行在 macOS / Windows 内的 Linux 虚拟机中 | `desktop/image/` 构建流水线 |
 | `ui/` | 管理中心 React 前端（安全 / 资源 / 组织面板） | `cd ui && npm run build` |
 
@@ -91,7 +91,7 @@ agent **只读**探索工作区（不写、不改、不删——由平台强制�
 | [![工作区](docs/assets/workspace-panel.png)](docs/assets/workspace-panel.png) | **工作区浏览器** —— 任务完整工作树，按子任务过滤，一键打包 zip。 |
 | [![组织](docs/assets/org-page.png)](docs/assets/org-page.png) | **数字员工** —— 部门树+具名员工，每个员工是一个 agent 定义（人设/技能/职责），热注入子代理注册表；点名派发 `Task(subagent_type="xiaoming")`；或在输入框键入 `@` 选员工（候选按你选用的频次与最近选用时间排序）。 |
 | [![技能](docs/assets/skills-page.png)](docs/assets/skills-page.png) | **技能库** —— 本地与市场技能（agentskills.io `SKILL.md`），生命周期状态；纠错建议闭环把你的修正变成可审技能。 |
-| [![资源](docs/assets/resource-hub.png)](docs/assets/resource-hub.png) | **资源 Hub** —— 每个资源就是一份 `Resource.md`；凭证从加密保险库**按引用**绑定，以 `LOADN_SVC_*` 变量注入任务环境。 |
+| [![资源](docs/assets/resource-hub.png)](docs/assets/resource-hub.png) | **资源 Hub** —— 每个资源就是一份 `Resource.md`；凭证从加密保险库**按引用**绑定，以 `HELMOPC_SVC_*` 变量注入任务环境。 |
 | [![抽屉](docs/assets/resource-drawer.png)](docs/assets/resource-drawer.png) | **资源抽屉** —— 结构化表单 ↔ markdown 源码双向实时同步，并预览 agent 实际将看到什么。 |
 | [![安全](docs/assets/security-center.png)](docs/assets/security-center.png) | **安全中心** —— 沙箱、审批、出口、保险库、审计、蜜罐与目标放行策略姿态一屏尽收。 |
 | [![成本](docs/assets/cost-panel.png)](docs/assets/cost-panel.png) | **成本核算** —— 三口径成本（CLI 计价 / API 按量 / 套餐积分），7/30/90 天窗口。 |
@@ -193,13 +193,13 @@ flowchart LR
 
 | 层 | 项 | 机制 | 源码 |
 |---|---|---|---|
-| L1 | 保险库 | AES-GCM 加密；明文永不进入 agent 环境 | `loadn_webui/security/vault.py` |
-| L2 | 控制点 | Bash AST 策略：红线+token 覆盖规则，进程外 PreToolUse | `loadn_webui/security/policy.py` |
-| L3 | 控制点 | 出口白名单代理；CONNECT 白名单、DNS-rebinding 与私网拒连 | `loadn_webui/security/egress_proxy.py` |
-| L4 | 沙箱 | bwrap 同路径绑定；网络命名空间以代理 socket 为唯一出口 | `loadn_webui/security/sandbox.py` |
-| L5 | 控制点 | 不可逆动作审批门：一次性审批码绑定参数哈希 | `loadn_webui/security/approve.py` |
-| L6 | 审计 | 蜜罐命中+哈希链账本（每日外置锚点） | `loadn_webui/security/canary.py` · `audit.py` |
-| L7 | 控制点 | 供应链信任门：技能 sha256 锁、八类静态扫描 | `loadn_webui/security/skill_scan.py` |
+| L1 | 保险库 | AES-GCM 加密；明文永不进入 agent 环境 | `helmopc_webui/security/vault.py` |
+| L2 | 控制点 | Bash AST 策略：红线+token 覆盖规则，进程外 PreToolUse | `helmopc_webui/security/policy.py` |
+| L3 | 控制点 | 出口白名单代理；CONNECT 白名单、DNS-rebinding 与私网拒连 | `helmopc_webui/security/egress_proxy.py` |
+| L4 | 沙箱 | bwrap 同路径绑定；网络命名空间以代理 socket 为唯一出口 | `helmopc_webui/security/sandbox.py` |
+| L5 | 控制点 | 不可逆动作审批门：一次性审批码绑定参数哈希 | `helmopc_webui/security/approve.py` |
+| L6 | 审计 | 蜜罐命中+哈希链账本（每日外置锚点） | `helmopc_webui/security/canary.py` · `audit.py` |
+| L7 | 控制点 | 供应链信任门：技能 sha256 锁、八类静态扫描 | `helmopc_webui/security/skill_scan.py` |
 
 ### 质量
 
@@ -263,14 +263,14 @@ pip install helmopc          # 或：pip install git+https://github.com/helmopc/
 
 **2 · 配置端点** —— 无需配置文件；端点按以下顺序解析：
 
-1. `$LOADN_HOME/config.json` —— 用户覆盖（`LOADN_HOME` 默认 `~/.loadn`）
-2. 环境变量：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`LOADN_MODEL`、
-   `LOADN_PROVIDER`（`anthropic` | `openai` | `fake`）
+1. `$HELMOPC_HOME/config.json` —— 用户覆盖（`HELMOPC_HOME` 默认 `~/.loadn`）
+2. 环境变量：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`HELMOPC_MODEL`、
+   `HELMOPC_PROVIDER`（`anthropic` | `openai` | `fake`）
 3. `~/.claude/settings.json` 的 `env` 块（若存在）——已有 Claude CLI 网关
    配置原样复用
 
 交互式终端上未配置端点的首次运行会进入引导向导（预设端点菜单、掩码输
-key），写入 `$LOADN_HOME/config.json`。无头（`-p`）与非 tty stdin 永不进
+key），写入 `$HELMOPC_HOME/config.json`。无头（`-p`）与非 tty stdin 永不进
 向导——快速失败（exit 2）并给出提示。
 
 **3 · 首次运行：**
@@ -297,7 +297,7 @@ helmopc-web init            # 数据根 + config.yaml 模板 + 访问 token
 helmopc-web serve           # http://127.0.0.1:8792 —— /docs 有交互式 API 文档
 ```
 
-`init` 可以一步把端点写进 `config.yaml`（否则按模板注释手填 `engines.loadn` 段）：
+`init` 可以一步把端点写进 `config.yaml`（否则按模板注释手填 `engines.helmopc` 段）：
 
 ```bash
 # OpenAI 兼容端点（GLM /api/paas/v4、DeepSeek /v1、本地 vLLM …）——provider 按端点形态自动猜
@@ -307,12 +307,12 @@ helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --mod
 ```
 
 `--force` 会连同 API token（`var/server_token`）一起重新生成——手里拿旧 token 的脚本要换新值；
-只想改端点就直接编辑 `config.yaml` 的 `engines.loadn` 段再重启。端点还没配好时，首条消息会
+只想改端点就直接编辑 `config.yaml` 的 `engines.helmopc` 段再重启。端点还没配好时，首条消息会
 被当场拒绝并给出修法（界面提示「未配置模型端点…」；`helmopc-web doctor` 的 `endpoint:` 行是同
 一句话），不会再让 turn 空转。
 
 **脚本调 API / 交互式文档**：建过账号之后 `/api/*` 都要凭证——请求头带
-`Authorization: Bearer $(cat ~/.loadn-data/var/server_token)`（或 `X-Loadn-Token` 头）。
+`Authorization: Bearer $(cat ~/.loadn-data/var/server_token)`（或 `X-Helmopc-Token` 头）。
 `/docs` 的交互式文档有 **Authorize** 按钮填同一个 token；先在首页登录再打开 `/docs`
 （或 `/docs?token=<token>`）。
 
@@ -356,7 +356,7 @@ https://github.com/helmopc/helmopc && cd HelmOPC && pip install -e ".[webui]"`�
 
 > TUI 注：在 Python 3.11 上验证过。Python 3.12 下伪终端环境
 > （pexpect、`script(1)`、部分 CI runner）中 textual 8.x 可能不向输入框
-> 投递按键事件——基础 REPL（`LOADN_NO_TUI=1`）不受影响。
+> 投递按键事件——基础 REPL（`HELMOPC_NO_TUI=1`）不受影响。
 </details>
 
 ## 使用示例
@@ -382,7 +382,7 @@ stdout 上的 NDJSON，每行一个 JSON 对象：
 ```python
 import asyncio
 from pathlib import Path
-from loadn.core.build import build_agent
+from helmopc.core.build import build_agent
 
 async def main():
     bundle = await build_agent(Path.cwd())          # provider/工具/会话已接线
@@ -393,7 +393,7 @@ asyncio.run(main())
 ```
 
 `AgentCore` 也可分件构造（自定义工具注册表、权限模式、hooks、关压缩器
-等）——见 `loadn/core/build.py`。
+等）——见 `helmopc/core/build.py`。
 
 ### 嵌入现有 harness
 
@@ -406,7 +406,7 @@ asyncio.run(main())
   stderr、exit 1）
 - 计量：最终 `result` 事件携带 `usage` 与按模型 `modelUsage`，直连成本
   看板
-- 每会话转写位于 `$LOADN_HOME/sessions/<sid>/`（append-only JSONL；
+- 每会话转写位于 `$HELMOPC_HOME/sessions/<sid>/`（append-only JSONL；
   replay 从最近压缩点续起）
 - 长驻托管：`helmopc daemon` 让 AgentCore 跨断连存活（UDS attach）
 
@@ -414,16 +414,16 @@ asyncio.run(main())
 
 | 项 | 位置 |
 |---|---|
-| 引擎阈值、预算与限制 | `loadn/constants.py` |
+| 引擎阈值、预算与限制 | `helmopc/constants.py` |
 | 权限规则 | 项目内 `.loadn/settings.json`（deny/allow、`Bash:git push*` 模式；旧 `.agent/` 路径仍生效）；模式：`default` / `acceptEdits` / `plan` / `bypassPermissions` |
 | 规划模式 | 默认自动（v0.7.88 起无按钮；档位经 API / 配置 `plan.default_mode`）——见[规划模式](#规划模式只读规划人来裁决) |
 | Hooks（Pre/PostToolUse、Stop、Session*） | `.loadn/settings.json` 的 `hooks` 键——外部命令、stdin JSON、exit 2 阻断 |
 | MCP 服务器 | 项目内 `.mcp.json`（stdio 与带 OAuth 的 streamable HTTP） |
-| 技能 | `.agents/skills/`（agentskills.io 标准，最高优先）/ `.claude/skills/` / `.loadn/skills/` / `$LOADN_HOME/skills`——进系统提示索引，正文经 `Skill` 工具按需加载 |
-| 自定义子代理 | `.claude/agents/*.md` / `$LOADN_HOME/agents`——frontmatter `name/description/tools/model`；平台员工热注入于此 |
-| 宪法链 | 从 git 根到 cwd 的 CLAUDE.md / AGENTS.md，就近在后；`@./file.md` 行内导入；顶层再叠用户级 `$LOADN_HOME/AGENT.md` |
+| 技能 | `.agents/skills/`（agentskills.io 标准，最高优先）/ `.claude/skills/` / `.loadn/skills/` / `$HELMOPC_HOME/skills`——进系统提示索引，正文经 `Skill` 工具按需加载 |
+| 自定义子代理 | `.claude/agents/*.md` / `$HELMOPC_HOME/agents`——frontmatter `name/description/tools/model`；平台员工热注入于此 |
+| 宪法链 | 从 git 根到 cwd 的 CLAUDE.md / AGENTS.md，就近在后；`@./file.md` 行内导入；顶层再叠用户级 `$HELMOPC_HOME/AGENT.md` |
 | 平台配置（50+ 键） | 数据根 `config.yaml`，`helmopc-web init` 生成（模板：`config.yaml.example`）；每个键见 [docs/CONFIG.md](docs/CONFIG.md) |
-| 思考预算 | `LOADN_THINKING_BUDGET` 环境变量或 `extra.thinking_budget`（Anthropic 形态 `thinking.budget_tokens`；默认关） |
+| 思考预算 | `HELMOPC_THINKING_BUDGET` 环境变量或 `extra.thinking_budget`（Anthropic 形态 `thinking.budget_tokens`；默认关） |
 | 提示缓存 | 默认开（三断点）；`extra.disable_prompt_cache` 关闭 |
 
 ## 文档
@@ -455,15 +455,15 @@ asyncio.run(main())
 **支持哪些模型和供应商？**
 模型层与供应商无关：任意 Anthropic 形态 SSE 端点（如 Z.AI GLM、
 Anthropic）与任意 OpenAI 兼容端点（DeepSeek、vLLM、LiteLLM 等）。用
-`LOADN_PROVIDER` 选择，把 `ANTHROPIC_BASE_URL` 指向网关即可。
+`HELMOPC_PROVIDER` 选择，把 `ANTHROPIC_BASE_URL` 指向网关即可。
 
 **CLI 首次使用前需要配置吗？**
 不需要。端点按[快速开始](#快速开始)所列顺序解析；未配置的首次运行在交
-互式终端进入引导向导并写入 `$LOADN_HOME/config.json`。`fake` provider
+互式终端进入引导向导并写入 `$HELMOPC_HOME/config.json`。`fake` provider
 永不触发。
 
 **会话存在哪里？**
-`$LOADN_HOME/sessions/<session-id>/`（默认 `~/.loadn`）：append-only
+`$HELMOPC_HOME/sessions/<session-id>/`（默认 `~/.loadn`）：append-only
 JSONL 转写 + SQLite 索引。replay 从最近压缩点续起。
 
 **HelmOPC 能替换现有 supervisor 里的 `claude -p` 吗？**

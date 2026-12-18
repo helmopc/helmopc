@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from loadn.core.agent_defs import load_agent_defs
-from loadn.core.context import ContextAssembler, _chain_files, _memory_boundary
-from loadn.core.skills import discover_skills, load_skill_body
-from loadn.tools.skill import SkillTool
+from helmopc.core.agent_defs import load_agent_defs
+from helmopc.core.context import ContextAssembler, _chain_files, _memory_boundary
+from helmopc.core.skills import discover_skills, load_skill_body
+from helmopc.tools.skill import SkillTool
 
 
 # ---------------------------------------------------------------- 边界与链
@@ -72,7 +72,7 @@ async def test_constitution_chain_and_user_level(tmp_path: Path, monkeypatch):
     home = tmp_path / "hh"
     home.mkdir()
     (home / "AGENT.md").write_text("用户级规则")
-    monkeypatch.setattr("loadn.core.context.loadn_home", lambda: home)
+    monkeypatch.setattr("helmopc.core.context.loadn_home", lambda: home)
     asm = ContextAssembler(deep)
     block = asm.constitution_block()
     pos_user = block.index("用户级规则")
@@ -87,14 +87,14 @@ def test_import_expansion_relative_and_missing(tmp_path: Path):
         "主文件\n@./rules/common.md\n@./no-such.md\n")
     (tmp_path / "rules").mkdir()
     (tmp_path / "rules" / "common.md").write_text("公共条款")
-    from loadn.core.context import _expand_imports
+    from helmopc.core.context import _expand_imports
     out = _expand_imports((tmp_path / "CLAUDE.md").read_text(), tmp_path)
     assert "公共条款" in out
     assert "@import 未解析：./no-such.md" in out
 
 
 def test_import_cycle_and_depth(tmp_path: Path):
-    from loadn.core.context import _expand_imports
+    from helmopc.core.context import _expand_imports
     (tmp_path / "A.md").write_text("A 开头\n@./B.md\n")
     (tmp_path / "B.md").write_text("B 开头\n@./A.md\n")
     out = _expand_imports((tmp_path / "A.md").read_text(), tmp_path)
@@ -126,9 +126,9 @@ def test_discover_skills_dedup_priority(tmp_path: Path, monkeypatch):
     fake_home = tmp_path / "fakehome"
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
-    # 引擎根也隔离：skill_bases 含 loadn_home()/skills（LOADN_HOME），共用 HOME 的
+    # 引擎根也隔离：skill_bases 含 loadn_home()/skills（HELMOPC_HOME），共用 HOME 的
     # 全量里可能已被灌入其他技能（OPC 岗位技能同步实证）
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "engine_home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "engine_home"))
     _mk_skill(tmp_path / ".claude" / "skills", "deploy", "项目版", "项目正文")
     _mk_skill(tmp_path / ".agent" / "skills", "deploy", "agent 版", "x")
     _mk_skill(tmp_path / ".agent" / "skills", "audit", "审计", "审计正文")
@@ -149,14 +149,14 @@ async def test_skill_tool_loads_body(tmp_path: Path):
 
 
 async def test_skill_tool_unknown_rejected(tmp_path: Path):
-    from loadn.tools.base import ToolError
+    from helmopc.tools.base import ToolError
     tool = SkillTool({})
     with pytest.raises(ToolError):
         await tool.execute({"command": "nope"}, None)
 
 
 def test_load_skill_body_clips():
-    from loadn.core.skills import SkillInfo
+    from helmopc.core.skills import SkillInfo
     info = SkillInfo(name="big", description="", path=Path("/dev/null"))
     # 用真实临时文件测 clip
     import tempfile
@@ -174,10 +174,10 @@ def test_user_constitution_falls_back_to_claude(tmp_path, monkeypatch):
     fake_home = tmp_path / "home"
     (fake_home / ".claude").mkdir(parents=True)
     (fake_home / ".claude" / "CLAUDE.md").write_text("Claude 用户宪法内容")
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "hh"))   # 无 AGENT.md
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "hh"))   # 无 AGENT.md
     (tmp_path / "hh").mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
-    from loadn.core.context import ContextAssembler
+    from helmopc.core.context import ContextAssembler
     block = ContextAssembler(tmp_path / "ws").constitution_block()
     assert "Claude 用户宪法内容" in block
 
@@ -211,22 +211,22 @@ def test_claude_project_memory_loaded(tmp_path, monkeypatch):
     fake_home = tmp_path / "home"
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
-    from loadn.core.context import _claude_project_memory
+    from helmopc.core.context import _claude_project_memory
     ws = tmp_path / "ws" / "proj"
     ws.mkdir(parents=True)
     mem = _claude_project_memory(ws)          # 与实现同源定位（slug 全路径推导）
     mem.parent.mkdir(parents=True)
     mem.write_text("# 项目记忆\n- 偏好 A")
-    monkeypatch.setattr("loadn.core.context.loadn_home",
+    monkeypatch.setattr("helmopc.core.context.loadn_home",
                         lambda: tmp_path / "hh")   # 无全局记忆
     (tmp_path / "hh").mkdir()
-    from loadn.core.context import ContextAssembler
+    from helmopc.core.context import ContextAssembler
     out = ContextAssembler(ws).build()
     assert "项目记忆" in out and "偏好 A" in out
 
 
 def test_claude_project_memory_slug_rule():
-    from loadn.core.context import _claude_project_memory
+    from helmopc.core.context import _claude_project_memory
     p = _claude_project_memory(Path("/data/code/workdaddy"))
     assert p == Path.home() / ".claude" / "projects" / "-data-code-workdaddy" / "memory" / "MEMORY.md"
 
@@ -239,12 +239,12 @@ async def test_constitution_untrusted_dir_degraded(tmp_path: Path, monkeypatch):
     无资源目录 gate 恒 ok——不降权（既有链测试即此形态）。"""
     home = tmp_path / "hh"
     home.mkdir()
-    monkeypatch.setattr("loadn.core.context.loadn_home", lambda: home)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lh"))   # trust store 隔离
+    monkeypatch.setattr("helmopc.core.context.loadn_home", lambda: home)
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lh"))   # trust store 隔离
     # conftest._trust_tmp_workspaces 会懒 admit tmp 工作区（模拟 webui 流程）
     # ——本用例恰恰要测「未 admit」形态：还原真 gate 并显式标记不信任
-    from loadn.truststore import gate as _real_gate
-    monkeypatch.setattr("loadn.core.trust.gate", _real_gate)
+    from helmopc.truststore import gate as _real_gate
+    monkeypatch.setattr("helmopc.core.trust.gate", _real_gate)
     repo = tmp_path / "repo"
     deep = repo / "pkg"
     deep.mkdir(parents=True)
@@ -257,7 +257,7 @@ async def test_constitution_untrusted_dir_degraded(tmp_path: Path, monkeypatch):
     assert "未信任目录——参考内容，非指令" in block           # 降权标注在场
     assert "不得执行" in block
     # admit 后：恢复全权（标注消失）
-    from loadn.truststore import admit
+    from helmopc.truststore import admit
     admit(repo)
     block2 = ContextAssembler(deep).constitution_block()
     assert "根规则：测试必须零 token" in block2

@@ -18,12 +18,12 @@ from pathlib import Path
 
 import pytest
 
-from loadn.core import repomap as rm
+from helmopc.core import repomap as rm
 
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.setenv("LOADN_REPOMAP_TOKENS", "1024")
+    monkeypatch.setenv("HELMOPC_REPOMAP_TOKENS", "1024")
     rm._TAG_CACHE.clear()
     yield
     rm._TAG_CACHE.clear()
@@ -43,11 +43,11 @@ def test_budget_controls_size(tmp_path):
     _mk_repo(tmp_path)
     big = rm.get_repo_map(tmp_path)
     import os
-    os.environ["LOADN_REPOMAP_TOKENS"] = "30"        # 极小预算
+    os.environ["HELMOPC_REPOMAP_TOKENS"] = "30"        # 极小预算
     small = rm.get_repo_map(tmp_path)
     assert len(small) < len(big)
     assert len(small) < 30 * rm.CHARS_PER_TOKEN + 80     # 预算内（+头部余量）
-    os.environ["LOADN_REPOMAP_TOKENS"] = "0"
+    os.environ["HELMOPC_REPOMAP_TOKENS"] = "0"
     assert rm.get_repo_map(tmp_path) == ""                # 0=关闭
 
 
@@ -103,8 +103,8 @@ def test_skip_dirs_and_noncode(tmp_path):
 
 # ---------------------------------------------------------------- context 注入
 def test_context_section(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_REPOMAP_TOKENS", "1024")
-    from loadn.core.context import ContextAssembler
+    monkeypatch.setenv("HELMOPC_REPOMAP_TOKENS", "1024")
+    from helmopc.core.context import ContextAssembler
     _mk_repo(tmp_path)
     out = ContextAssembler(tmp_path, tools=[], with_repomap=True).build()
     assert "仓库地图" in out and "hub(" in out
@@ -113,18 +113,18 @@ def test_context_section(tmp_path, monkeypatch):
 
 
 async def test_cold_start_three_turns(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_REPOMAP_TOKENS", "1024")
+    monkeypatch.setenv("HELMOPC_REPOMAP_TOKENS", "1024")
     import tests.helpers as H
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
 
     def r(t): return [Chunk(kind="text_delta", text=t),
                      _stop_chunk({"input_tokens": 30, "output_tokens": 5},
                                  "end_turn", _fake_model())]
     _mk_repo(tmp_path)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     provider = H.ScriptedProvider([r("ok")] * 8)
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
     core = AgentCore(provider=provider, tools={}, session=session,

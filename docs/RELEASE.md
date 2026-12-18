@@ -3,7 +3,7 @@
 ## 架构
 
 ```
-/opt/loadn/                          # 部署根（与代码仓彻底分离）
+/opt/helmopc/                          # 部署根（与代码仓彻底分离）
 ├── releases/v0.7.83/                # 每版自包含（代码+venv+前端+RELEASE.json）
 ├── current -> releases/v0.7.83      # 原子符号链接
 ├── build/<tag>/                     # release build 的临时导出目录（venv 建好前即 mv 走）
@@ -11,8 +11,8 @@
 ├── state/deploy.json                # current/previous/操作历史（ops.lock flock 互斥）
 └── logs/ops.log                     # 操作审计
 
-/data/code/loadn                    # 代码仓（开发/构建，不直接跑生产）
-~/.loadn-data                      # 数据根（LOADN_WEBUI_HOME，永不搬家；老装路径不变）
+/data/code/helmopc                    # 代码仓（开发/构建，不直接跑生产）
+~/.helmopc-data                      # 数据根（HELMOPC_WEBUI_HOME，永不搬家；老装路径不变）
 ```
 
 ## 日常操作
@@ -20,33 +20,33 @@
 ### 发布新版本（代码仓内）
 
 前置（版本单一真源门，ops.py `verify_engine_version`）：`pyproject.toml` 的
-`version` 与 `loadn/__init__.py` 的 `__version__` 必须先 bump 到目标版本（不带
+`version` 与 `helmopc/__init__.py` 的 `__version__` 必须先 bump 到目标版本（不带
 v）再打 tag——`release build` 校验两者 == tag，不一致直接拒发。CHANGELOG.md 把
 `## [Unreleased]` 节改名为 `## [X.Y.Z] - YYYY-MM-DD`。提交信息惯例
 `release vX.Y.Z: <摘要>`（`git log --grep='^release v'`），版本 bump + CHANGELOG
 + tag 同一提交。
 
 ```bash
-cd /data/code/loadn
+cd /data/code/helmopc
 
 # 0. bump 版本（两处缺一不可）+ CHANGELOG 收口
 #    pyproject.toml:     version = "0.7.83"
-#    loadn/__init__.py:  __version__ = "0.7.83"
+#    helmopc/__init__.py:  __version__ = "0.7.83"
 
 # 1. 全量测试（与 ci.yml test job 同形）
-LOADN_PROVIDER=fake .venv/bin/python -m pytest tests/ -q
+HELMOPC_PROVIDER=fake .venv/bin/python -m pytest tests/ -q
 
 # 2. 提交 + 打 tag
 git add -A && git commit -m "release v0.7.83: <摘要>"
 git tag v0.7.83
 
 # 3. 构建 release（前端+venv+冒烟，零停机）—— --tag 必填，无参被 argparse 拒绝
-.venv/bin/python -m loadn_webui release build --tag v0.7.83
+.venv/bin/python -m helmopc_webui release build --tag v0.7.83
 
 # 4. 升级生产（不等 idle：活跃 turn 先优雅停再切；--yes 兜底门禁/超时确认）
 helmopc-web upgrade --wait-idle 0 --yes
 # 被优雅停的 turn 在 healthcheck 通过后自动投平台续跑（--no-resume 关）。
-# 在 helmopc 会话内发起升级时带上 LOADN_SESSION_ID（sudo env 会清环境）——
+# 在 helmopc 会话内发起升级时带上 HELMOPC_SESSION_ID（sudo env 会清环境）——
 # 否则升级续跑会给自己也投一条，与仍在运行的执行体并行。
 # 缺省=最新：helmopc-web upgrade（默认 --wait-idle 1800，超时仍非 idle 则退出 2）
 # 发版后复核：helmopc-web release status（current 应为 v0.7.83）
@@ -68,11 +68,11 @@ git push origin main && git push origin v0.7.83
   之后命中即离线；无后缀的旧目录是 v0.7.84 及更早的 3.10 时代产物，只有 repair-venv
   老 release 时才用；
 - **基础解释器 ≥ 3.11**（包 `requires-python >=3.11`，v0.7.85 起 3.10 退役）：按序
-  `$LOADN_BUILD_PYTHON` → `/usr/bin/python3` → `/usr/local/bin/python3.12|3.11` →
+  `$HELMOPC_BUILD_PYTHON` → `/usr/bin/python3` → `/usr/local/bin/python3.12|3.11` →
   `/opt/py312|py311/bin/python3.12|3.11` 取首个版本达标的，找不到 exit 2 并打印指引。
   解释器树必须在沙箱可见路径（`/usr`、`/opt`）——uv 家目录树（`~/.local/share/uv`）
   不行，引擎子进程会 exit 126。**Ubuntu 22.04（系统 python 3.10）须显式指定**：
-  `sudo env LOADN_BUILD_PYTHON=/opt/py312/bin/python3.12 … helmopc-ops release build --tag …`；
+  `sudo env HELMOPC_BUILD_PYTHON=/opt/py312/bin/python3.12 … helmopc-ops release build --tag …`；
   选定结果记进 RELEASE.json 的 `python`/`python_version`（`helmopc-ops versions` 可见），
   `repair-venv` 复用（无此键的老 release 走 3.10 旧路径）；
 - 冒烟在临时 HOME 起实例验 `/api/health`，不碰生产数据根；冒烟失败会删掉刚建
@@ -117,10 +117,10 @@ main 上 CI 为绿。
   `GET https://api.github.com/repos/helmopc/helmopc/check-runs/<job_id>/annotations`
   （job_id 取自 `GET .../actions/runs/<run_id>/jobs`）。
 - **不要在 HelmOPC 会话里直接跑全量 pytest 来判断 CI**：平台注入的环境变量
-  （如 `LOADN_STEALTH=cc`）会污染用例，产出 CI 上并不存在的假红。本地复现
-  CI 用清空环境：`env -i PATH="$PATH" HOME=/tmp/x LOADN_PROVIDER=fake pytest …`。
-- **`release build` 之后核一行 RELEASE.json**（2026-12-17 起）：`python3 -c "import json; print(json.load(open('/opt/loadn/releases/vX.Y.Z/RELEASE.json')).get('schema_rev'))"`
-  应等于 `loadn_webui/db.py` 的 `SCHEMA_REV`——回滚门禁靠这个键比对；v0.7.101 及更早的
+  （如 `HELMOPC_STEALTH=cc`）会污染用例，产出 CI 上并不存在的假红。本地复现
+  CI 用清空环境：`env -i PATH="$PATH" HOME=/tmp/x HELMOPC_PROVIDER=fake pytest …`。
+- **`release build` 之后核一行 RELEASE.json**（2026-12-17 起）：`python3 -c "import json; print(json.load(open('/opt/helmopc/releases/vX.Y.Z/RELEASE.json')).get('schema_rev'))"`
+  应等于 `helmopc_webui/db.py` 的 `SCHEMA_REV`——回滚门禁靠这个键比对；v0.7.101 及更早的
   release 没有它（回滚门禁对它们不比对、只打 ℹ️ 提示）。本批之后的第一个 tag 是首个带键的
   版本，发版时顺手确认 `_release_info` 的接线在真实 build 里生效（单测只到源码级断言）。
 
@@ -179,7 +179,7 @@ build（代码仓内，零停机）:
   → RELEASE.json → 冒烟测试（临时 HOME，不碰生产数据根）
 
 upgrade（[1/5]…[5/5]）:
-  preflight（release 布局完整 + venv 可 import + 数据根 config.yaml/var/loadn.db/
+  preflight（release 布局完整 + venv 可 import + 数据根 config.yaml/var/helmopc.db/
             var/server_token 可读 + 部署根磁盘 ≥2G）
   → DB 备份（sqlite backup API → var/backups/db-pre-<目标>.db，保留 3 份；--no-backup 跳过）
   → 默认资产/会话 settings 刷新（失败只告警不阻断）
@@ -190,7 +190,7 @@ upgrade（[1/5]…[5/5]）:
   → healthcheck（/api/health 200 + release 版本匹配，默认 90s，带 Bearer token）
   → 升级续跑（v0.7.89）：对 3.5 步优雅停掉的 turn 各投一条「【平台通知】服务刚升级到
             vX…请从中断处继续」（POST /api/sessions/{sid}/messages，mode 随原 turn；
-            排除发起会话 LOADN_SESSION_ID；--no-resume 关；投递失败只提示不回滚）
+            排除发起会话 HELMOPC_SESSION_ID；--no-resume 关；投递失败只提示不回滚）
   → 失败自动回滚（翻回 previous + restart + 30s 复验）
 ```
 
@@ -203,7 +203,7 @@ KillMode=process 幸存 + 收养续跑；沙箱档带 `--die-with-parent`，主�
 把另一会话的 turn 停在半路，之后只剩一个按钮，要等用户自己发现）：healthcheck
 通过后 upgrade 对每个被优雅停的 turn 投一条平台续跑消息（前缀 `【平台通知`，
 引擎取「当前任务」时跳过它），mode 随原 turn。发起升级的会话自身不投（环境变量
-`LOADN_SESSION_ID`）——`sudo env` 会清环境，从会话内发起时记得显式带上。
+`HELMOPC_SESSION_ID`）——`sudo env` 会清环境，从会话内发起时记得显式带上。
 `--no-resume` 关闭并点名被停 turn；未能优雅停的（lingering）不在名单，restart 前
 已点名。
 
@@ -211,10 +211,10 @@ KillMode=process 幸存 + 收养续跑；沙箱档带 `--die-with-parent`，主�
 
 ```bash
 # 方法 1：helmopc-ops wrapper（源码 release/loadn-ops）自动回落 previous
-/opt/loadn/bin/loadn-ops rollback
+/opt/helmopc/bin/loadn-ops rollback
 
 # 方法 2：手动两命令（写死在脑子里的应急卡）
-sudo ln -sfn /opt/loadn/releases/v0.7.82 /opt/loadn/current
+sudo ln -sfn /opt/helmopc/releases/v0.7.82 /opt/helmopc/current
 sudo systemctl restart helmopc
 
 # 方法 3：venv 重建（L4——所有 venv 都坏；需 wheelhouse/<lock_hash> 仍在）
@@ -225,8 +225,8 @@ helmopc-web release repair-venv v0.7.82
 
 ```bash
 sudo systemctl stop helmopc
-cp ~/.loadn-data/var/backups/db-pre-v0.7.83.db \
-   ~/.loadn-data/var/loadn.db
+cp ~/.helmopc-data/var/backups/db-pre-v0.7.83.db \
+   ~/.helmopc-data/var/helmopc.db
 helmopc-web rollback v0.7.82
 ```
 
@@ -239,7 +239,7 @@ helmopc-web rollback v0.7.82
   可跑新 schema，多余列无害），需 `--yes` 确认，否则 exit 2；缺任一侧视为同版
   直接放行。没有 `--force` 开关。
 - **现状**：`release build` 自 2026-12-17 起在 RELEASE.json 记 `schema_rev`
-  （`ops._release_info` 静态读构建树 `loadn_webui/db.py` 的 `SCHEMA_REV`；读不到
+  （`ops._release_info` 静态读构建树 `helmopc_webui/db.py` 的 `SCHEMA_REV`；读不到
   则不记并在 build 输出提示）——此后 build 的 release 之间回滚，门禁真比对。
   此前 build 的 release（v0.7.101 及更早）RELEASE.json 只有 version/git_sha/tag/
   built_at/lock_hash（v0.7.85 起另记 `python`/`python_version`），没有
@@ -261,9 +261,9 @@ helmopc-web rollback v0.7.82
 
 ```bash
 # ① 部署根软链（真实目录仍是 /opt/loadn，不搬）
-ln -s /opt/loadn /opt/helmopc
+ln -s /opt/helmopc /opt/helmopc
 # ② 运维包装新名（与 loadn-ops 同内容）
-install -m 755 release/helmopc-ops /opt/loadn/bin/helmopc-ops && for a in helm opc; do install -m 755 release/$a-ops /opt/loadn/bin/$a-ops; done
+install -m 755 release/helmopc-ops /opt/helmopc/bin/helmopc-ops && for a in helm opc; do install -m 755 release/$a-ops /opt/helmopc/bin/$a-ops; done
 # ③ unit 改名（同一 ExecStart，先停旧再起新，不并行）
 systemctl disable --now loadn.service
 sed 's/^Description=.*/Description=HelmOPC webui/' /etc/systemd/system/loadn.service > /etc/systemd/system/helmopc.service

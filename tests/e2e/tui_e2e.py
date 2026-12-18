@@ -9,12 +9,12 @@ except ImportError:  # 2026-12-17 自检：非 dev 环境给可操作的提示�
     sys.exit("缺 pexpect（pip install -e '.[dev]' 或 pip install pexpect）")
 
 # 2026-12-17 开源项目自检：去掉作者机器路径——fake 控制目录缺省用仓内夹具，二进制取当前解释器旁的 loadn；
-# 都可用环境变量覆盖（LOADN_E2E_FAKE_DIR / LOADN_E2E_BIN）。
-W = Path(os.environ.get("LOADN_E2E_FAKE_DIR")
+# 都可用环境变量覆盖（HELMOPC_E2E_FAKE_DIR / HELMOPC_E2E_BIN）。
+W = Path(os.environ.get("HELMOPC_E2E_FAKE_DIR")
          or Path(__file__).resolve().parents[1] / "fixtures" / "fake_cli_e2e")
-LOADN = os.environ.get("LOADN_E2E_BIN") or str(Path(sys.executable).with_name("loadn"))
+LOADN = os.environ.get("HELMOPC_E2E_BIN") or str(Path(sys.executable).with_name("helmopc"))
 if not W.is_dir():
-    sys.exit(f"fake 控制目录不存在：{W}（设 LOADN_E2E_FAKE_DIR 指向含 reply 等控制文件的目录）")
+    sys.exit(f"fake 控制目录不存在：{W}（设 HELMOPC_E2E_FAKE_DIR 指向含 reply 等控制文件的目录）")
 OK = []
 
 def check(name, cond, detail=""):
@@ -24,11 +24,11 @@ def check(name, cond, detail=""):
 def spawn_tui(td, no_tui=False):
     env = {
         "PATH": "/usr/bin:/bin", "HOME": str(Path(td) / "home"),
-        "LOADN_PROVIDER": "fake", "LOADN_FAKE_DIR": str(W),
+        "HELMOPC_PROVIDER": "fake", "HELMOPC_FAKE_DIR": str(W),
         "TERM": "xterm-256color", "LANG": "C.UTF-8",
     }
     if no_tui:
-        env["LOADN_NO_TUI"] = "1"
+        env["HELMOPC_NO_TUI"] = "1"
     child = pexpect.spawn(LOADN, encoding="utf-8", timeout=45,
                           env=env, cwd=str(Path(td) / "ws"), dimensions=(30, 100))
     return child
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as td:
         except Exception:
             pass
 
-    # ---- REPL（LOADN_NO_TUI=1 回落）
+    # ---- REPL（HELMOPC_NO_TUI=1 回落）
     try:
         c2 = spawn_tui(td, no_tui=True)
         pat = r"(loadn|>|\)|❯|发消息)"

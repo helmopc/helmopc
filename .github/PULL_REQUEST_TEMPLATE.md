@@ -13,7 +13,7 @@
 
 ## 影响面
 - [ ] 引擎（loadn/）
-- [ ] 平台（loadn_webui/）
+- [ ] 平台（helmopc_webui/）
 - [ ] 前端（ui/）——如有 UI 变化请附截图或前后对比
 - [ ] 协议契约（docs/PROTOCOL.md——改动需 bump 版本并过 tests/contract）
 - [ ] 安全面（W0-W6——改动请同步 docs/ATTACK_SURFACE.md）

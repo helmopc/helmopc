@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from loadn_webui import verify as verify_mod
-from loadn_webui.artifacts import ledger_split_check
+from helmopc_webui import verify as verify_mod
+from helmopc_webui.artifacts import ledger_split_check
 
 
 @pytest.fixture()
@@ -50,7 +50,7 @@ async def test_online_verify(reg_session, monkeypatch):
         assert url.startswith("https://")
         text = "Badge awarded to Alex G-123" if "1" in url else "Page Not Found"
         return {"text": text, "title": "x", "chars": len(text)}
-    from loadn_webui.integrations import resources
+    from helmopc_webui.integrations import resources
     monkeypatch.setattr(resources, "fetch_page", fake_fetch)
     res = await verify_mod.run(sid, online=True)
     rows = {r["id"]: r for r in res["rows"]}

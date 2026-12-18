@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """假 claude CLI（零 token 测试）：遵守与真 CLI 相同的接口契约，输出逐行 stream-json。
 
-用法（conftest 通过 LOADN_CLAUDE_BIN 指向本脚本）：
+用法（conftest 通过 HELMOPC_CLAUDE_BIN 指向本脚本）：
   - argv 契约：-p --verbose --output-format stream-json ... (--session-id|--resume UUID) PROMPT
-  - 每次 argv 追加一行 JSON 到 $LOADN_FAKE_LOG（测试断言 --resume 用）
+  - 每次 argv 追加一行 JSON 到 $HELMOPC_FAKE_LOG（测试断言 --resume 用）
   - 行为由 cwd（workspace）下的 .fake/ 控制文件驱动：
       reply       自定义回复文本
       tools       工具调用场景：Bash echo + Write artifacts/report.md
@@ -36,7 +36,7 @@ def _assistant_event(blocks: list) -> dict:
 
 def main() -> int:
     argv = sys.argv[1:]
-    log = os.environ.get("LOADN_FAKE_LOG")
+    log = os.environ.get("HELMOPC_FAKE_LOG")
     if log:
         session_flag = None
         for i, a in enumerate(argv):
@@ -79,7 +79,7 @@ def main() -> int:
         _emit({"type": "system", "subtype": "init", "session_id": session_id,
                "model": "fake", "tools": [], "mcp_servers": []})
         _emit(_assistant_event([{"type": "text", "text": "开始长任务…"}]))
-        time.sleep(float(os.environ.get("LOADN_FAKE_HANG_S") or 120))
+        time.sleep(float(os.environ.get("HELMOPC_FAKE_HANG_S") or 120))
         return 0
 
     # ---- 正常场景
@@ -88,7 +88,7 @@ def main() -> int:
     if has("pause"):
         # 收养测试道具：init 后睡一段（daemon 在此窗口死掉），醒来继续写完
         # assistant + result——模拟「daemon 重启而 CLI 照跑」
-        time.sleep(float(os.environ.get("LOADN_FAKE_PAUSE_S") or 3))
+        time.sleep(float(os.environ.get("HELMOPC_FAKE_PAUSE_S") or 3))
 
     if has("todos"):
         _emit(_assistant_event([{"type": "tool_use", "id": "tu_1", "name": "TaskCreate",
@@ -102,7 +102,7 @@ def main() -> int:
 
     if has("subagent"):
         # 子代理场景：Task 开始卡（带引擎人名）→ 子1·Write 转发 → Task 结束卡。
-        # 形状对齐 loadn/core/subagent.py 的三段外发（PROTOCOL §2.1）
+        # 形状对齐 helmopc/core/subagent.py 的三段外发（PROTOCOL §2.1）
         art_dir = Path.cwd() / "artifacts"
         art_dir.mkdir(parents=True, exist_ok=True)
         (art_dir / "sub-report.md").write_text("# 子代理产物\n\n由子代理写入。\n")
@@ -117,7 +117,7 @@ def main() -> int:
         _emit({"type": "user", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "tu_s1", "content": "File written",
              "is_error": False}]}})
-        sub_pause = float(os.environ.get("LOADN_FAKE_SUB_PAUSE_S") or 0)
+        sub_pause = float(os.environ.get("HELMOPC_FAKE_SUB_PAUSE_S") or 0)
         if sub_pause:
             # live 快照测试道具：停顿窗口内 /live 应含带 agent 字段的 tool 项
             time.sleep(sub_pause)

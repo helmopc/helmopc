@@ -11,18 +11,18 @@ import json
 
 import pytest
 
-from loadn_webui.claude_runner import StopHandle, TurnCall
-from loadn_webui.engine import ENGINE, ActiveTurn
+from helmopc_webui.claude_runner import StopHandle, TurnCall
+from helmopc_webui.engine import ENGINE, ActiveTurn
 
 
 # ---------------------------------------------------------------- 单元层
-def test_loadn_argv_carries_steer_file(tmp_path):
-    """loadn 引擎 spawn env 恒带 LOADN_STEER_FILE（指向 workspace）。"""
-    from loadn_webui.engines.loadn import LoadnSpec
+def test_helmopc_argv_carries_steer_file(tmp_path):
+    """loadn 引擎 spawn env 恒带 HELMOPC_STEER_FILE（指向 workspace）。"""
+    from helmopc_webui.engines.helmopc import HelmopcSpec
     ws = tmp_path / "ws"
-    call = TurnCall(prompt="x", cwd=ws, session_id="", engine="loadn", sid="s1")
-    _, env = LoadnSpec().build_argv(call)
-    assert env.get("LOADN_STEER_FILE") == str(ws / ".steer.s1.jsonl")
+    call = TurnCall(prompt="x", cwd=ws, session_id="", engine="helmopc", sid="s1")
+    _, env = HelmopcSpec().build_argv(call)
+    assert env.get("HELMOPC_STEER_FILE") == str(ws / ".steer.s1.jsonl")
 
 
 async def test_consume_steer_receipt_marks_consumed():
@@ -112,7 +112,7 @@ async def test_steer_injected_midrun(client, ws_root, loadn_engine):
     assert got["steer"]["turn_id"] == tid
     assert "turn_done" in got
     # 注入证明：loadn transcript 落了插话 user 事件（含转向指引文案）
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         hh_sid = db_mod.get_session(c, sid)["claude_session_id"]
     ts = (loadn_engine / "sessions" / hh_sid / "transcript.jsonl").read_text(
@@ -163,7 +163,7 @@ async def test_steer_missed_requeued_as_turn(client, ws_root, loadn_engine):
     assert not any(b.get("type") == "steer" and "转去写周报" in (b.get("text") or "")
                    for b in blocks), f"未消费插话卡残留在 blocks: {blocks}"
     # live 端靠 steer_retracted 即时摘卡：事件须落在 turn_done 之前
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         rows = c.execute(
             "SELECT type, data_json FROM session_events WHERE session_id=? AND turn_id=? "
@@ -187,11 +187,11 @@ async def test_steer_no_running_turn_falls_back(client, ws_root):
 
 @pytest.fixture()
 def loadn_engine(tmp_path, monkeypatch):
-    """默认引擎切 loadn + LOADN_HOME 隔离（与 e2e_loadn 同构）。"""
-    from loadn_webui.config import CONFIG
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
+    """默认引擎切 loadn + HELMOPC_HOME 隔离（与 e2e_loadn 同构）。"""
+    from helmopc_webui.config import CONFIG
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
     home = tmp_path / "loadn_home"
     home.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(home))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     return home

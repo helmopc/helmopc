@@ -1,6 +1,6 @@
 """数字员工（DW-2）：引擎联动对赌——agent def 同步落盘 + 池优先取名。
 
-对赌焦点：①init/CRUD 同步生成 $LOADN_HOME/agents/*.md（frontmatter
+对赌焦点：①init/CRUD 同步生成 $HELMOPC_HOME/agents/*.md（frontmatter
 name/description/tools + persona 模板正文；disabled/删除即摘除文件）
 ②SubagentManager._pick_name 池优先（temp_pool.json 随机取、不撞名），
 池空回落 AGENT_NAME_POOL 确定性轮转（行为兼容）。
@@ -11,13 +11,13 @@ import json
 import sqlite3
 from pathlib import Path
 
-from loadn.constants import AGENT_NAME_POOL
-from loadn.core.subagent import SubagentManager
+from helmopc.constants import AGENT_NAME_POOL
+from helmopc.core.subagent import SubagentManager
 
 
 def _db_with_org(tmp_path: Path) -> sqlite3.Connection:
-    from loadn_webui import org as org_mod
-    from loadn_webui.db import SCHEMA
+    from helmopc_webui import org as org_mod
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(tmp_path / "org.db")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -28,7 +28,7 @@ def _db_with_org(tmp_path: Path) -> sqlite3.Connection:
 def test_agent_def_sync_lifecycle(tmp_path, monkeypatch):
     """>>> init 落 24 份 def（OPC 升级）；disabled/删除摘文件；persona 模板入正文。"""
     home = tmp_path / "home"
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     c = _db_with_org(tmp_path)
     defs = sorted((home / "agents").glob("*.md"))
     assert len(defs) == 24, f"agent def 应 24 份，实为 {len(defs)}"
@@ -41,7 +41,7 @@ def test_agent_def_sync_lifecycle(tmp_path, monkeypatch):
     assert "ESTJ" in text and "条框守护者" in text, "MBTI+traits 入正文"
     assert "先把丑话说在前面" in text, "人设原样保留"
     # 停用 → 摘除；删除 → 摘除
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     emp = c.execute("SELECT id FROM org_employees WHERE name='方维正'").fetchone()
     org_mod.upsert_employee(c, {"status": "disabled"}, emp["id"])
     assert not fang.exists(), "disabled 员工 def 必须摘除（不注入 types）"
@@ -54,9 +54,9 @@ def test_agent_def_sync_lifecycle(tmp_path, monkeypatch):
 def test_agent_def_tools_and_model(tmp_path, monkeypatch):
     """>>> tools 白名单/model 进 frontmatter（引擎侧 tools/model 生效载荷）。"""
     home = tmp_path / "home"
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     c = _db_with_org(tmp_path)
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     dept = c.execute("SELECT id FROM org_departments WHERE name='研发部'").fetchone()
     e = org_mod.upsert_employee(c, {
         "dept_id": dept["id"], "name": "临时试验员", "title": "试验",

@@ -15,8 +15,8 @@ import sqlite3
 
 import httpx
 
-from loadn_webui.config import PATHS
-from loadn_webui.integrations.channels import ChannelsService, TelegramAPI, split_message
+from helmopc_webui.config import PATHS
+from helmopc_webui.integrations.channels import ChannelsService, TelegramAPI, split_message
 
 
 class FakeTG:
@@ -74,7 +74,7 @@ def _svc(fake, allow=("100",), engine=None):
 
 
 def _allow(monkeypatch, ids):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.channels, "telegram_allow", list(ids))
 
 
@@ -103,7 +103,7 @@ async def test_commands_and_roundtrip(client, monkeypatch):
     # /new：建会话+绑定（真实 DB 走通）
     svc.handle_update(_upd(text="/new 测试会话"))
     assert fake.sent[-1][0] == "sendMessage" and "已新建并绑定" in fake.sent[-1][1]["text"]
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         bind = c.execute("SELECT * FROM channel_bindings "
                          "WHERE chat_id='100'").fetchone()
@@ -198,7 +198,7 @@ async def test_reconnect_backoff_and_reset(client, monkeypatch):
 
 # ---------------------------------------------------------------- P9b 审批
 async def test_approval_keyboard_and_callback(client, monkeypatch):
-    from loadn_webui.security import approve as approve_mod
+    from helmopc_webui.security import approve as approve_mod
     _allow(monkeypatch, ("100",))
     fake = FakeTG()
     eng = FakeEngine()
@@ -206,7 +206,7 @@ async def test_approval_keyboard_and_callback(client, monkeypatch):
     svc.status["running"] = True
     # 建绑定 + 审批请求 → 绑定 chat 收内联键盘
     svc.handle_update(_upd(text="/new"))
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         sid = c.execute("SELECT session_id FROM channel_bindings WHERE chat_id='100'").fetchone()["session_id"]
     out = approve_mod.create(sid, "mail_send", {"to": "x@y.z"}, note="P9b")
@@ -235,12 +235,12 @@ async def test_approval_keyboard_and_callback(client, monkeypatch):
 async def test_guards_not_running_and_empty_text(client, monkeypatch):
     """守卫对赌：running=False 时审批不推送；空文本/无 chat 更新静默忽略。"""
     _allow(monkeypatch, ("100",))
-    from loadn_webui.security import approve as approve_mod
+    from helmopc_webui.security import approve as approve_mod
     fake = FakeTG()
     eng = FakeEngine()
     svc = _svc(fake, engine=eng)          # running=False（未 start）
     svc.handle_update(_upd(text="/new"))
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         sid = c.execute(
             "SELECT session_id FROM channel_bindings WHERE chat_id='100'").fetchone()["session_id"]
@@ -258,14 +258,14 @@ async def test_guards_not_running_and_empty_text(client, monkeypatch):
 async def test_r2_callback_binding_guard(client, monkeypatch):
     """二轮修#10 对赌：审批不属绑定会话 → 拒决且不裁决；码路由到审批
     所属 sid（bind 换绑后旧键盘失效）。"""
-    from loadn_webui.security import approve as approve_mod
+    from helmopc_webui.security import approve as approve_mod
     _allow(monkeypatch, ("100",))
     fake = FakeTG()
     eng = FakeEngine()
     svc = _svc(fake, engine=eng)
     svc.status["running"] = True
     svc.handle_update(_upd(text="/new"))
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         sidA = c.execute(
             "SELECT session_id FROM channel_bindings WHERE chat_id='100'").fetchone()["session_id"]
@@ -334,8 +334,8 @@ async def test_r2_callback_race_already_decided(client, monkeypatch):
     ok:False + status=approved，回执须如实「已是 approved 态（他人已
     裁决）」，不得走「已批准，码已注回会话」分支（突变 399 and→or
     实证存活——ok=False 但 status 命中元组即误入批准分支）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.security import approve as approve_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.security import approve as approve_mod
     _allow(monkeypatch, ("100",))
     fake = FakeTG()
     eng = FakeEngine()
@@ -362,8 +362,8 @@ async def test_r2_callback_race_already_decided(client, monkeypatch):
 async def test_r3_offset_persisted_across_restart(client, monkeypatch):
     """三轮修（backlog 清）对赌：offset 落 kv——批处理完持久化，新实例
     （重启模拟）从确认位续拉（原归零重放 24h updates：消息双投/重绑）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.integrations.channels import ChannelsService
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.integrations.channels import ChannelsService
     OFFSET_KV_KEY = ChannelsService.OFFSET_KV_KEY
     _allow(monkeypatch, ("100",))
     fake = FakeTG()
@@ -387,7 +387,7 @@ async def test_r6_broadcast_publish_fans_out(client):
     """六轮修 A3 对赌：publish('*') 广播 fan-out 给全部会话订阅者（原
     _subs.get('*') 恒空=egress 面板 SSE 驱动从未生效）。"""
 
-    from loadn_webui.engine import ENGINE
+    from helmopc_webui.engine import ENGINE
     qa = ENGINE.subscribe("sid-a")
     qb = ENGINE.subscribe("sid-b")
     try:
@@ -404,8 +404,8 @@ async def test_r6_broadcast_publish_fans_out(client):
 async def test_r6_resync_carries_snapshot(client):
     """六轮修 A1 对赌：删/改消息的 resync 事件带整包快照（原空 {}——
     另一 tab / 断线回放路径消费 resync 时 messages/turns 全清成空）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.engine import ENGINE
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.engine import ENGINE
     r = await client.post("/api/sessions", json={"title": "resync 快照"})
     sid = r.json()["session"]["id"]
     with db_mod.conn() as c:
@@ -426,7 +426,7 @@ async def test_r6_resync_carries_snapshot(client):
 async def test_r7_channels_put_toggles_poll_thread(client, monkeypatch):
     """七轮（设定审计#5）对赌：PUT /channels 切 enabled 热起/停轮询线程
     （原只在 lifespan 判一次——UI 勾选启用后实际收不到消息直到重启）。"""
-    from loadn_webui.integrations.channels import get_service, reset_service
+    from helmopc_webui.integrations.channels import get_service, reset_service
     reset_service()
     svc = get_service(None)
     try:

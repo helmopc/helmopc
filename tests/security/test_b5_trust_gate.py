@@ -21,18 +21,18 @@ from pathlib import Path
 
 import pytest
 
-from loadn.core import trust
-from loadn.core.hooks import HookRunner
-from loadn.core.permissions import PermissionEngine
-from loadn.core.skills import discover_skills
+from helmopc.core import trust
+from helmopc.core.hooks import HookRunner
+from helmopc.core.permissions import PermissionEngine
+from helmopc.core.skills import discover_skills
 
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch) -> Path:
-    """每个用例独立的 $LOADN_HOME（trust.json 落点）。"""
+    """每个用例独立的 $HELMOPC_HOME（trust.json 落点）。"""
     h = tmp_path / "home"
     h.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(h))
+    monkeypatch.setenv("HELMOPC_HOME", str(h))
     return h
 
 

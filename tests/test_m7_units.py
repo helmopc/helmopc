@@ -7,10 +7,10 @@ import json
 
 import pytest
 
-from loadn_webui import workspace as ws_mod
-from loadn_webui.config import CONFIG
-from loadn_webui.security import skill_scan as ss
-from loadn_webui.settings_admin import put_run, put_titlegen
+from helmopc_webui import workspace as ws_mod
+from helmopc_webui.config import CONFIG
+from helmopc_webui.security import skill_scan as ss
+from helmopc_webui.settings_admin import put_run, put_titlegen
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +27,7 @@ def _restore_config():
 # ------------------------------------------------------- 局部 PUT 键语义
 def test_titlegen_partial_put_key_semantics(tmp_path, monkeypatch):
     """键在=更新、键缺=保持（in→not in 反转后缺键会误写 None/清空）。"""
-    monkeypatch.setattr("loadn_webui.settings_admin._write_section",
+    monkeypatch.setattr("helmopc_webui.settings_admin._write_section",
                         lambda sec, upd: None)
     monkeypatch.setattr(CONFIG.titlegen, "model", "旧模型")
     monkeypatch.setattr(CONFIG.titlegen, "enabled", True)
@@ -47,7 +47,7 @@ def test_titlegen_partial_put_key_semantics(tmp_path, monkeypatch):
 
 
 def test_run_partial_put_and_ranges(tmp_path, monkeypatch):
-    monkeypatch.setattr("loadn_webui.settings_admin._write_section",
+    monkeypatch.setattr("helmopc_webui.settings_admin._write_section",
                         lambda sec, upd: None)
     monkeypatch.setattr(CONFIG.run, "max_concurrent_turns", 3)
     put_run({"replay_max_events": 100})              # 只带一个键
@@ -153,7 +153,7 @@ async def test_security_ops_put(client, monkeypatch):
 
 def test_egress_grant_ttl_config(monkeypatch):
     """临时放行默认 TTL 走 CONFIG（新键 egress_grant_ttl_s，钳制域内热取）。"""
-    from loadn_webui.security import egress_grants as eg
+    from helmopc_webui.security import egress_grants as eg
     monkeypatch.setattr(CONFIG.security, "egress_grant_ttl_s", 3600)
     out = eg.grant("s-ttl", "ttl.example.com")           # 不传 ttl → 配置默认
     try:
@@ -186,7 +186,7 @@ def test_params_validate_and_effective_sandbox():
     """params.sandbox：枚举校验 + effective None=跟随全局（第八键）。"""
     from types import SimpleNamespace as NS
 
-    from loadn_webui import params as pm
+    from helmopc_webui import params as pm
     assert pm.validate({"sandbox": "off"}) is not None or True  # validate 返回 json 串/None
     import json as _j
     raw = pm.validate({"sandbox": "bwrap"})
@@ -206,8 +206,8 @@ def test_wrap_engine_session_tier_override(monkeypatch, tmp_path):
     """requested_tier 覆盖链：会话 off → direct（全局 bwrap 不吃）；None=全局。"""
     from pathlib import Path
 
-    from loadn_webui.config import CONFIG
-    from loadn_webui.security import sandbox as sb
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.security import sandbox as sb
     # claude 分支的必需 binds：~/.claude/projects（rw）+ cmd[0] 派生 node 树
     # （ro）——干净环境（CI/全新 HOME）两者都不存在 → _wrap_generic 返
     # None → direct-fallback。此处造伪前提，与宿主是否装过 claude CLI

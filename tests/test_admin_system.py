@@ -35,7 +35,7 @@ async def test_system_overview_shape(client):
 
 async def test_backup_run_background_and_409(client, monkeypatch):
     """>>> 触发即返回 + running 中重复触发 409 + 线程收敛 rc=0（全流程对赌）。"""
-    from loadn_webui import backup as backup_mod
+    from helmopc_webui import backup as backup_mod
     calls: list[bool] = []
     ev_started, ev_release = threading.Event(), threading.Event()
 
@@ -66,7 +66,7 @@ async def test_backup_run_background_and_409(client, monkeypatch):
 
 async def test_backup_verify_detail_on_failure(client, monkeypatch):
     """>>> 验证失败 rc≠0 时 detail 捕获输出（前端可见原因）。"""
-    from loadn_webui import backup as backup_mod
+    from helmopc_webui import backup as backup_mod
 
     def fake_verify() -> int:
         print("✗ 无备份可验证", flush=True)
@@ -81,7 +81,7 @@ async def test_backup_verify_detail_on_failure(client, monkeypatch):
 
 
 async def test_backup_listing_manifest_summary(client, monkeypatch, tmp_path):
-    from loadn_webui import backup as backup_mod
+    from helmopc_webui import backup as backup_mod
     monkeypatch.setattr(backup_mod, "BACKUP_ROOT", tmp_path)
     full = tmp_path / "20260101-000000"
     full.mkdir()

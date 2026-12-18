@@ -1,12 +1,12 @@
 // API client：统一 token 注入与错误处理
-// W0（2026-09-22）：token 走自定义头（X-Loadn-Token / X-Loadn-Admin），
+// W0（2026-09-22）：token 走自定义头（X-Helmopc-Token / X-Helmopc-Admin；服务端仍认旧名 X-Loadn-*），
 // 跨域简单请求带不了自定义头 → CSRF 免疫。?token= URL 参数仅作首次引导
 // （读后写 localStorage 并从地址栏清除）。SSE 走一次性 ticket。
 const BASE = '';
 
-// 键名迁移（workdaddy→loadn）：读侧双取（旧键活体迁移），写侧只写新键
-const TOKEN_KEY = 'loadn_token';
-const TOKEN_KEY_LEGACY = 'wd_token';
+// 键名迁移（wd→loadn→helmopc）：读侧链式取旧键（活体迁移），写侧只写新键
+const TOKEN_KEY = 'helmopc_token';
+const TOKEN_KEY_LEGACY = ['loadn_token', 'wd_token'];
 
 function bootstrapTokenFromUrl(): void {
   const t = new URLSearchParams(location.search).get('token');
@@ -21,11 +21,13 @@ export function token(): string {
   bootstrapTokenFromUrl();
   const t = localStorage.getItem(TOKEN_KEY);
   if (t) return t;
-  const legacy = localStorage.getItem(TOKEN_KEY_LEGACY);   // 旧键活体迁移
-  if (legacy) {
-    localStorage.setItem(TOKEN_KEY, legacy);
-    localStorage.removeItem(TOKEN_KEY_LEGACY);
-    return legacy;
+  for (const k of TOKEN_KEY_LEGACY) {                       // 旧键活体迁移
+    const legacy = localStorage.getItem(k);
+    if (legacy) {
+      localStorage.setItem(TOKEN_KEY, legacy);
+      TOKEN_KEY_LEGACY.forEach(x => localStorage.removeItem(x));
+      return legacy;
+    }
   }
   return '';
 }
@@ -37,7 +39,7 @@ export function setToken(t: string): void {
 function authHeaders(): Record<string, string> {
   const t = token();
   // 双头：普通面 token + 管理面 admin（默认同值；服务端 admin 可独立配置）
-  return t ? { 'X-Loadn-Token': t, 'X-Loadn-Admin': t } : {};
+  return t ? { 'X-Helmopc-Token': t, 'X-Helmopc-Admin': t } : {};
 }
 
 /** 无法带自定义头的场景（<a href> 下载 / <img src>）退回 ?token= 查询串 */

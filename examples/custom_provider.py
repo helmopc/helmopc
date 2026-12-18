@@ -7,7 +7,7 @@ from __future__ import annotations
 
 
 def _factory(cfg: dict):
-    from loadn.providers.fake import FakeProvider
+    from helmopc.providers.fake import FakeProvider
     return FakeProvider()
 
 

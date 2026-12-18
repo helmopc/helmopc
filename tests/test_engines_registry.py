@@ -17,7 +17,7 @@ def _plant_dist(tmp_path, name, module_src, ep_value):
 
 def test_entrypoint_engine_registration(tmp_path, monkeypatch):
     src = (
-        "from loadn_webui.engines.base import EngineSpec\n"
+        "from helmopc_webui.engines.base import EngineSpec\n"
         "class FakeSpec(EngineSpec):\n"
         "    name = 'fakeep'\n"
         "    def resolve_bin(self):\n"
@@ -30,7 +30,7 @@ def test_entrypoint_engine_registration(tmp_path, monkeypatch):
     root = _plant_dist(tmp_path, "fakeep_pkg", src,
                        "fakeep_pkg.engine:make")   # entry 名=包名（可不同名）
     monkeypatch.syspath_prepend(str(root))
-    from loadn_webui import engines as eng
+    from helmopc_webui import engines as eng
     reg: dict = dict(eng.ENGINES)
     loaded = eng.load_entrypoint_engines(reg)
     assert "fakeep_pkg" in loaded
@@ -43,6 +43,6 @@ def test_entrypoint_bad_engine_ignored(tmp_path, monkeypatch):
     root = _plant_dist(tmp_path, "badep_pkg", "raise RuntimeError('boom')\n",
                        "badep_pkg.engine:nothing")
     monkeypatch.syspath_prepend(str(root))
-    from loadn_webui import engines as eng
+    from helmopc_webui import engines as eng
     reg: dict = {}
     assert eng.load_entrypoint_engines(reg) == []

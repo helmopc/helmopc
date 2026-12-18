@@ -2,7 +2,7 @@
 
 补 UI 运行时面：SSE 事件订阅/分发、resync 快照消费——这些只有真浏览器
 渲染才能验证（六轮实证：resync 空载荷清空会话是纯前端运行时 bug，类型
-检查与 build 都抓不住）。零 token：conftest 顶层 LOADN_CLAUDE_BIN=fake。
+检查与 build 都抓不住）。零 token：conftest 顶层 HELMOPC_CLAUDE_BIN=fake。
 
 旅程：打开首页 → 新建任务 → 发消息 → 等 fake 引擎的 assistant 回复渲染
 （SSE 流面）→ API 侧删最后一条消息（浏览器保持 SSE 连接）→ 断言其余
@@ -90,8 +90,8 @@ async def test_browser_approval_card_live(server_url, client, ws_root,
             await page.wait_for_selector("textarea.cinput")
             sid = await _latest_sid(client)
             # agent 侧发起审批（approve.create 经钩子推 SSE——直接驱动）
-            from loadn_webui.engine import ENGINE
-            from loadn_webui.security import approve as approve_mod
+            from helmopc_webui.engine import ENGINE
+            from helmopc_webui.security import approve as approve_mod
             out = approve_mod.create(sid, "mail_send", {"to": "e2e@x.y"})
             ENGINE.publish(sid, "approval", {"kind": "request", **out})
             # 审批卡在不刷新的页面上渲染（旧形态：事件未订阅永不出现）
@@ -119,8 +119,8 @@ async def test_browser_always_allow_creates_policy(server_url, client, ws_root,
             await page.click("text=新任务")
             await page.wait_for_selector("textarea.cinput")
             sid = await _latest_sid(client)
-            from loadn_webui.engine import ENGINE
-            from loadn_webui.security import approve as approve_mod
+            from helmopc_webui.engine import ENGINE
+            from helmopc_webui.security import approve as approve_mod
             out = approve_mod.create(sid, "mail_send", {"to": "always@x.y"})
             ENGINE.publish(sid, "approval", {"kind": "request", **out})
             await page.wait_for_selector("text=需确认", timeout=15000)
@@ -183,8 +183,8 @@ async def test_browser_subtask_tab_appears(server_url, client, ws_root, logged_c
     → 点击看筛选视图（该 turn 的用户消息+agent 活动都在 tab 内）。"""
     from playwright.async_api import async_playwright
 
-    from loadn_webui.config import CONFIG
-    from loadn_webui.integrations import titlegen
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.integrations import titlegen
 
     old_enabled, old_key = CONFIG.titlegen.enabled, CONFIG.titlegen.api_key
 

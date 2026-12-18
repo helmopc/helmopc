@@ -7,7 +7,7 @@
 
 ```
 ┌────────────────────────── 控制域（平台）──────────────────────────┐
-│  loadn_webui（FastAPI, :8792）          ui/（React SPA）          │
+│  helmopc_webui（FastAPI, :8792）          ui/（React SPA）          │
 │  · 会话/turn/调度/成本/分享/组织/规划 API  · TokenGate + 管理中心  │
 │  · 验收 gate/自动续跑/W0-W6 安全栈（见下）· 安全中心/流量/成本面板 │
 └───────┬──────────────────────────────────────────────────────────┘
@@ -42,7 +42,7 @@ loadn/          引擎（可独立 pip install，单依赖 httpx）
   mcp/ protocol/ persistence/ prompts/ supervisor/ transport/
                 MCP 客户端 / 事件清单 / 会话持久化 / 提示词模板资源 /
                 后台进程托管 / UDS daemon
-loadn_webui/    平台（FastAPI）
+helmopc_webui/    平台（FastAPI）
   api/          app.py 装配+W0 中间件；sse.py 事件流；routes/ 按域拆包 22 个文件
                 （sessions/turns/schedules/approvals/org/memory/models/consolidate/
                 routines/channels_admin/target_policy_admin/auth … + _common 横切件，
@@ -78,9 +78,9 @@ ui/             React SPA（管理中心：Skills/工具/定时/成本/流量/�
 profiles/       角色档案（registry.yaml + <name>.md：engine/skills/模型组合/
                 按角色禁用内建工具）
 prompts/        工作区模板（CLAUDE.md 等）
-（skill 包不随仓库分发——装在数据根 skills/ 与 $LOADN_HOME/skills/，项目级
+（skill 包不随仓库分发——装在数据根 skills/ 与 $HELMOPC_HOME/skills/，项目级
   .agents|.claude|.loadn/skills 四根须过信任门；私有 skill 走
-  $LOADN_SKILLS_EXTRA overlay，见 docs/EXTENDING.md §3）
+  $HELMOPC_SKILLS_EXTRA overlay，见 docs/EXTENDING.md §3）
 evals/          场景发布门（ScriptedProvider 零 token 全链，10 场景）
 examples/       扩展示例 ×10（loadn.ext：工具替换/权限门/自定义 provider）
 scripts/        mutate.py 突变 runner / maturity.py 记分卡 / check_models.py /
@@ -113,8 +113,8 @@ release build 出       每 release 自带 venv           var/loadn.db（会话/
 数据根里还有 `var/server_token`（机生 API token，0600，14 天宽限计时基准）、
 `var/backups/`（升级前 DB 备份 `db-pre-<目标>.db`，保留 3 份）、
 `skills/`（数据根 skill overlay 首启即建）。
-env：`LOADN_WEBUI_HOME`（平台数据根，缺省 `~/.loadn-data`）、`LOADN_HOME`
-（引擎数据根）、`LOADN_SKILLS_EXTRA`（skill overlay 目录）。
+env：`HELMOPC_WEBUI_HOME`（平台数据根，缺省 `~/.loadn-data`）、`HELMOPC_HOME`
+（引擎数据根）、`HELMOPC_SKILLS_EXTRA`（skill overlay 目录）。
 
 ## 安全栈一览（哪个文件守哪层）
 
@@ -143,7 +143,7 @@ fail-closed（探测不到组件就降级到更严的一档并审计）。
 - 中断续跑：引擎 transcript 按完整交互落盘，会话行记录
   `claude_session_id`，下一条消息走 `--resume`。
 
-## 平台运行时机制（控制域，均在 `loadn_webui/`）
+## 平台运行时机制（控制域，均在 `helmopc_webui/`）
 
 - **调度** `scheduler.py`：定时唤醒/唤醒计时器；唤醒提示词以目标对账开场
   （job 带 goal 与成功判据，不重播历史叙述）；回复行首出现

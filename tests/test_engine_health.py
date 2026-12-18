@@ -1,7 +1,7 @@
 """引擎健康探针：未安装的可选引擎不执行空路径（2026-12-17 净室首装自检）。"""
 from __future__ import annotations
 
-from loadn_webui.engines.base import EngineSpec
+from helmopc_webui.engines.base import EngineSpec
 
 
 class _Uninstalled(EngineSpec):

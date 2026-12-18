@@ -2,9 +2,9 @@
 Anthropic 原生字段名的稳定幻觉点，作别名接受而非整单拒绝）。"""
 from pathlib import Path
 
-from loadn.tools.base import ToolContext
-from loadn.tools.todowrite import tool
-from loadn.types import SessionState
+from helmopc.tools.base import ToolContext
+from helmopc.tools.todowrite import tool
+from helmopc.types import SessionState
 
 
 def _ctx() -> ToolContext:
@@ -26,6 +26,6 @@ async def test_content_still_primary():
 async def test_both_missing_still_rejected():
     import pytest
 
-    from loadn.tools.base import ToolError
+    from helmopc.tools.base import ToolError
     with pytest.raises(ToolError, match=r"content 缺失"):
         await tool.execute({"todos": [{"id": "1", "status": "pending"}]}, _ctx())

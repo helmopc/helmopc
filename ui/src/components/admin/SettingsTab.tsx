@@ -679,7 +679,7 @@ export default function SettingsTab() {
                   max_turns: e.target.value === '' ? null : Number(e.target.value) })}  autoComplete="off"/></td>
               <td><input type="number" min={1} max={1440} value={r.task_timeout_s ? Math.round(r.task_timeout_s / 60) : ''}
                 placeholder={`引擎缺省 ${Math.round(taskDef / 60)} 分`}
-                title="单个 Task 子代理最长运行；被掐=成果不回传。留空跟随引擎缺省（或环境变量 LOADN_TASK_TIMEOUT_S）"
+                title="单个 Task 子代理最长运行；被掐=成果不回传。留空跟随引擎缺省（或环境变量 HELMOPC_TASK_TIMEOUT_S）"
                 onChange={e => updConv(r.name, {
                   task_timeout_s: e.target.value === '' ? null : Math.max(1, Math.round(Number(e.target.value)) || 1) * 60 })}  autoComplete="off"/></td>
               <td><button className="mini-btn"

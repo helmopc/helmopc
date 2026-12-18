@@ -13,7 +13,7 @@ import json
 import httpx
 import pytest
 
-from loadn.providers.cassette import (
+from helmopc.providers.cassette import (
     CassetteTransport,
     canonicalize,
     redact_body,
@@ -89,9 +89,9 @@ async def test_record_then_replay_roundtrip(tmp_path):
 
 async def test_record_refuses_overwrite(tmp_path, monkeypatch):
     (tmp_path / "exists.json").write_text('{"version":1,"interactions":[]}')
-    monkeypatch.setenv("LOADN_CASSETTE_DIR", str(tmp_path))
-    monkeypatch.setenv("LOADN_CASSETTE_MODE", "record")
-    from loadn.providers.cassette import maybe_cassette_client
+    monkeypatch.setenv("HELMOPC_CASSETTE_DIR", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_CASSETTE_MODE", "record")
+    from helmopc.providers.cassette import maybe_cassette_client
     assert maybe_cassette_client("exists") is None      # 拒覆盖 → 退化真网络
 
 

@@ -13,7 +13,7 @@ import json
 import httpx
 import pytest
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 from .test_perf_sessions import _mk_auth_sess, _mk_session, _mk_user
 
@@ -154,7 +154,7 @@ async def test_page_owner_gate(server_url):
 # ---------------------------------------------------------------- ④ sse 快照同口径
 async def test_resync_snapshot_windowed(client):
     """删/改消息触发的 resync 快照：messages 同为尾窗 + messages_earlier。"""
-    from loadn_webui.api.sse import _resync_snapshot
+    from helmopc_webui.api.sse import _resync_snapshot
     sid = "20261020_hp-sse"
     _mk_session(sid, "2026-10-01T00:00:00+00:00")
     ids = _mk_messages(sid, 130)

@@ -6,11 +6,11 @@
 """
 from __future__ import annotations
 
-from loadn_webui.scheduler import Scheduler
+from helmopc_webui.scheduler import Scheduler
 
 
 def _get(jid):
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         return db_mod.to_dict(db_mod.get_job(c, jid))
 
@@ -48,7 +48,7 @@ async def test_destinations(monkeypatch, tmp_path):
     sched = Scheduler(eng)
     # dashboard（默认）：不推不建目录
     sent = []
-    monkeypatch.setattr("loadn_webui.integrations.notify.fire",
+    monkeypatch.setattr("helmopc_webui.integrations.notify.fire",
                         lambda *a, **k: sent.append((a, k)))
     await sched._deliver_destination(_job(destination="dashboard"), "s1", "L")
     assert not sent
@@ -56,8 +56,8 @@ async def test_destinations(monkeypatch, tmp_path):
     await sched._deliver_destination(_job(destination="notify"), "s1", "L")
     assert sent and "s1" in sent[-1][0][1]
     # notify+artifact：推送 + artifacts 目录建在真实 workspace
-    import loadn_webui.profile as profile_mod
-    import loadn_webui.workspace as ws_mod
+    import helmopc_webui.profile as profile_mod
+    import helmopc_webui.workspace as ws_mod
     sid, ws = ws_mod.create_session("P11 产物", profile_mod.get("assistant"),
                                     None, None)
     n0 = len(sent)
@@ -69,7 +69,7 @@ async def test_destinations(monkeypatch, tmp_path):
 
 # ---------------------------------------------------------------- ② 三防
 async def test_heartbeat_three_guards(client, monkeypatch, tmp_path):
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     eng = FakeEngine()
     sched = Scheduler(eng)
     # 防忙：造 running turn → 跳过
@@ -147,7 +147,7 @@ async def test_install_creates_user_schedule(client, monkeypatch):
     ready_map = {x["key"]: x["ready"] for x in rs}
     assert ready_map["morning_brief"] is True      # 无资源声明恒 Ready
     # Needs setup 语义对赌：notify 通道未配 → day_reminder 报缺项
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.notify, "provider", "")
     r = await client.get("/api/routines")
     day = next(x for x in r.json()["routines"] if x["key"] == "day_reminder")
@@ -175,7 +175,7 @@ async def test_install_creates_user_schedule(client, monkeypatch):
 async def test_fix_heartbeat_routes_via_fire(client, monkeypatch):
     """复查修#1 对赌：经 fire()（生产路由）触发 is_system job 走三防——
     原实现 fire 只按 kind 分流，三防在生产中是死代码。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     eng = FakeEngine()
     sched = Scheduler(eng)
     r = await client.post("/api/sessions", json={"title": "fire 路由"})
@@ -210,8 +210,8 @@ async def test_r2_row_path_and_killall(client, monkeypatch):
     KILL_ALL 熔断不再被 AttributeError 反转（fail-open）。"""
     import sqlite3
 
-    from loadn_webui import db as db_mod
-    from loadn_webui.config import PATHS
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.config import PATHS
     eng = FakeEngine()
     sched = Scheduler(eng)
     r = await client.post("/api/sessions", json={"title": "Row 路径"})
@@ -246,7 +246,7 @@ async def test_r3_heartbeat_empties_counted_via_real_path(client, monkeypatch):
     判定上轮空 → ×1 且不投（原 _heartbeat_last_empty 返回值被丢弃、
     _hb_advance 无 count=True 调用点，×N 恒 0，三防②③全死——旧测试
     手工改 label 垫 ×3 才绿，正是盲区）。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     eng = FakeEngine()
     sched = Scheduler(eng)
     with db_mod.conn() as c:
@@ -281,7 +281,7 @@ async def test_r3_heartbeat_empties_counted_via_real_path(client, monkeypatch):
 async def test_r3_install_idempotent(client):
     """三轮修对赌：同模板连续 install 两次 → 单行 job（原双击/重发=每天
     双份晨报双会话双推送），返回 existing 标记。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:      # 全量序自净：前序测试可能已装过晨报
         c.execute("DELETE FROM scheduled_jobs WHERE label='晨报' "
                   "AND is_system=0")

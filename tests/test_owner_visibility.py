@@ -13,7 +13,7 @@ owner_ok 一律 404，列表却把标题、定时 prompt、**Webhook 触发 toke
 """
 from __future__ import annotations
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 _TPL = "处理 {{payload}}"
 U7 = {"id": 707, "role": "user", "username": "ov-u7"}
@@ -24,7 +24,7 @@ _KINDS = ("project", "category", "hook", "job")
 
 def _as(monkeypatch, user) -> None:
     """切换请求通道：None=token/宽限通道（无属主语义），dict=cookie 用户。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user", lambda _c: user)
 
 
@@ -212,7 +212,7 @@ async def test_cannot_move_into_invisible_category(client, monkeypatch):
 def test_filter_owned_fail_closed_on_missing_owner_column(tmp_path):
     """filter_owned 直测：行没有 owner_id 列（缺失≠无主，更≠全员可见）对
     普通用户按不可见处理（fail-closed）；admin / token 通道不受影响。"""
-    from loadn_webui.security.userauth import filter_owned
+    from helmopc_webui.security.userauth import filter_owned
     rows = [{"id": 1, "owner_id": None}, {"id": 2, "owner_id": 808},
             {"id": 3, "owner_id": 707}, {"id": 4}]
     assert [r["id"] for r in filter_owned(rows, U8)] == [2]
@@ -227,7 +227,7 @@ def test_claim_legacy_rows_includes_categories(tmp_path, monkeypatch):
     """安装向导承诺「已有的任务/数据会自动归并到这个账号下」——分类是
     侧栏数据的一部分，此前归并清单漏了它（会话/项目/定时/Webhook/渠道
     绑定在列）。隔离库直测：只动无主行，有主行原样。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "PATHS", {**ua.PATHS, "db": tmp_path / "loadn.db"})
     with ua._conn() as c:
         for tbl in ("sessions", "projects", "scheduled_jobs", "webhooks",

@@ -10,9 +10,9 @@ import pytest
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    import loadn_webui.config as cfg_mod
-    import loadn_webui.settings_admin as sa_mod
-    from loadn_webui.config import Config
+    import helmopc_webui.config as cfg_mod
+    import helmopc_webui.settings_admin as sa_mod
+    from helmopc_webui.config import Config
     cfg = Config()
     monkeypatch.setattr(sa_mod, "CONFIG", cfg)
     monkeypatch.setattr(sa_mod, "PATHS", {"root": tmp_path,
@@ -62,7 +62,7 @@ def test_existing_entry_not_overwritten(env):
     cfg.resources.custom_services = [
         {"name": "zhipu", "url": "", "note": "", "category": "搜索",
          "config": [{"key": "zhipu_engine", "label": "档位",
-                     "value": "search_std", "env": "LOADN_ZHIPU_ENGINE"}],
+                     "value": "search_std", "env": "HELMOPC_ZHIPU_ENGINE"}],
          "secrets": []}]
     cfg_mod.ensure_preset_services(cfg)
     zhipu = next(s for s in cfg.resources.custom_services if s["name"] == "zhipu")
@@ -84,7 +84,7 @@ def test_search_split_migration(env):
             {"name": "search", "url": "", "note": "", "category": "AI 能力",
              "config": [{"key": "zhipu_engine", "label": "智谱档",
                          "value": "search_pro_quark",
-                         "env": "LOADN_SEARCH_ZHIPU_ENGINE"}],
+                         "env": "HELMOPC_SEARCH_ZHIPU_ENGINE"}],
              "secrets": []}]}}))
     cfg2 = cfg_mod.load_config()
     names = _names(cfg2)
@@ -116,10 +116,10 @@ def test_anchor_projection_on_put(env):
         "name": "zhipu", "title": "智谱搜索", "icon": "search",
         "category": "搜索", "desc": "搜索", "ping": ["zhipu"],
         "config": [{"key": "zhipu_engine", "label": "引擎档位",
-                    "value": "search_pro_sogou", "env": "LOADN_ZHIPU_ENGINE"},
+                    "value": "search_pro_sogou", "env": "HELMOPC_ZHIPU_ENGINE"},
                    {"key": "zhipu_base", "label": "API 地址",
                     "value": "https://mirror.example.cn/v4/web_search",
-                    "env": "LOADN_ZHIPU_BASE"}],
+                    "env": "HELMOPC_ZHIPU_BASE"}],
         "secrets": [{"label": "API Key", "env_key": "Z",
                      "vault_ref": "zhipu_key"}],
     })
@@ -140,7 +140,7 @@ def test_non_anchor_key_not_projected(env):
     sa.put_custom_service({
         "name": "weird", "url": "http://x.example",
         "config": [{"key": "mailboxes", "label": "L", "value": "oops",
-                    "env": "LOADN_WEIRD_L"}],
+                    "env": "HELMOPC_WEIRD_L"}],
         "secrets": []})
     assert cfg.resources.mailboxes == before
     assert cfg.resources.mailboxes != "oops"
@@ -173,7 +173,7 @@ def test_delete_custom_no_retire_side_effect(env):
 def test_rename_migrates_entry_and_secret(env):
     """rename_from：条目改名 + vault svc: 密钥随行迁移。"""
     sa, cfg_mod, cfg, tmp = env
-    from loadn_webui.security import vault as V
+    from helmopc_webui.security import vault as V
     cfg.resources.custom_services = [{"name": "my_svc", "url": "http://x"}]
     V.set_res_secret("svc:my_svc", "top-secret")
     sa.put_custom_service({
@@ -195,7 +195,7 @@ def test_rename_preset_retires_old_name(env):
         "category": "搜索", "desc": "搜索", "rename_from": "zhipu",
         "ping": ["zhipu"],
         "config": [{"key": "zhipu_engine", "label": "引擎档位",
-                    "value": "search_std", "env": "LOADN_ZHIPU_ENGINE"}],
+                    "value": "search_std", "env": "HELMOPC_ZHIPU_ENGINE"}],
         "secrets": []})
     cfg_mod.ensure_preset_services(cfg)
     names = _names(cfg)
@@ -221,7 +221,7 @@ def test_secrets_only_entry_legal(env):
 
 def test_ping_passthrough_in_overview(env):
     """概览视图：ping 透传 + 纯凭证条目不造 endpoint 兜底。"""
-    from loadn_webui.api.routes.admin import _svc_overview
+    from helmopc_webui.api.routes.admin import _svc_overview
     ov = _svc_overview({"name": "captcha", "config": [], "ping": ["twocaptcha"],
                         "secrets": [{"label": "K", "env_key": "K",
                                      "vault_ref": "twocaptcha_key"}]}, {})

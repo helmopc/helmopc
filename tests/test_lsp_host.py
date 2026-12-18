@@ -17,9 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from loadn.tools.base import Tool
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations import lsp_host as lh
+from helmopc.tools.base import Tool
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations import lsp_host as lh
 
 # ---------------------------------------------------------------- fake LSP
 _FAKE_LSP = r'''
@@ -157,7 +157,7 @@ def test_config_gate_off(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- 注入门
 def test_mcp_json_injection_gate(tmp_path, monkeypatch):
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     monkeypatch.setattr(CONFIG.security, "lsp_enabled", True)
     monkeypatch.setattr(CONFIG.security, "codemode_enabled", False)
     monkeypatch.setattr(CONFIG.resources, "cdp_url", "")
@@ -179,8 +179,8 @@ def test_mcp_stdio_server(tmp_path):
         "security:\n  lsp_enabled: true\n", encoding="utf-8")
     import os
     env = {**os.environ,
-           "LOADN_WEBUI_HOME": str(tmp_path),
-           "LOADN_LSP_SERVERS": json.dumps(
+           "HELMOPC_WEBUI_HOME": str(tmp_path),
+           "HELMOPC_LSP_SERVERS": json.dumps(
                {".py": _fake_server(tmp_path)})}
     target = _py(tmp_path, "e2e.py")
     calls = [
@@ -194,7 +194,7 @@ def test_mcp_stdio_server(tmp_path):
          "params": {"name": "lsp.nothing", "arguments": {}}},
     ]
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui.integrations.lsp_host"],
+        [sys.executable, "-m", "helmopc_webui.integrations.lsp_host"],
         input="\n".join(json.dumps(c) for c in calls) + "\n",
         capture_output=True, text=True, timeout=90, env=env)
     evs = [json.loads(ln) for ln in p.stdout.splitlines()
@@ -227,14 +227,14 @@ class _FakeDiag(Tool):
 
 async def test_engine_appends_diag_tail(tmp_path, monkeypatch):
     import tests.helpers as H
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
-    from loadn.tools.edit import EditTool
-    from loadn.tools.read import ReadTool
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
+    from helmopc.tools.edit import EditTool
+    from helmopc.tools.read import ReadTool
 
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     f = tmp_path / "app.py"
     f.write_text("v = 1\n", encoding="utf-8")
     provider = H.ScriptedProvider([
@@ -264,14 +264,14 @@ async def test_engine_appends_diag_tail(tmp_path, monkeypatch):
 async def test_engine_silent_without_diag_tool(tmp_path, monkeypatch):
     """工具表没有 lsp 工具 → 结果干净无尾巴（缺席静默）。"""
     import tests.helpers as H
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
-    from loadn.tools.edit import EditTool
-    from loadn.tools.read import ReadTool
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
+    from helmopc.tools.edit import EditTool
+    from helmopc.tools.read import ReadTool
 
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     f = tmp_path / "app2.py"
     f.write_text("v = 1\n", encoding="utf-8")
     provider = H.ScriptedProvider([

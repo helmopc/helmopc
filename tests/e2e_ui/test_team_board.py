@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui import db as db_mod
-from loadn_webui import org as org_mod
-from loadn_webui import workspace as ws_mod
+from helmopc_webui import db as db_mod
+from helmopc_webui import org as org_mod
+from helmopc_webui import workspace as ws_mod
 
 pytest.importorskip("playwright", reason="playwright 未装")
 pytestmark = [pytest.mark.coverage("e2e.ui")]

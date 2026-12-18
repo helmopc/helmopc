@@ -23,9 +23,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from loadn_webui import db as db_mod  # noqa: E402
-from loadn_webui.config import PATHS  # noqa: E402
-from loadn_webui.engine import (  # noqa: E402
+from helmopc_webui import db as db_mod  # noqa: E402
+from helmopc_webui.config import PATHS  # noqa: E402
+from helmopc_webui.engine import (  # noqa: E402
     _RESULT_CAP,
     _THINK_CAP,
     _clip_input,

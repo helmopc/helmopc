@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.security import policy
-from loadn_webui.security.policy import ACTION_ALLOW, ACTION_BLOCK, ACTION_WARN
+from helmopc_webui.config import CONFIG
+from helmopc_webui.security import policy
+from helmopc_webui.security.policy import ACTION_ALLOW, ACTION_BLOCK, ACTION_WARN
 
 pytestmark = [pytest.mark.coverage("sec.heredoc")]
 

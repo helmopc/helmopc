@@ -13,7 +13,7 @@ async def test_settings_team_budget_row(server_url, client, logged_context):
     """坑：测试 HOME 的 profiles/ 是指向仓库 profiles/ 的 symlink（conftest「真实内容」），
     保存收敛度会**写穿到仓库的 profiles/registry.yaml**——首跑实证每跑一次 +7M，还随 git add -A 进了
     29c5fc0（48M 而非 20M）。用例开头快照、finally 字节级还原。"""
-    from loadn_webui import config as cfg
+    from helmopc_webui import config as cfg
     reg = cfg.ROOT / "profiles" / "registry.yaml"
     orig = reg.read_bytes()
     try:
@@ -41,7 +41,7 @@ async def _run(server_url, client, logged_context):
             await card.locator("button:has-text(\"保存\")").click()
             await card.locator("text=已保存").wait_for()
             # 服务端真写回：本进程读同一数据根的 registry，快照应带新值
-            from loadn_webui import settings_admin as sa
+            from helmopc_webui import settings_admin as sa
             snap = {p["name"]: p for p in sa.convergence_snapshot()}
             assert snap["team"]["team_budget"]["max_tokens"] == new_m * 1_000_000, snap["team"]["team_budget"]
         finally:

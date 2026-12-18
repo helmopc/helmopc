@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import asyncio
 
-from loadn_webui import db as db_mod
-from loadn_webui.api.routes.admin import _SIZE_CACHE
+from helmopc_webui import db as db_mod
+from helmopc_webui.api.routes.admin import _SIZE_CACHE
 
 
 async def _mk_session(client, title: str) -> str:
@@ -21,7 +21,7 @@ async def _mk_session(client, title: str) -> str:
 
 
 async def _wait_rescan_idle(timeout_s: float = 10) -> None:
-    from loadn_webui.api.routes.admin import _SIZE_RESCAN
+    from helmopc_webui.api.routes.admin import _SIZE_RESCAN
     for _ in range(int(timeout_s / 0.05)):
         if not _SIZE_RESCAN["running"]:
             return

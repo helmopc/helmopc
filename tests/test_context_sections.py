@@ -8,7 +8,7 @@
 外加：节内 [section truncated] 预算标注；order 覆盖；last_sections
 元数据（P2-3 打样面）；项目级 .loadn 覆盖全局。
 
-隔离：LOADN_HOME/Path.home 全打假——真 ~/.claude 记忆与全局 MEMORY.md
+隔离：HELMOPC_HOME/Path.home 全打假——真 ~/.claude 记忆与全局 MEMORY.md
 不泄入断言（P3-5b 同款教训）。
 """
 from __future__ import annotations
@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from loadn.core.context import SECTION_SPECS, ContextAssembler
-from loadn.core.skills import discover_skills
+from helmopc.core.context import SECTION_SPECS, ContextAssembler
+from helmopc.core.skills import discover_skills
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +28,7 @@ def _isolation(tmp_path, monkeypatch):
     home.mkdir()
     fake_home = tmp_path / "fakehome"
     fake_home.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: fake_home))
 
 
@@ -43,7 +43,7 @@ def _cfg(tmp_path: Path, data: dict, *, project: bool = False) -> Path:
     if project:
         p = tmp_path / ".loadn" / "context_sections.json"
     else:
-        from loadn import loadn_home
+        from helmopc import loadn_home
         p = loadn_home() / "context_sections.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data), encoding="utf-8")
@@ -115,7 +115,7 @@ def test_prune_priority_constitution_survives(tmp_path, monkeypatch):
     _skill(tmp_path, "alpha")
     _skill(tmp_path, "beta")
     budget = _budget_after_dropping(ContextAssembler(tmp_path), "skills")
-    monkeypatch.setattr("loadn.core.context.CONTEXT_BUDGET_TOKENS", budget)
+    monkeypatch.setattr("helmopc.core.context.CONTEXT_BUDGET_TOKENS", budget)
     asm = ContextAssembler(tmp_path, tools=["Bash"])
     out = asm.build()
     assert "重要规则不许裁" in out                    # 宪法存活
@@ -133,7 +133,7 @@ def test_prune_order_skills_then_env(tmp_path, monkeypatch):
     (tmp_path / "CLAUDE.md").write_text("# 宪法\n规则")
     _skill(tmp_path)
     budget = _budget_after_dropping(ContextAssembler(tmp_path), "skills")
-    monkeypatch.setattr("loadn.core.context.CONTEXT_BUDGET_TOKENS", budget)
+    monkeypatch.setattr("helmopc.core.context.CONTEXT_BUDGET_TOKENS", budget)
     asm = ContextAssembler(tmp_path, tools=[])
     out = asm.build()
     assert "可用 Skills" not in out
@@ -226,7 +226,7 @@ def test_agentskills_frontmatter_shapes_tolerated(tmp_path):
     assert skills["no-name-desc"].name == "no-name-desc"   # 缺 name → 目录名
     assert skills["no-name-desc"].description == ""         # 缺 description → 空串
     # 按需加载正文不炸（Skill 工具路径）
-    from loadn.core.skills import load_skill_body
+    from helmopc.core.skills import load_skill_body
     assert "正文" in load_skill_body(skills["shaped"])
 
 

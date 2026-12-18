@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from loadn import bash_policy as bp
-from loadn.core.permissions import PermissionEngine
+from helmopc import bash_policy as bp
+from helmopc.core.permissions import PermissionEngine
 
 pytestmark = pytest.mark.skipif(
     not bp.HAVE_BASHLEX, reason="bashlex 未装（loadn[ast]）——degraded 路径由 A5-5 模拟覆盖")
@@ -98,7 +98,7 @@ def test_a5_3b_engine_skips_broken_source(tmp_path: Path, monkeypatch):
     """engine.load：bash_rules 坏源拒载，但 deny/allow 串规则不受牵连。"""
     h = tmp_path / "home"
     h.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(h))
+    monkeypatch.setenv("HELMOPC_HOME", str(h))
     (h / "settings.json").write_text(json.dumps(
         {"permissions": {"allow": ["Bash:ls *"],
                          "bash_rules": [{"prefix": ["git"], "decision": "bogus"}]}}),
@@ -114,7 +114,7 @@ def test_a5_3b_engine_skips_broken_source(tmp_path: Path, monkeypatch):
             {"prefix": ["cargo", ["build", "test"]], "decision": "allow",
              "match": ["cargo build"], "not_match": ["cargo publish"]}]}}),
         encoding="utf-8")
-    from loadn.core import trust
+    from helmopc.core import trust
     trust.admit(tmp_path)                           # 项目源过信任门（B5 语义）
     eng2 = PermissionEngine.load(tmp_path, mode="default")
     assert len(eng2.bash_rules) == 1

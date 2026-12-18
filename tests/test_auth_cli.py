@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn.cli import auth as A
+from helmopc.cli import auth as A
 
 
 @pytest.fixture(autouse=True)
@@ -34,14 +34,14 @@ def _home(tmp_path, monkeypatch):
     ws.mkdir()
     fake_home = tmp_path / "fakehome"
     fake_home.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: fake_home))
     for k in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
-              "ANTHROPIC_BASE_URL", "LOADN_API_KEY", "LOADN_BASE_URL",
-              # provider 选择也须隔离：LOADN_PROVIDER=fake（全量测试环境）
+              "ANTHROPIC_BASE_URL", "HELMOPC_API_KEY", "HELMOPC_BASE_URL",
+              # provider 选择也须隔离：HELMOPC_PROVIDER=fake（全量测试环境）
               # 会让 provider_config 以 "fake" 名取 auth.json 条目而落空
               # （顺序耦合假绿：本机全量曾因前序测试环境恰好通过）
-              "LOADN_PROVIDER", "LOADN_PROVIDER"):
+              "HELMOPC_PROVIDER", "HELMOPC_PROVIDER"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(A, "_loadn_web_bin", lambda: None)   # 默认无平台
     return home
@@ -96,7 +96,7 @@ def test_empty_token_rejected(monkeypatch, capsys):
 # ---------------------------------------------------------------- 解析链
 def test_provider_config_reads_auth(tmp_path, monkeypatch):
     _login(monkeypatch, base_url="https://gw.example/v1")
-    from loadn.providers import provider_config
+    from helmopc.providers import provider_config
     cfg = provider_config()
     assert cfg["api_key"] == "sk-test-abcdef1234"
     assert cfg["base_url"] == "https://gw.example/v1"
@@ -106,14 +106,14 @@ def test_config_json_still_wins(tmp_path, monkeypatch):
     _login(monkeypatch, token="sk-auth-side")
     (tmp_path / "home" / "config.json").write_text(
         '{"api_key": "sk-config-side"}', encoding="utf-8")
-    from loadn.providers import provider_config
+    from helmopc.providers import provider_config
     assert provider_config()["api_key"] == "sk-config-side"
 
 
 def test_provider_named_entry_only(tmp_path, monkeypatch):
     """auth.json 只吃与 provider 同名条目（openai 条目不串到 anthropic）。"""
     _login(monkeypatch, provider="openai", token="sk-oai-only")
-    from loadn.providers import provider_config
+    from helmopc.providers import provider_config
     cfg = provider_config()
     assert cfg.get("api_key") != "sk-oai-only"            # 不串味
 

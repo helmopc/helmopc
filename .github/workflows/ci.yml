@@ -76,7 +76,7 @@ jobs:
           set -o pipefail
           pytest -q --timeout=300 2>&1 | tee pytest.log
         env:
-          LOADN_PROVIDER: fake
+          HELMOPC_PROVIDER: fake
       # 失败清单上抛 annotations：公开仓 annotations 匿名 API 可读——
       # 无登录也能定位失败用例（run 38152202517 排查时日志三通道全 403 的教训）
       - name: 失败清单上抛（annotations 匿名可读）
@@ -108,9 +108,9 @@ jobs:
       - name: pytest（tee 日志供失败上抛）
         run: |
           set -o pipefail
-          pytest -q --cov=loadn --cov=loadn_webui --cov-report=term --cov-fail-under=83 2>&1 | tee pytest.log
+          pytest -q --cov=loadn --cov=helmopc_webui --cov-report=term --cov-fail-under=83 2>&1 | tee pytest.log
         env:
-          LOADN_PROVIDER: fake
+          HELMOPC_PROVIDER: fake
       - name: 失败清单上抛（annotations 匿名可读）
         if: failure()
         run: |
@@ -158,7 +158,7 @@ jobs:
           ./gitleaks detect --source . --redact -v
 
   webui:
-    # 平台全量（loadn_webui）：webui extras + 同 venv 引擎（契约对赌需要
+    # 平台全量（helmopc_webui）：webui extras + 同 venv 引擎（契约对赌需要
     # loadn console_script）。legacy 资产依赖的测试自带 skipif。
     runs-on: ubuntu-latest
     timeout-minutes: 40   # 5add728 实测 25 分钟不够（超时被杀，含浏览器安装）
@@ -190,9 +190,9 @@ jobs:
           # run 38165725116 时代底数——此后维护框架/PERF/DW 批代码量
           # 增长稀释了总盖率，单文件均 77-97% 无洞）。门禁主体在
           # coverage job（双包 83）；新增代码应带测试，稳定后收紧回 82。
-          pytest -q --cov=loadn_webui --cov-fail-under=81 2>&1 | tee pytest.log
+          pytest -q --cov=helmopc_webui --cov-fail-under=81 2>&1 | tee pytest.log
         env:
-          LOADN_PROVIDER: fake
+          HELMOPC_PROVIDER: fake
       - name: 失败清单上抛（annotations 匿名可读）
         if: failure()
         run: |
@@ -239,7 +239,7 @@ jobs:
       - run: pip install -e ".[webui,dev]"
       - run: pytest tests/test_perf_gate.py -q
         env:
-          LOADN_PROVIDER: fake
+          HELMOPC_PROVIDER: fake
   mutation:
     # M5（tests/TEST-PLAN.md §七）：突变杀伤率回归门——周跑代表性子集
     # （全套 600+ 变异按台账队列本地跑；这里只守杀伤率不回退的底线）
@@ -256,7 +256,7 @@ jobs:
       - run: pip install -e ".[webui,dev]"
       - name: 突变扫描（代表性子集）
         # 路径须与 scripts/mutate.py 的 TARGET_TESTS 键一致——canary / net_policy
-        # 已随安全平面迁入 loadn_webui/security/；旧路径文件不存在 → 脚本报
+        # 已随安全平面迁入 helmopc_webui/security/；旧路径文件不存在 → 脚本报
         # 「无结果」→ 下限门必红（与杀伤率无关）
         # 解释器：CI 没有 .venv——脚本旧缺省硬指向 .venv/bin/python，首基线即
         # FileNotFoundError，被这里的 `|| true` 吞掉、报告从未产出（定时门 11/11 红
@@ -264,11 +264,11 @@ jobs:
         # `|| true` 保留：脚本总杀伤率 <85% 时自身退出 1，判定交给下一步的逐文件门。
         run: |
           python scripts/mutate.py \
-            --files loadn_webui/security/canary.py loadn/tools/multiedit.py \
-                    loadn/core/turn_diff.py loadn_webui/security/net_policy.py \
-                    loadn/core/compactor.py loadn/core/memory.py \
-                    loadn/providers/anthropic.py \
-                    loadn/providers/cassette.py \
+            --files helmopc_webui/security/canary.py helmopc/tools/multiedit.py \
+                    helmopc/core/turn_diff.py helmopc_webui/security/net_policy.py \
+                    helmopc/core/compactor.py helmopc/core/memory.py \
+                    helmopc/providers/anthropic.py \
+                    helmopc/providers/cassette.py \
             --report reports/ci-mutation.json || true
       - name: 逐文件杀伤率下限门
         # 逐文件结果走 workflow command（::notice/::error 进 annotations，匿名 API 可读）
@@ -277,14 +277,14 @@ jobs:
         run: |
           python - <<'EOF'
           import json, os, sys
-          floors = {"loadn_webui/security/canary.py": 55,        # 台账终值 62%
-                    "loadn/tools/multiedit.py": 60,     # 71%
-                    "loadn/core/turn_diff.py": 65,      # 79%
-                    "loadn_webui/security/net_policy.py": 75,    # 82%
-                    "loadn/core/compactor.py": 60,      # 66%
-                    "loadn/core/memory.py": 50,         # 57%
-                    "loadn/providers/anthropic.py": 72, # 79%
-                    "loadn/providers/cassette.py": 55}  # 63%
+          floors = {"helmopc_webui/security/canary.py": 55,        # 台账终值 62%
+                    "helmopc/tools/multiedit.py": 60,     # 71%
+                    "helmopc/core/turn_diff.py": 65,      # 79%
+                    "helmopc_webui/security/net_policy.py": 75,    # 82%
+                    "helmopc/core/compactor.py": 60,      # 66%
+                    "helmopc/core/memory.py": 50,         # 57%
+                    "helmopc/providers/anthropic.py": 72, # 79%
+                    "helmopc/providers/cassette.py": 55}  # 63%
           path = "reports/ci-mutation.json"
           if not os.path.exists(path):
               print(f"::error::突变报告缺失（{path}）——扫描步骤没有产出任何文件的结果：看上一步日志（解释器不可用/脚本崩溃/被超时杀），不是杀伤率问题")
@@ -306,4 +306,4 @@ jobs:
           print(f"::notice::突变门：{len(floors)} 个文件全部不低于下限")
           EOF
         env:
-          LOADN_PROVIDER: fake
+          HELMOPC_PROVIDER: fake

@@ -89,7 +89,7 @@ async def test_agent_fields_in_blocks_and_sse(client, ws_root):
 
 async def test_agent_fields_in_live_snapshot(client, ws_root, monkeypatch):
     """运行中 /live 快照：items 白名单扩键后 agent 字段不丢。"""
-    monkeypatch.setenv("LOADN_FAKE_SUB_PAUSE_S", "3")
+    monkeypatch.setenv("HELMOPC_FAKE_SUB_PAUSE_S", "3")
     sess = await _create(client, title="live 快照归属")
     sid = sess["id"]
     ctrl = ws_root / sid / ".fake"
@@ -116,7 +116,7 @@ async def test_agent_fields_in_live_snapshot(client, ws_root, monkeypatch):
 
 async def test_old_blocks_without_agent_keys_ok(client):
     """旧数据回退：blocks_json 无 agent 键的会话 detail 正常返回。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
 
     sess = await _create(client, title="旧数据")
     sid = sess["id"]

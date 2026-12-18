@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 import tests.helpers as H
-from loadn.tools.base import ToolError
+from helmopc.tools.base import ToolError
 
 
 class _Registry:
@@ -64,7 +64,7 @@ def _def_md(path: Path, body: str, **fm) -> None:
 
 
 def _mk_mgr(tmp_path: Path, extra=None, provider=None, **kw):
-    from loadn.core.subagent import SubagentManager
+    from helmopc.core.subagent import SubagentManager
     return SubagentManager(
         registry=_Registry({"Echo": H.EchoTool(), **kw.pop("tools", {})}),
         provider_factory=lambda: provider or H.ScriptedProvider([]),
@@ -95,8 +95,8 @@ ls 输出 r.md。
 
 # ---------------------------------------------------------------- ①②③ 数据面
 def _legacy_db(tmp_path):
-    from loadn_webui import org as org_mod
-    from loadn_webui.db import SCHEMA
+    from helmopc_webui import org as org_mod
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(tmp_path / "t.db")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -124,9 +124,9 @@ def _legacy_db(tmp_path):
 
 
 def test_ensure_roles_backfills_duty_and_refreshes_stale_def(tmp_path, monkeypatch):
-    from loadn_webui import opc_bootstrap as ob
+    from helmopc_webui import opc_bootstrap as ob
     home = tmp_path / "home"
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     c = _legacy_db(tmp_path)
     # 模拟历史写出的陈旧 def（无职责、无 tools）
     (home / "agents").mkdir(parents=True)
@@ -154,9 +154,9 @@ def test_ensure_roles_backfills_duty_and_refreshes_stale_def(tmp_path, monkeypat
 
 
 def test_align_tools_preview_apply_idempotent(tmp_path, monkeypatch):
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     home = tmp_path / "home"
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     c = _legacy_db(tmp_path)
     before = {r["name"]: dict(r) for r in c.execute("SELECT * FROM org_employees")}
     prev = org_mod.align_tools(c, apply=False)
@@ -181,8 +181,8 @@ def test_align_tools_preview_apply_idempotent(tmp_path, monkeypatch):
 
 
 def test_upsert_employee_exec_fields(tmp_path, monkeypatch):
-    from loadn_webui import org as org_mod
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc_webui import org as org_mod
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     c = _legacy_db(tmp_path)
     dept = c.execute("SELECT id FROM org_departments WHERE name='研发部'").fetchone()["id"]
     with pytest.raises(ValueError, match="bash_mode"):
@@ -206,7 +206,7 @@ def test_upsert_employee_exec_fields(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- ④⑤ 引擎选人面
 async def test_unknown_subagent_type_is_toolerror(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
     mgr = _mk_mgr(tmp_path)
     subs = tmp_path / "sessions"
     with pytest.raises(ToolError, match="未知子代理类型/数字员工: 查无此人"):
@@ -218,23 +218,23 @@ async def test_unknown_subagent_type_is_toolerror(tmp_path: Path, monkeypatch):
 
 
 def test_type_help_compact_vs_full(tmp_path: Path, monkeypatch):
-    from loadn.core.subagent import TaskTool
+    from helmopc.core.subagent import TaskTool
     types = {"general": {}, "顾长风": {"description": "总经办·总经理（ENTJ）｜职责：统筹目标拆解与跨部门协调——数字员工（Task 指定 subagent_type=\"顾长风\" 点名派发）"}}
-    monkeypatch.setenv("LOADN_TASK_TYPE_HELP", "compact")
+    monkeypatch.setenv("HELMOPC_TASK_TYPE_HELP", "compact")
     compact = TaskTool._type_help(types)
     assert "顾长风=总经办·总经理（ENTJ）" in compact and "统筹目标拆解" not in compact
     assert "按头衔选人" in compact
-    monkeypatch.setenv("LOADN_TASK_TYPE_HELP", "full")
+    monkeypatch.setenv("HELMOPC_TASK_TYPE_HELP", "full")
     full = TaskTool._type_help(types)
     assert "统筹目标拆解" in full
-    monkeypatch.delenv("LOADN_TASK_TYPE_HELP")
+    monkeypatch.delenv("HELMOPC_TASK_TYPE_HELP")
     assert "统筹目标拆解" in TaskTool._type_help(types), "缺省 full（CLI 直跑兼容）"
     assert "随机指派" not in TaskTool._type_help(types), "池取名已是 FIFO，文案同步"
 
 
 # ---------------------------------------------------------------- ⑥ 交接契约
 def test_handoff_check_rules(tmp_path: Path):
-    from loadn.core.handoff import check
+    from helmopc.core.handoff import check
     (tmp_path / "artifacts").mkdir()
     (tmp_path / "artifacts" / "r.md").write_text("x", encoding="utf-8")
     ok = check(GOOD_HANDOFF.format(root=tmp_path), root=tmp_path)
@@ -255,16 +255,16 @@ def test_handoff_check_rules(tmp_path: Path):
 
 
 async def test_task_handoff_header_and_agent_run_event(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
     (tmp_path / "artifacts").mkdir()
     (tmp_path / "artifacts" / "r.md").write_text("x", encoding="utf-8")
     _def_md(tmp_path / ".claude" / "agents" / "交接员.md", "按契约交付。", name="交接员",
             handoff="five_section", max_turns="30", risk_tier="R1")
-    from loadn.core.agent_defs import load_agent_defs
+    from helmopc.core.agent_defs import load_agent_defs
     extra = load_agent_defs(tmp_path, home=tmp_path / "n")
     assert extra["交接员"]["handoff"] == "five_section"
     assert extra["交接员"]["max_turns"] == 30 and extra["交接员"]["risk_tier"] == "R1"
-    from loadn.core.subagent import HANDOFF_TEMPLATE, SubagentManager
+    from helmopc.core.subagent import HANDOFF_TEMPLATE, SubagentManager
     prov = H.ScriptedProvider([H.text_round(GOOD_HANDOFF.format(root=tmp_path))])
     mgr = SubagentManager(registry=_Registry({"Echo": H.EchoTool()}),
                           provider_factory=lambda: prov, cwd=tmp_path,
@@ -302,11 +302,11 @@ async def test_task_handoff_header_and_agent_run_event(tmp_path: Path, monkeypat
 
 # ---------------------------------------------------------------- ⑦⑧ 执行面
 async def test_task_timeout_returns_partial_and_max_turns(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
     _def_md(tmp_path / ".claude" / "agents" / "慢郎中.md", "慢。", name="慢郎中", tools="Echo", max_turns="2")
-    from loadn.core.agent_defs import load_agent_defs
+    from helmopc.core.agent_defs import load_agent_defs
     extra = load_agent_defs(tmp_path, home=tmp_path / "n")
-    from loadn.core.subagent import SubagentManager
+    from helmopc.core.subagent import SubagentManager
     # 第一轮：正文 + 调 Echo；第二轮起长睡 → 0.6s 超时 → 部分成果含「中途进展」
     r1 = [*H.text_round("中途进展")[:-1], *H.tool_round("t1", "Echo", {"msg": "x"})][:-1] + [
         H.Chunk(kind="stop", usage={"input_tokens": 1, "output_tokens": 1}, stop_reason="tool_use")]
@@ -354,12 +354,12 @@ async def test_task_timeout_returns_partial_and_max_turns(tmp_path: Path, monkey
 
 
 async def test_bash_readonly_gate_in_subagent(tmp_path: Path, monkeypatch):
-    from loadn.tools.bash import BashTool
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
+    from helmopc.tools.bash import BashTool
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
     _def_md(tmp_path / ".claude" / "agents" / "分析师.md", "只读分析。", name="分析师",
             tools="Bash", bash="readonly", risk_tier="R1")
-    from loadn.core.agent_defs import load_agent_defs
-    from loadn.core.subagent import SubagentManager
+    from helmopc.core.agent_defs import load_agent_defs
+    from helmopc.core.subagent import SubagentManager
     extra = load_agent_defs(tmp_path, home=tmp_path / "n")
     assert extra["分析师"]["bash"] == "readonly"
     rounds = [[*H.tool_round("w", "Bash", {"command": "echo hi > out.txt"}),
@@ -379,7 +379,7 @@ async def test_bash_readonly_gate_in_subagent(tmp_path: Path, monkeypatch):
 
 # ---------------------------------------------------------------- ⑨⑩ 门与并发
 def test_team_gate_evaluate(tmp_path: Path):
-    from loadn.core.team_gate import evaluate
+    from helmopc.core.team_gate import evaluate
     # 未拆解的小事：放行
     assert evaluate(cwd=tmp_path, dispatch_log=[], final_text="做完了") is None
     # 派了单没任务单 → 打回
@@ -417,10 +417,10 @@ def test_team_gate_evaluate(tmp_path: Path):
 
 async def test_loop_runs_task_batch_concurrently(tmp_path: Path, monkeypatch):
     """同一条 assistant 消息里两个 Task：并发（耗时 < 串行和）；结果按原序回填。"""
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.core.subagent import SubagentManager, TaskTool
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.core.subagent import SubagentManager, TaskTool
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
     slow = SlowProvider([H.text_round("子结果"), H.text_round("子结果")], delay=0.4)
     mgr = SubagentManager(registry=_Registry({}), provider_factory=lambda: slow,
                           cwd=tmp_path, session_id="sess", home=tmp_path)
@@ -456,12 +456,12 @@ async def test_loop_runs_task_batch_concurrently(tmp_path: Path, monkeypatch):
 
 
 async def test_team_gate_in_loop_nudges(tmp_path: Path, monkeypatch):
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.core.subagent import SubagentManager, TaskTool
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
-    monkeypatch.setenv("LOADN_TEAM_GATE", "1")
-    monkeypatch.delenv("LOADN_TEAM_REVIEW_DONE", raising=False)
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.core.subagent import SubagentManager, TaskTool
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_TEAM_GATE", "1")
+    monkeypatch.delenv("HELMOPC_TEAM_REVIEW_DONE", raising=False)
     mgr = SubagentManager(registry=_Registry({}), provider_factory=lambda: H.ScriptedProvider([]),
                           cwd=tmp_path, session_id="sess", home=tmp_path)
     prov = H.ScriptedProvider([
@@ -478,7 +478,7 @@ async def test_team_gate_in_loop_nudges(tmp_path: Path, monkeypatch):
     assert any("任务单先行" in str(getattr(b, "text", "")) for m in second for b in m.content), \
         "续战提示应注入为 user 消息"
     # 未派单且无任务单：直接放行
-    monkeypatch.setenv("LOADN_TEAM_GATE", "1")
+    monkeypatch.setenv("HELMOPC_TEAM_GATE", "1")
     prov2 = H.ScriptedProvider([H.text_round("小事直接做")])
     core2 = AgentCore(provider=prov2, tools={}, session=SessionManager.create(tmp_path),
                       cwd=tmp_path, settings=LoopSettings(max_turns=3))
@@ -488,13 +488,13 @@ async def test_team_gate_in_loop_nudges(tmp_path: Path, monkeypatch):
 
 # ---------------------------------------------------------------- ⑪ 预算 / defs
 async def test_budget_exhausted_blocks_dispatch(tmp_path: Path, monkeypatch):
-    from loadn.core.subagent import SubagentManager, TaskTool, TeamBudget
-    monkeypatch.setenv("LOADN_TEAM_BUDGET", json.dumps({"max_dispatch": 3, "used_dispatch": 3}))
+    from helmopc.core.subagent import SubagentManager, TaskTool, TeamBudget
+    monkeypatch.setenv("HELMOPC_TEAM_BUDGET", json.dumps({"max_dispatch": 3, "used_dispatch": 3}))
     mgr = SubagentManager(registry=_Registry({}), provider_factory=lambda: H.ScriptedProvider([]),
                           cwd=tmp_path, session_id="s", home=tmp_path)
     with pytest.raises(ToolError, match="预算已用尽"):
         await TaskTool(mgr).execute({"prompt": "x"}, None)
-    monkeypatch.setenv("LOADN_TEAM_BUDGET", json.dumps({"max_dispatch": 10, "used_dispatch": 8}))
+    monkeypatch.setenv("HELMOPC_TEAM_BUDGET", json.dumps({"max_dispatch": 10, "used_dispatch": 8}))
     mgr2 = SubagentManager(registry=_Registry({}), provider_factory=lambda: H.ScriptedProvider([]),
                            cwd=tmp_path, session_id="s", home=tmp_path)
     out = await mgr2.task("x", emit=None)
@@ -505,7 +505,7 @@ async def test_budget_exhausted_blocks_dispatch(tmp_path: Path, monkeypatch):
 
 
 def test_agent_defs_exec_keys(tmp_path: Path):
-    from loadn.core.agent_defs import load_agent_defs
+    from helmopc.core.agent_defs import load_agent_defs
     _def_md(tmp_path / ".claude" / "agents" / "全键.md", "x", name="全键", **{
         "max_turns": "120", "permission_mode": "default", "disallowedTools": "WebFetch, WebSearch",
         "bash": "readonly", "risk_tier": "r3", "handoff": "five_section"})
@@ -522,8 +522,8 @@ def test_agent_defs_exec_keys(tmp_path: Path):
 
 # ---------------------------------------------------------------- ⑫ 派发账
 def test_agent_runs_record_and_stats(tmp_path):
-    from loadn_webui import org as org_mod
-    from loadn_webui.db import SCHEMA
+    from helmopc_webui import org as org_mod
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(tmp_path / "t.db")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -548,8 +548,8 @@ def test_agent_runs_record_and_stats(tmp_path):
 
 
 async def test_org_api_tools_align_and_flags(client, tmp_path, monkeypatch):
-    from loadn_webui import db as db_mod
-    from loadn_webui import org as org_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import org as org_mod
     with db_mod.conn() as c:
         if c.execute("SELECT COUNT(*) FROM org_employees").fetchone()[0]:
             c.execute("DELETE FROM org_employees")
@@ -570,8 +570,8 @@ async def test_org_api_tools_align_and_flags(client, tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- ⑬ TeamTask 工具 / 看板路由
 async def test_team_task_tool_lifecycle(tmp_path: Path):
-    from loadn.core.team_gate import evaluate
-    from loadn.core.team_task import TeamTaskTool, load_tasks, render_md
+    from helmopc.core.team_gate import evaluate
+    from helmopc.core.team_task import TeamTaskTool, load_tasks, render_md
     tool = TeamTaskTool(tmp_path)
     out = await tool.execute({"action": "create", "id": "T1", "owner": "林知夏",
                               "title": "写 PRD", "contract": "artifacts/prd.md：含用户故事与验收"}, None)
@@ -607,8 +607,8 @@ async def test_team_task_tool_lifecycle(tmp_path: Path):
 
 
 async def test_team_routes_and_org_flags(client, tmp_path):
-    from loadn_webui import db as db_mod
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import workspace as ws_mod
     r = await client.post("/api/sessions", json={"title": "团队看板测试", "profile": "team"})
     assert r.status_code == 200, r.text
     sid = r.json()["session"]["id"]
@@ -619,7 +619,7 @@ async def test_team_routes_and_org_flags(client, tmp_path):
         "|---|---|---|---|---|---|---|\n| T1 | 陈默 | 写 A | a.md | 周砚 | — | doing |\n",
         encoding="utf-8")
     with db_mod.conn() as c:
-        from loadn_webui import org as org_mod
+        from helmopc_webui import org as org_mod
         org_mod.record_agent_run(c, {"session_id": sid, "turn_id": 1, "prompt_hash": "h1",
                                      "agent_name": "陈默", "subagent_type": "陈默", "status": "running"})
     board = (await client.get(f"/api/team/tasks?sid={sid}")).json()
@@ -639,7 +639,7 @@ async def test_team_routes_and_org_flags(client, tmp_path):
 async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, monkeypatch):
     """Task(team_task=…)：派单即 doing；回传按结果自动 review/blocked/失败记 note；
     subagent_end 带 team_task；同一员工一轮内再次派发名字不加 ·N（身份=turn+sub_N）。"""
-    from loadn.core.team_task import TeamTaskTool, load_tasks
+    from helmopc.core.team_task import TeamTaskTool, load_tasks
     tool = TeamTaskTool(tmp_path)
     await tool.execute({"action": "create", "id": "T1", "owner": "林知夏", "title": "写 PRD",
                         "contract": "artifacts/prd.md"}, None)
@@ -647,8 +647,8 @@ async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, mon
                         "contract": "评审结论"}, None)
     _def_md(tmp_path / ".claude" / "agents" / "林知夏.md", "写 PRD。", name="林知夏", handoff="five_section")
     _def_md(tmp_path / ".claude" / "agents" / "周砚.md", "评审。", name="周砚", handoff="five_section")
-    from loadn.core.agent_defs import load_agent_defs
-    from loadn.core.subagent import SubagentManager
+    from helmopc.core.agent_defs import load_agent_defs
+    from helmopc.core.subagent import SubagentManager
     extra = load_agent_defs(tmp_path, home=tmp_path / "n")
     (tmp_path / "artifacts").mkdir()
     (tmp_path / "artifacts" / "r.md").write_text("x", encoding="utf-8")   # GOOD_HANDOFF 的交付物路径
@@ -679,7 +679,7 @@ async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, mon
     t2 = next(t for t in load_tasks(tmp_path) if t["id"] == "T2")
     assert t2["status"] == "blocked" and "阻塞" in t2["note"]
     # 派单失败（超时）→ 回 todo（doing⇔有派单在跑）+ note 记失败；不存在的任务不再静默
-    from loadn.core import team_task as _tt
+    from helmopc.core import team_task as _tt
     assert _tt.on_result(tmp_path, "T2", "timeout", None, False, "周砚") == "todo"
     assert "派单失败：timeout" in next(t for t in load_tasks(tmp_path) if t["id"] == "T2")["note"]
     assert _tt.first_line_blocked("[handoff ok]\n## 结论\n阻塞：缺数据") is False
@@ -690,11 +690,11 @@ async def test_team_task_linkage_and_no_suffix_for_employees(tmp_path: Path, mon
 
 
 async def test_timeline_and_calendar_routes(client):
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     r = await client.post("/api/sessions", json={"title": "日历测试", "profile": "team"})
     sid = r.json()["session"]["id"]
     with db_mod.conn() as c:
-        from loadn_webui import org as org_mod
+        from helmopc_webui import org as org_mod
         _dt = __import__("datetime")
         now = _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds")   # 生产口径：webui 时间戳=UTC 带时区
         org_mod.record_agent_run(c, {"session_id": sid, "turn_id": 1, "prompt_hash": "h", "agent_name": "陈默",
@@ -719,10 +719,10 @@ def test_team_gate_skips_subagent_session(tmp_path: Path, monkeypatch):
     仅 1 次落盘）：评审员按要求 Read+Write 后发出五节终稿，门读 lead 工作区任务单看到评审员
     自己的任务 doing（派单即置 doing）→ 打回续战；子代理工具集里没有 TeamTask 根本无法合规
     → 空耗轮次到上限，有效结果按失败记账。lead 自己仍照常把关；resume 也恢复 parent。"""
-    from loadn.core.loop import AgentCore, LoopSettings, TurnSummary
-    from loadn.core.session import SessionManager
-    monkeypatch.setenv("LOADN_TEAM_GATE", "1")
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc.core.loop import AgentCore, LoopSettings, TurnSummary
+    from helmopc.core.session import SessionManager
+    monkeypatch.setenv("HELMOPC_TEAM_GATE", "1")
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     (tmp_path / "work" / "team").mkdir(parents=True)
     (tmp_path / "work" / "team" / "tasks.json").write_text(
         json.dumps({"tasks": [{"id": "T29", "title": "独立评审", "status": "doing"}]}),
@@ -746,8 +746,8 @@ def test_team_gate_skips_subagent_session(tmp_path: Path, monkeypatch):
 async def test_on_result_max_turns_with_valid_handoff_counts_as_delivered(tmp_path: Path):
     """兜底：error_max_turns 但五节交接合规 → 看板按已交付记账（看板跟踪的是交付，不是引擎
     终止形态）；agent_runs 仍如实记 error_max_turns。契约未过/未校验照旧按失败。"""
-    from loadn.core import team_task as _tt
-    from loadn.core.team_task import TeamTaskTool, load_tasks
+    from helmopc.core import team_task as _tt
+    from helmopc.core.team_task import TeamTaskTool, load_tasks
     tool = TeamTaskTool(tmp_path)
     await tool.execute({"action": "create", "id": "T1", "owner": "陈默", "title": "写 A",
                         "contract": "a.md"}, None)

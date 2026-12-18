@@ -1,8 +1,8 @@
 # PROTOCOL v1 — HelmOPC 引擎 ↔ HelmOPC webui 唯一接口
 
-本文档是引擎（`helmopc` 包）与平台（`loadn_webui` 包）之间**唯一**的接口契约。
+本文档是引擎（`helmopc` 包）与平台（`helmopc_webui` 包）之间**唯一**的接口契约。
 两个包同仓不同进程：webui 永远以子进程 + stream-json 方式驱动引擎，
-`loadn_webui` 代码禁止 `import loadn.core`（CI 架构测试强制，tests/test_architecture.py）。
+`helmopc_webui` 代码禁止 `import loadn.core`（CI 架构测试强制，tests/test_architecture.py）。
 
 版本：**v1**（2026-09-22，如实固化现行行为，无破坏性变更）。
 改契约 = 独立 PR + 本文件 bump + `tests/contract/` 双侧测试同步。
@@ -29,11 +29,11 @@ helmopc -p --verbose --output-format stream-json \
 - `--` 终结符恒插在 PROMPT 之前：以 `-` 开头的单词消息不被 argparse 当 flag
   劫持；全部旗标位于 `--` 之前（契约测试锁定 `--disallowedTools` 在 `--` 前，
   tests/contract/test_contract_loadn.py）。argv[-1]=PROMPT 契约不变。
-- 引擎另有、webui 现不传的旗标（仅经 `engines.loadn.extra_args` 配置透传）：
+- 引擎另有、webui 现不传的旗标（仅经 `engines.helmopc.extra_args` 配置透传）：
   `--fork`（配 `--resume`：复制到新会话 id）、`--yolo`（`--dangerously-skip-permissions`
   别名）、`--append-system-prompt`、`--grind` / `--budget-minutes`（死磕完工自检）、
   `--no-plan`（禁用并行拆分调度，直跑）、`--protocol v1|v2`（§7）。真源
-  `loadn/cli/main.py build_parser`。
+  `helmopc/cli/main.py build_parser`。
 - stream-json 输出必须伴 `-p`（无头模式），否则引擎 exit 2。
 - `--dangerously-skip-permissions --permission-mode bypassPermissions`：执行面
   权限由平台策略层（W1 policy，模型之外）接管，引擎侧全放行。
@@ -43,9 +43,9 @@ helmopc -p --verbose --output-format stream-json \
 - `--task-timeout SECONDS`（可选，v1 纯增量，2026-12-15）：Task 子代理单次超时。
   webui 侧真源 `TurnCall.task_timeout_s`（档案 `task_timeout_s` / 会话
   `params.task_timeout_s` 合流）；**未配置不传**——缺省路径零漂移，控制面经
-  `engines.loadn.bin` / `LOADN_ENGINE_BIN` 指到不认该旗标的旧引擎也不受影响。
+  `engines.helmopc.bin` / `HELMOPC_ENGINE_BIN` 指到不认该旗标的旧引擎也不受影响。
   引擎侧优先级：Task 入参 `timeout_s`（只能调小）> 本旗标 > 环境变量
-  `LOADN_TASK_TIMEOUT_S` > 缺省 3600。**HelmOPC 特有**；双侧对赌
+  `HELMOPC_TASK_TIMEOUT_S` > 缺省 3600。**HelmOPC 特有**；双侧对赌
   `tests/contract/test_contract_loadn.py::test_protocol_task_timeout_contract`。
 - `--disallowedTools <name>`（可重复，claude CLI 同名同义）：工具黑名单
   四层同拒——内建/MCP 工具面不注入、ToolSearch 延迟索引不广告、物化即拒
@@ -67,8 +67,8 @@ helmopc -p --verbose --output-format stream-json \
 | `subagent_thinking` / `subagent_text` | 软 | HelmOPC 特有、纯增量（旧宿主不识即跳过；**未收录 manifest**，无 since/durable 位）。`{session_id, n, text}`，thinking 另携 `cum`（累计字数）——webui 渲染「子N 思考中… 已 N 字」折叠卡（engine.py `_consume`） |
 | **`result`** | **硬** | 必含 `usage` / `modelUsage`（每模型 costUSD）/ `num_turns` / `total_cost_usd` / `subtype` / `session_id`；另恒携 `result`（终文）与 `duration_ms` |
 
-真源：`loadn/cli/stream_json.py StreamJsonEmitter`（唯一出口）；契约白名单
-`tests/contract/test_contract_loadn.py`（8 类）与 `loadn/protocol/manifest.json`。
+真源：`helmopc/cli/stream_json.py StreamJsonEmitter`（唯一出口）；契约白名单
+`tests/contract/test_contract_loadn.py`（8 类）与 `helmopc/protocol/manifest.json`。
 
 判死兜底信号之一：15s 内 exit 1 且无 usage → webui 判 fresh 会话秒拒。
 
@@ -83,11 +83,11 @@ Task 工具（SubagentManager）在 `assistant`/`user` 事件里以三段形状�
 | 结束卡 | `user` → `tool_result` | `tool_use_id="sub_N"`、`content=text≤2000`、`is_error=(subtype≠success)` |
 
 - `agent_name`（v1.1 起）：引擎取名三级——点名数字员工名（org def 命中）直用
-  → `$LOADN_HOME/temp_pool.json` 临时工池按文件序 FIFO（webui 单写者按最久未
+  → `$HELMOPC_HOME/temp_pool.json` 临时工池按文件序 FIFO（webui 单写者按最久未
   出勤重排：recruit/retire/宿主出勤回写 `used_at`；文件同时带 `profiles`
   {mbti, traits, brief}，引擎据此给池工注入人设）→ 池空回落 `AGENT_NAME_POOL`
-  （`loadn/constants.py`）确定性轮转；回合内撞名追加 `·N` 后缀
-  （`loadn/core/subagent.py _pick_name`）——供宿主 UI 拟人展示，任务记录
+  （`helmopc/constants.py`）确定性轮转；回合内撞名追加 `·N` 后缀
+  （`helmopc/core/subagent.py _pick_name`）——供宿主 UI 拟人展示，任务记录
   `/api/org/tasks` 按基名归一。缺该键的旧流按 `子N` 回退展示。
 - `子N·` 前缀与 `sub_N` id 体系是归属配对的唯一约定，**不随版本变更**。
 - 原生事件 `subagent_end`（v1.2 增补，纯增量，2026-12-16 团队复查；旧宿主不识即跳过）：在结束卡之前
@@ -135,14 +135,14 @@ effort_flag` 是 webui `engines/base.py` 的适配器知识。PROTOCOL 附表：
 | `--no-compact` | ✗ | ✓ | ✗ |
 | `--task-timeout` | ✗ | ✓（未配置不传） | ✗ |
 | `--disallowedTools` | ✓ | ✓ | ✗（env 通道注入 OPENCODE 配置） |
-| transcript 判死 | `~/.claude/projects/*/<uuid>.jsonl` glob | `~/.loadn/sessions/<id>/transcript.jsonl`（`LOADN_HOME` 可覆盖） | ✗（仅 stdout+硬超时） |
+| transcript 判死 | `~/.claude/projects/*/<uuid>.jsonl` glob | `~/.loadn/sessions/<id>/transcript.jsonl`（`HELMOPC_HOME` 可覆盖） | ✗（仅 stdout+硬超时） |
 
 opencode 配置经 `OPENCODE_CONFIG_CONTENT` env 注入（方言差异详见
 engines/opencode.py 适配器；NDJSON→stream-json 状态适配，result 恒在 finalize 合成）。
 
 ## 5. 插话 steer（v1 = env 通道，如实固化）
 
-- env `LOADN_STEER_FILE` 显式指定 NDJSON 文件路径——**不进 argv，引擎不猜
+- env `HELMOPC_STEER_FILE` 显式指定 NDJSON 文件路径——**不进 argv，引擎不猜
   workspace 约定**。旧名 `HAHANESS_STEER_FILE` fallback **已退役**（rev19 品牌
   统一：仅设旧名时插话不被消费，契约测试锁定 `test_protocol_steer_env_legacy_fallback`）。
 - webui（engine.py）向该文件逐行 append `{"ts","text"}`；每个会话独立文件
@@ -159,7 +159,7 @@ engines/opencode.py 适配器；NDJSON→stream-json 状态适配，result 恒�
 ## 6. 判死兜底（v1 = 家目录约定探测）
 
 - claude：`~/.claude/projects/*/<uuid>.jsonl` 的 mtime。
-- HelmOPC：`$LOADN_HOME/sessions/<uuid>/transcript.jsonl` 的 mtime。
+- HelmOPC：`$HELMOPC_HOME/sessions/<uuid>/transcript.jsonl` 的 mtime。
 - `--transcript-path` argv **现状不存在**（v1.1 演进候选：显式传出协商，
   摆脱家目录耦合）。
 - 通用兜底：stdout 静默 + 硬超时（timeout_s）。
@@ -178,14 +178,14 @@ HelmOPC 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持�
 
 | env | 语义 | 默认 | 旧名 fallback |
 |---|---|---|---|
-| `LOADN_HOME` | 引擎数据根（sessions/transcript/session.db） | `~/.loadn`（首启从 `~/.agent` 自动搬迁） | `HAHANESS_HOME`（已退役，rev19） |
-| `LOADN_STEER_FILE` | 插话文件（§5） | —（缺省即功能关闭） | `HAHANESS_STEER_FILE`（已退役，rev19） |
-| `LOADN_PROVIDER` | provider 覆盖（fake/anthropic/…） | — | `HAHANESS_PROVIDER`（已退役，rev19） |
-| `LOADN_STEALTH` | GLM 通道 CC 伪装 | — | `HAHANESS_STEALTH`（已退役，rev19） |
-| `LOADN_BASE_URL` / `LOADN_API_KEY` | webui `engines.loadn.base_url` / `api_key` 配置经 spawn env 注入引擎（`engines/loadn.py build_env`） | — | — |
-| `LOADN_WEBUI_HOME` | **平台**数据根（DB/workspace/config） | `~/.loadn-data`（`loadn_webui/config.py ROOT`） | — |
-| `LOADN_USER_MEMORY` | 用户级跨项目记忆域（P4：`_user/` 全局域，注入 `[user-memory]` 段；归属=第一人称偏好词表∧无项目指称） | `on` | — |
-| `LOADN_MCP_LAZY_TOOL_THRESHOLD` | MCP 工具懒加载阈值：单 server 工具数超此值只注入 ToolSearch 索引（enum=name+首句@server），经其按需物化；`0`=关 | `15` | — |
+| `HELMOPC_HOME` | 引擎数据根（sessions/transcript/session.db） | `~/.loadn`（首启从 `~/.agent` 自动搬迁） | `HAHANESS_HOME`（已退役，rev19） |
+| `HELMOPC_STEER_FILE` | 插话文件（§5） | —（缺省即功能关闭） | `HAHANESS_STEER_FILE`（已退役，rev19） |
+| `HELMOPC_PROVIDER` | provider 覆盖（fake/anthropic/…） | — | `HAHANESS_PROVIDER`（已退役，rev19） |
+| `HELMOPC_STEALTH` | GLM 通道 CC 伪装 | — | `HAHANESS_STEALTH`（已退役，rev19） |
+| `HELMOPC_BASE_URL` / `HELMOPC_API_KEY` | webui `engines.helmopc.base_url` / `api_key` 配置经 spawn env 注入引擎（`engines/loadn.py build_env`） | — | — |
+| `HELMOPC_WEBUI_HOME` | **平台**数据根（DB/workspace/config） | `~/.loadn-data`（`helmopc_webui/config.py ROOT`） | — |
+| `HELMOPC_USER_MEMORY` | 用户级跨项目记忆域（P4：`_user/` 全局域，注入 `[user-memory]` 段；归属=第一人称偏好词表∧无项目指称） | `on` | — |
+| `HELMOPC_MCP_LAZY_TOOL_THRESHOLD` | MCP 工具懒加载阈值：单 server 工具数超此值只注入 ToolSearch 索引（enum=name+首句@server），经其按需物化；`0`=关 | `15` | — |
 
 两类 HOME 语义不同（引擎 vs 平台），spawn 传递时互不污染。
 
@@ -195,7 +195,7 @@ HelmOPC 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持�
 
 **启用**：`helmopc --protocol v2`（默认 v1——旧宿主零感知，v2 是纯增量）。
 
-### 7.1 事件清单（`loadn/protocol/manifest.json`，代码侧 `loadn.protocol`）
+### 7.1 事件清单（`helmopc/protocol/manifest.json`，代码侧 `loadn.protocol`）
 
 每事件三维声明（opencode event-manifest 同构）：
 - `since`：引入版本（1 或 2）
@@ -231,7 +231,7 @@ v2 事件在 v1 流的映射：`tool_use_failure`→`user`（既有回填行为�
 
 - 直连（现状）：宿主 spawn `helmopc -p --output-format stream-json`，事件流
   走 stdout。
-- daemon：`helmopc daemon` 监听 `$LOADN_HOME/var/engine.sock`（0600）；
+- daemon：`helmopc daemon` 监听 `$HELMOPC_HOME/var/engine.sock`（0600）；
   连接级 token 写 `var/engine.token`（0600）。attach 首行
   `{"auth": token, "session_id": sid}`；其后每行 `{"type":"run","prompt":…}`
   为一个 turn 请求，事件流回写该连接并镜像同会话其他连接。
@@ -241,6 +241,6 @@ v2 事件在 v1 流的映射：`tool_use_failure`→`user`（既有回填行为�
 - 请求行：`{"type":"run","prompt":…}`=一个 turn；`{"type":"detach"}`=主动断开。
 - 断连语义：连接断开→引擎收尾当前 turn 后挂起（AgentCore 存活，cache
   warmer 全量生效——P1-6 的长命进程前提）；重连同 sid 续作。
-- 桥：`helmopc daemon-bridge`（env `LOADN_ENGINE_SOCK`）——宿主 spawn 桥
+- 桥：`helmopc daemon-bridge`（env `HELMOPC_ENGINE_SOCK`）——宿主 spawn 桥
   替代直接 spawn 引擎，视角仍是 stdin/stdout NDJSON 子进程（codex
   stdio-to-uds 同构）。

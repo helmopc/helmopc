@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from loadn.core import cache_warmer as cw
-from loadn.core.cache_warmer import CacheWarmer, evaluate, warming_delay_s
-from loadn.providers.fake import FakeProvider
+from helmopc.core import cache_warmer as cw
+from helmopc.core.cache_warmer import CacheWarmer, evaluate, warming_delay_s
+from helmopc.providers.fake import FakeProvider
 
 pytestmark = [pytest.mark.coverage("engine.warmer")]
 
@@ -43,8 +43,8 @@ class FakeSleep:
 
 def _fake_replay_provider():
     """每轮：一个 text chunk + 带 usage 的 stop chunk（重放成功形态）。"""
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _DEFAULT_USAGE, _fake_model, _stop_chunk
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _DEFAULT_USAGE, _fake_model, _stop_chunk
     fp = FakeProvider([[Chunk(kind="text_delta", text="ok"),
                         _stop_chunk(_DEFAULT_USAGE, "end_turn", _fake_model())]])
 
@@ -157,7 +157,7 @@ async def test_not_replayable_never_fires():
 
 async def test_disabled_by_env(monkeypatch):
     fp, replay = _fake_replay_provider()
-    monkeypatch.setenv("LOADN_CACHE_WARM", "0")
+    monkeypatch.setenv("HELMOPC_CACHE_WARM", "0")
     clock = FakeClock()
     warmer = CacheWarmer(replay_fn=replay, model="claude-sonnet-4-6",
                          record_usage=lambda u: None,

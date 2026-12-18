@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from loadn_webui.claude_runner import (
+from helmopc_webui.claude_runner import (
     _parent_is_server,
     _Sink,
     pid_alive_for_turn,
@@ -41,7 +41,7 @@ def _reap():
 
 
 def test_parent_is_server_by_cmdline(_reap):
-    serve = _spawn("loadn_webui", "serve", "--port", "8792")   # webui 模块名 + serve
+    serve = _spawn("helmopc_webui", "serve", "--port", "8792")   # webui 模块名 + serve
     _reap.append(serve)
     serve2 = _spawn("loadn", "serve", "--port", "1")          # 引擎长名带 serve：保守视为在管（不收尸）
     _reap.append(serve2)
@@ -65,7 +65,7 @@ def test_parent_is_server_by_cmdline(_reap):
 
 def test_pid_alive_for_turn_env_marker(_reap):
     """environ 带 TURN_ID 才算本 turn 的进程（防 pid 复用误判）。"""
-    child = _spawn("any-worker", env_extra={"LOADN_TURN_ID": "707"})
+    child = _spawn("any-worker", env_extra={"HELMOPC_TURN_ID": "707"})
     _reap.append(child)
     time.sleep(0.2)
     assert pid_alive_for_turn(child.pid, 707) is True

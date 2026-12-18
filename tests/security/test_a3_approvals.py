@@ -19,7 +19,7 @@ from datetime import UTC
 
 import pytest_asyncio
 
-from loadn_webui.security import approve
+from helmopc_webui.security import approve
 
 
 @pytest_asyncio.fixture()
@@ -107,7 +107,7 @@ async def test_api_full_flow(client, sid):
 
 async def test_admin_deny_any_session(client, sid, monkeypatch):
     """>>> admin 驳回他人会话的待审：放行（管理面止损），decided_by=admin 入审计。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     r = await client.post(f"/api/sessions/{sid}/approvals",
                           json={"action_type": "mail_send",
                                 "params": {"to": "x@y.z", "subject": "s"}})
@@ -126,13 +126,13 @@ async def test_admin_deny_any_session(client, sid, monkeypatch):
 
 async def test_plain_user_deny_others_404(client, sid, monkeypatch):
     """>>> 否定路径对赌：普通用户驳回他人会话待审 → 404（存在性不暴露）。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     r = await client.post(f"/api/sessions/{sid}/approvals",
                           json={"action_type": "mail_send",
                                 "params": {"to": "x@y.z", "subject": "s"}})
     aid = r.json()["id"]
     # 会话属主设为别人（owner_id=99），当前用户 id=7
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         c.execute("UPDATE sessions SET owner_id=99 WHERE id=?", (sid,))
     monkeypatch.setattr(ua, "current_user",
@@ -152,8 +152,8 @@ async def test_a3_gate_enforce_blocks_without_code(client, sid, monkeypatch, cap
     """
     from types import SimpleNamespace
 
-    from loadn_webui import cli as cli_mod
-    from loadn_webui.config import CONFIG
+    from helmopc_webui import cli as cli_mod
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "approval_enforce", "enforce")
     args = SimpleNamespace(confirm="", request_approval="")
     gate = await cli_mod._approval_gate(
@@ -167,8 +167,8 @@ async def test_a3_gate_warn_mode_audits_and_passes(client, sid, monkeypatch):
     """双轨期 warn：无门径放行 + 审计告警留痕（返回 None=放行）。"""
     from types import SimpleNamespace
 
-    from loadn_webui import cli as cli_mod
-    from loadn_webui.config import CONFIG
+    from helmopc_webui import cli as cli_mod
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "approval_enforce", "warn")
     args = SimpleNamespace(confirm="", request_approval="")
     gate = await cli_mod._approval_gate(
@@ -179,12 +179,12 @@ async def test_a3_gate_warn_mode_audits_and_passes(client, sid, monkeypatch):
 async def test_a3_cli_confirm_with_wrong_code_rejected(client, sid, server_url,
                                                        monkeypatch):
     """A3 CLI 码通道：--confirm 码错 → exit 2（真子进程，走 API）。"""
-    from loadn_webui.security import approve as approve_mod
+    from helmopc_webui.security import approve as approve_mod
     _cli_env(server_url, sid, monkeypatch)
     a = approve_mod.create(sid, "mail_send", {"to": "x@y.z", "subject": "s"})
     approve_mod.decide(a["id"], True)
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui", "r", "mail",
+        [sys.executable, "-m", "helmopc_webui", "r", "mail",
          "--to", "x@y.z", "--subject", "s", "--confirm", "999999"],
         capture_output=True, text=True, timeout=60, env={**os.environ})
     assert p.returncode == 2
@@ -192,14 +192,14 @@ async def test_a3_cli_confirm_with_wrong_code_rejected(client, sid, server_url,
 
 
 def _cli_env(server_url, sid, monkeypatch):
-    monkeypatch.setenv("LOADN_API_BASE", server_url)
-    monkeypatch.setenv("LOADN_SESSION_ID", sid)
+    monkeypatch.setenv("HELMOPC_API_BASE", server_url)
+    monkeypatch.setenv("HELMOPC_SESSION_ID", sid)
 
 
 async def test_a3_cli_request_approval_pends_then_expires(client, sid, server_url,
                                                           monkeypatch):
     """A3：--request-approval 挂起；无人裁决 → fail-closed 不执行。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "approval_enforce", "warn")
     _cli_env(server_url, sid, monkeypatch)
     # TTL 压短：直接建一条 1s TTL 的（走 API），CLI 挂起轮询同一状态机
@@ -216,7 +216,7 @@ def test_r3_consume_concurrent_single_execution(tmp_path):
     IMMEDIATE 串行化后第二方 SELECT 见 executed 走拒绝分支。"""
     import threading
 
-    from loadn_webui.security import approve as ap
+    from helmopc_webui.security import approve as ap
     out = ap.create("s-r3c", "mail_send", {"to": "x@y.z"})
     aid = out["id"]
     code = ap.decide(aid, True, by="t-setup")["code"]
@@ -240,7 +240,7 @@ def test_r3_decide_concurrent_threads_serialized(tmp_path):
     否决）——BEGIN IMMEDIATE 串行化：恰一个 ok 且终态与赢家一致。"""
     import threading
 
-    from loadn_webui.security import approve as ap
+    from helmopc_webui.security import approve as ap
     out = ap.create("s-r3t", "mail_send", {"to": "x@y.z"})
     aid = out["id"]
     results = {}
@@ -262,7 +262,7 @@ def test_r3_decide_concurrent_threads_serialized(tmp_path):
 def test_r3_sweep_expired_clears_zombies(tmp_path):
     """三轮修对赌：过期清扫——真超 TTL 的 pending 翻 expired 且补
     decided_at（生产 23 行僵尸实证）；未过期的原样保留（否定路径）。"""
-    from loadn_webui.security import approve as ap
+    from helmopc_webui.security import approve as ap
     fresh = ap.create("s-sw", "mail_send", {"to": "a@b.c"})   # TTL 600s 未到
     # 造一条已过期的：created_at 拨回 2 天前
     stale = ap.create("s-sw", "mail_send", {"to": "d@e.f"})
@@ -290,7 +290,7 @@ async def _wait_turns_settled(sid: str, timeout_s: float = 20.0):
     """等会话 turn 全部终态（注入的通知会真跑一轮 fake claude）。"""
     import asyncio
 
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     t0 = asyncio.get_running_loop().time()
     while asyncio.get_running_loop().time() - t0 < timeout_s:
         with db_mod.conn() as c:
@@ -306,7 +306,7 @@ async def test_web_approve_injects_code_into_session(client, sid):
     """Web 批准 → 确认码由平台自动注回会话，agent 不必等用户手工抄码。
     此前码只在浏览器卡片上：生产实测批准→执行 p50=64s，agent 等不到码
     就重新发起（同动作最多 6 次）。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     a = approve.create(sid, "mail_send", {"to": "a@x.com", "subject": "s"})
     r = await client.post(f"/api/approvals/{a['id']}/decide",
                           json={"approve": True})
@@ -330,7 +330,7 @@ async def test_web_approve_injects_code_into_session(client, sid):
 
 async def test_deny_and_codeless_actions_not_injected(client, sid):
     """否定路径：否决不注入；出网类（裁决即生效、无确认码）不注入。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     a = approve.create(sid, "mail_send", {"to": "b@x.com", "subject": "s"})
     r = await client.post(f"/api/approvals/{a['id']}/decide",
                           json={"approve": False})
@@ -348,7 +348,7 @@ async def test_deny_and_codeless_actions_not_injected(client, sid):
 
 async def test_inject_failure_keeps_approval_and_reports(client, sid, monkeypatch):
     """注入失败不回滚批准（已生效）：injected=False，码仍在响应里供手工转述。"""
-    from loadn_webui import engine as eng_mod
+    from helmopc_webui import engine as eng_mod
 
     async def _boom(*a, **k):
         raise RuntimeError("模拟：会话队列故障")

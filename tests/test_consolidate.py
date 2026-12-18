@@ -15,18 +15,18 @@ import sqlite3
 import pytest
 
 import tests.helpers as H
-from loadn import consolidate as cs
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
+from helmopc import consolidate as cs
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
 
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "eng_home"))
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(tmp_path / "web_home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "eng_home"))
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(tmp_path / "web_home"))
     # 二轮修：decide 会写平台技能库——隔离到 tmp（否则污染真实 skills/，
     # 跨 run 残留还会让同名落位 409）
-    from loadn_webui import skills as _ps
+    from helmopc_webui import skills as _ps
     _lib = tmp_path / "lib_skills"
     _lib.mkdir()
     monkeypatch.setattr(_ps, "_writable_root", lambda: _lib)
@@ -34,7 +34,7 @@ def _home(tmp_path, monkeypatch):
 
 
 def _audit_actions() -> list[str]:
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     p = PATHS["var"] / "audit.db"
     if not p.exists():
         return []
@@ -89,7 +89,7 @@ async def test_teach_triggers_and_plain_does_not(tmp_path):
 async def test_max_two_per_session_and_single_slot(tmp_path):
     session = await _turn(tmp_path, "以后都先跑测试再提交",
                           [H.text_round("好"), H.text_round("好")])
-    from loadn import consolidate as c2
+    from helmopc import consolidate as c2
     assert c2.suggest_count(session) == 1
     # 单槽保护（复查修#7）：pending 未决策时同类再触发不覆盖、不再计数
     assert c2.maybe_suggest(tmp_path, session) is None
@@ -107,7 +107,7 @@ async def test_max_two_per_session_and_single_slot(tmp_path):
 
 # ---------------------------------------------------------------- ③ 确认→技能
 async def test_accept_creates_skill_visible_next_turn(client):
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "P12"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -124,8 +124,8 @@ async def test_accept_creates_skill_visible_next_turn(client):
     assert "name: run-tests-first" in md and "先跑测试" in md
     assert not (ws / ".loadn" / "skill-suggest.json").exists()   # pending 清
     # 下轮索引可见：引擎 discover 认 .agents/skills（P1）
-    from loadn.core import trust
-    from loadn.core.skills import discover_skills
+    from helmopc.core import trust
+    from helmopc.core.skills import discover_skills
     trust.admit(ws)
     assert "run-tests-first" in discover_skills(ws)
     assert "accepted" in _audit_actions()
@@ -138,7 +138,7 @@ async def test_accept_creates_skill_visible_next_turn(client):
 
 # ---------------------------------------------------------------- ④ 拒绝负样本
 async def test_reject_suppresses_same_fingerprint(client, tmp_path):
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "P12 拒"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -163,9 +163,9 @@ async def test_reject_suppresses_same_fingerprint(client, tmp_path):
 
 # ---------------------------------------------------------------- ⑤ 反思 draft
 async def test_reflection_draft_not_auto_promoted(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_REFLECT_AFTER_COMPACT", "on")
+    monkeypatch.setenv("HELMOPC_REFLECT_AFTER_COMPACT", "on")
     assert cs.reflection_enabled()
-    from loadn.providers import Chunk
+    from helmopc.providers import Chunk
     lessons = ('[{"summary": "提交前先跑测试", "content": "同类任务先 pytest 再提交"},'
                ' {"summary": "日志用中文", "content": "运维日志写中文"}]')
     provider = H.ScriptedProvider([
@@ -177,7 +177,7 @@ async def test_reflection_draft_not_auto_promoted(tmp_path, monkeypatch):
     n = await cs.reflect_after_compact(provider, tmp_path, session,
                                        "会话压缩摘要：干了 A/B/C")
     assert n == 2
-    from loadn import memorystore as ms
+    from helmopc import memorystore as ms
     entries = ms.load_entries(tmp_path)
     assert len(entries) == 2
     assert all(e.get("draft") for e in entries)      # ⑤ draft 标记不转正
@@ -191,7 +191,7 @@ async def test_reflection_draft_not_auto_promoted(tmp_path, monkeypatch):
     target = next(e for e in after if e["id"] == eid)
     assert not target.get("draft")                   # 保存即转正
     # 反思默认 off（防自激的另一半：off 时不跑）
-    monkeypatch.setenv("LOADN_REFLECT_AFTER_COMPACT", "off")
+    monkeypatch.setenv("HELMOPC_REFLECT_AFTER_COMPACT", "off")
     assert not cs.reflection_enabled()
 
 
@@ -201,8 +201,8 @@ def test_mutation_blind_spots(tmp_path, monkeypatch):
     assert cs.detect_correction("好" * 2001) is None        # 长文本守卫
     assert cs.detect_correction("") is None                  # 空文本
     # 反思 >3 条只写 3
-    from loadn.providers import Chunk
-    monkeypatch.setenv("LOADN_REFLECT_AFTER_COMPACT", "on")
+    from helmopc.providers import Chunk
+    monkeypatch.setenv("HELMOPC_REFLECT_AFTER_COMPACT", "on")
     lessons = json.dumps([
         {"summary": f"教训{i}", "content": f"行为{i}"} for i in range(6)])
     provider = H.ScriptedProvider([
@@ -213,7 +213,7 @@ def test_mutation_blind_spots(tmp_path, monkeypatch):
     import asyncio
     n = asyncio.run(cs.reflect_after_compact(provider, tmp_path, session, "S"))
     assert n == 3                                            # 上限截断
-    from loadn import memorystore as ms
+    from helmopc import memorystore as ms
     assert len(ms.load_entries(tmp_path)) == 3
     # slug 长截断仍合法
     name = cs._slug("teach", " ".join(f"词{i}字" for i in range(30)))
@@ -241,8 +241,8 @@ async def test_fix_skill_dual_write_to_library(client):
     from pathlib import Path as _P
     if not (_P.home() / ".loadn-data" / "skills").exists():
         pytest.skip("依赖本机 legacy skills 资产（开源环境不可满足）")
-    from loadn_webui import skills as platform_skills
-    from loadn_webui.config import PATHS
+    from helmopc_webui import skills as platform_skills
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "双写"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -264,8 +264,8 @@ async def test_fix_skill_dual_write_to_library(client):
 async def test_r2_library_redline_never_lands(client, monkeypatch):
     """二轮修#4 对赌：红线内容不进平台技能库（先扫后写库副本）。
     坏 body 塞 canary 形态——工作区与库都不留痕。"""
-    from loadn_webui import skills as platform_skills
-    from loadn_webui.config import PATHS
+    from helmopc_webui import skills as platform_skills
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "红线"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -289,8 +289,8 @@ async def test_r2_drain_bg_before_exit(tmp_path):
     fire-and-forget 在 asyncio.run 收尾时会被取消，写入丢失）。"""
     import asyncio
 
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
     done = []
     session = SessionManager.create(tmp_path, home=tmp_path / "eng_home")
     core = AgentCore(provider=H.ScriptedProvider([]), tools={}, session=session,
@@ -324,7 +324,7 @@ async def test_r2_engine_injected_user_not_taught(tmp_path):
 async def test_r2_reflect_at_regular_compact(tmp_path, monkeypatch):
     """二轮修#6 对赌：常规压缩点（⑥ 压缩复查）也触发反思——原只挂
     overflow 自救路径，正常压缩的摘要从不进反思=特性半残。"""
-    monkeypatch.setenv("LOADN_REFLECT_AFTER_COMPACT", "on")
+    monkeypatch.setenv("HELMOPC_REFLECT_AFTER_COMPACT", "on")
 
     class _AlwaysCompact:
         last_summary = "完成了 A；B 路线走不通改用 C"
@@ -334,7 +334,7 @@ async def test_r2_reflect_at_regular_compact(tmp_path, monkeypatch):
         async def maybe_compact(self, messages, usage, window):
             return messages, True
 
-    from loadn.providers import Chunk
+    from helmopc.providers import Chunk
     # 轮序：tool 轮（工具批后走 ⑥ 压缩点）→ reflect JSON（反思通道）→
     # 终轮 text（收束）
     prov = H.ScriptedProvider([
@@ -351,7 +351,7 @@ async def test_r2_reflect_at_regular_compact(tmp_path, monkeypatch):
     # 反思产物：project 域 draft 条目 + lesson_draft 事件（非 overflow 路径）
     assert any(e["type"] == "lesson_draft"
                for e in session.transcript.read_events())
-    from loadn import memorystore as ms
+    from helmopc import memorystore as ms
     row = next(x for x in ms.load_entries(tmp_path, "project")
                if x["summary"] == "改用C")
     assert "换 C" in row["content"]
@@ -390,7 +390,7 @@ async def test_handover_with_real_correction_triggers_clean(tmp_path):
 
 async def test_misjudge_clears_without_negative(client):
     """「这不是教导」：清槽+审计，不写负样本。"""
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "P12 误判"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -435,8 +435,8 @@ def test_injected_head_and_negation_not_correction():
 
 async def test_llm_adjudicate_reject_kills_card(client, monkeypatch):
     """判 reject → 卡不出现且 pending 清除（fail-closed）。"""
-    from loadn_webui.api.routes import consolidate as croute
-    from loadn_webui.config import PATHS
+    from helmopc_webui.api.routes import consolidate as croute
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "精判R"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -456,8 +456,8 @@ async def test_llm_adjudicate_reject_kills_card(client, monkeypatch):
 
 async def test_llm_adjudicate_pass_rewrites_rule(client, monkeypatch):
     """判真 → kind 修正+规则节替换+adjudicated 幂等回写（二次 GET 不再判）。"""
-    from loadn_webui.api.routes import consolidate as croute
-    from loadn_webui.config import PATHS
+    from helmopc_webui.api.routes import consolidate as croute
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "精判P"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -483,8 +483,8 @@ async def test_llm_adjudicate_pass_rewrites_rule(client, monkeypatch):
 
 async def test_llm_adjudicate_unconfigured_falls_back(client, monkeypatch):
     """titlegen 未配置 → 精判跳过（返回 None），正则行为保留卡原样。"""
-    from loadn_webui.api.routes import consolidate as croute
-    from loadn_webui.config import CONFIG, PATHS
+    from helmopc_webui.api.routes import consolidate as croute
+    from helmopc_webui.config import CONFIG, PATHS
     r = await client.post("/api/sessions", json={"title": "精判F"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -516,8 +516,8 @@ async def test_llm_adjudicate_value_gate_oneoff_clarification(client, monkeypatc
     → 视同 reject 不出卡（生产实证：用户纠正「我是想让你排查名字问题，
     不是让你召唤子代理」被提炼成 avoid-lesson——歧义一次性零跨会话价值，
     用户「教导完全没有价值」反馈的直接来源）。"""
-    from loadn_webui.api.routes import consolidate as croute
-    from loadn_webui.config import PATHS
+    from helmopc_webui.api.routes import consolidate as croute
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "价值门"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -543,8 +543,8 @@ async def test_llm_adjudicate_value_gate_oneoff_clarification(client, monkeypatc
 
 async def test_llm_adjudicate_reusable_true_general_discipline(client, monkeypatch):
     """>>> VA 对照：通用纪律（先建 venv 再装依赖）reusable=true → 正常出卡。"""
-    from loadn_webui.api.routes import consolidate as croute
-    from loadn_webui.config import PATHS
+    from helmopc_webui.api.routes import consolidate as croute
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "价值门通"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid

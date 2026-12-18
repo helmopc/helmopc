@@ -4,7 +4,7 @@
 
 A（降级 off 档）/ B（mac seatbelt + win AppContainer）/ C（远程执行器）不是三套
 系统，是**同一个枚举的三个值**（`config.yaml security.sandbox`，见
-`loadn_webui/config.py SANDBOX_TIERS`）。档位框架已在平台内：占位档请求即
+`helmopc_webui/config.py SANDBOX_TIERS`）。档位框架已在平台内：占位档请求即
 fail-closed 降级 off 并审计（`sandbox_tier` 账本行 + snapshot `direct-fallback`
 遥测 + `/api/health sandbox.{requested,effective,reason}` 三态）。
 

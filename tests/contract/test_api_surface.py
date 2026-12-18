@@ -8,7 +8,7 @@
 """
 from __future__ import annotations
 
-from loadn_webui.api.app import app
+from helmopc_webui.api.app import app
 
 # (path, "逗号排序的 method 集")——regen 脚本打 stdout，贴回来即可
 EXPECTED = [

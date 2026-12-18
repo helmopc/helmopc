@@ -5,7 +5,7 @@
 （QuantMan 的研究任务）照样吃 300s。现在一条优先级链，高→低：
 
     Task 入参 timeout_s（只能调小）> --task-timeout / 档案 task_timeout_s
-    > 环境变量 LOADN_TASK_TIMEOUT_S > 常量缺省 3600
+    > 环境变量 HELMOPC_TASK_TIMEOUT_S > 常量缺省 3600
 
 解析单点 core.subagent.resolve_task_timeout；loop 层经 Tool.timeout_for
 拿本次上限（不另起一条超时路径——取消回收 / 超时文案都还是原来那条）。
@@ -19,24 +19,24 @@ import pytest
 pytestmark = [pytest.mark.coverage("engine.task")]
 
 import tests.helpers as H
-from loadn.constants import (
+from helmopc.constants import (
     TASK_TIMEOUT_ENV,
     TASK_TIMEOUT_MAX_S,
     TASK_TIMEOUT_S,
 )
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
-from loadn.core.subagent import (
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
+from helmopc.core.subagent import (
     SubagentManager,
     TaskTool,
     resolve_task_timeout,
 )
-from loadn.tools.base import Tool, ToolError
+from helmopc.tools.base import Tool, ToolError
 
 
 @pytest.fixture(autouse=True)
 def _no_env(monkeypatch):
-    """用例之间不继承宿主的 LOADN_TASK_TIMEOUT_S（各自显式设置）。"""
+    """用例之间不继承宿主的 HELMOPC_TASK_TIMEOUT_S（各自显式设置）。"""
     monkeypatch.delenv(TASK_TIMEOUT_ENV, raising=False)
 
 
@@ -87,7 +87,7 @@ def test_env_empty_means_default(monkeypatch):
 def test_env_bad_value_falls_back_with_warning(raw, monkeypatch, caplog):
     """环境变量写坏不该让所有会话起不来：告警 + 回缺省（不是静默，也不是炸）。"""
     monkeypatch.setenv(TASK_TIMEOUT_ENV, raw)
-    with caplog.at_level("WARNING", logger="loadn.core.subagent"):
+    with caplog.at_level("WARNING", logger="helmopc.core.subagent"):
         assert resolve_task_timeout() == float(TASK_TIMEOUT_S)
     assert TASK_TIMEOUT_ENV in caplog.text and raw.strip() in caplog.text
 
@@ -215,7 +215,7 @@ class _DuckSlow:
     timeout_s = 0.2
 
     def def_(self):
-        from loadn.types import ToolDef
+        from helmopc.types import ToolDef
         return ToolDef(name=self.name, description=self.description,
                        input_schema=self.input_schema, timeout_s=self.timeout_s)
 
@@ -310,8 +310,8 @@ async def test_real_task_per_call_above_budget_refused_before_spawn(tmp_path):
 # ---------------------------------------------------------------- 装配与命令行
 
 async def test_build_agent_threads_task_timeout(tmp_path, monkeypatch):
-    from loadn.core.build import build_agent
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    from helmopc.core.build import build_agent
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     bundle = await build_agent(tmp_path, enable_mcp=False, task_timeout_s=900)
     try:
         assert bundle.core.subagents.task_timeout_s == 900.0
@@ -321,8 +321,8 @@ async def test_build_agent_threads_task_timeout(tmp_path, monkeypatch):
 
 
 async def test_build_agent_env_when_flag_absent(tmp_path, monkeypatch):
-    from loadn.core.build import build_agent
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    from helmopc.core.build import build_agent
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     monkeypatch.setenv(TASK_TIMEOUT_ENV, "1800")
     bundle = await build_agent(tmp_path, enable_mcp=False)
     try:
@@ -332,30 +332,30 @@ async def test_build_agent_env_when_flag_absent(tmp_path, monkeypatch):
 
 
 def test_parser_task_timeout_default_none():
-    from loadn.cli.main import build_parser
+    from helmopc.cli.main import build_parser
     assert build_parser().parse_args(["x"]).task_timeout is None
     assert build_parser().parse_args(["--task-timeout", "900", "x"]).task_timeout == 900.0
 
 
 @pytest.fixture
 def _cli(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("loadn.cli.main._kill_my_children", lambda: None)
+    monkeypatch.setattr("helmopc.cli.main._kill_my_children", lambda: None)
     return tmp_path
 
 
 @pytest.mark.parametrize("bad", ["0", "-1", str(TASK_TIMEOUT_MAX_S + 1)])
 def test_cli_rejects_bad_task_timeout_before_session(_cli, bad, capsys):
-    from loadn.cli.main import main
+    from helmopc.cli.main import main
     assert main(["-p", "--output-format", "stream-json", "--task-timeout", bad, "x"]) == 2
     err = capsys.readouterr().err
     assert "--task-timeout" in err and bad in err
 
 
 def test_cli_rejects_non_numeric_task_timeout(_cli):
-    from loadn.cli.main import main
+    from helmopc.cli.main import main
     with pytest.raises(SystemExit):
         main(["-p", "--task-timeout", "abc", "x"])
 
@@ -366,8 +366,8 @@ class _Stop(Exception):
 
 def test_cli_passes_task_timeout_to_build_agent(_cli, monkeypatch):
     """旗标 → build_agent(task_timeout_s=)：接线点在 _run 里，用假装配截参。"""
-    import loadn.core.build as build_mod
-    from loadn.cli.main import _run, build_parser
+    import helmopc.core.build as build_mod
+    from helmopc.cli.main import _run, build_parser
     seen = {}
 
     def fake_build(cwd, **kw):

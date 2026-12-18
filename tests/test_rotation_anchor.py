@@ -3,7 +3,7 @@
 
 - summarize_transcript_tail：双信封（claude CLI message.content / loadn
   payload.content）、todos 状态机、坏行/缺文件兜底
-- spec.session_tail：loadn（LOADN_HOME）与 claude（HOME 下 projects 树）
+- spec.session_tail：loadn（HELMOPC_HOME）与 claude（HOME 下 projects 树）
 - token 轮换：pending_anchor 暂存 → 下一 turn 注入 prompt 后清空
 - resume 秒拒轮换：anchor 注入轮换后的重试 prompt
 - 重启中断：turn 保持 interrupted，但停机前已产出内容补进 messages
@@ -15,10 +15,10 @@ import json
 import uuid
 from pathlib import Path
 
-from loadn_webui import db as db_mod
-from loadn_webui.engines.base import summarize_transcript_tail
-from loadn_webui.engines.claude import ClaudeSpec
-from loadn_webui.engines.loadn import LoadnSpec
+from helmopc_webui import db as db_mod
+from helmopc_webui.engines.base import summarize_transcript_tail
+from helmopc_webui.engines.claude import ClaudeSpec
+from helmopc_webui.engines.helmopc import HelmopcSpec
 from tests.conftest import wait_turn
 
 # ---------------------------------------------------------------- 尾部摘要（单元）
@@ -89,15 +89,15 @@ def test_summarize_empty_and_truncation(tmp_path: Path):
 
 
 def test_spec_session_tail_loadn(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
     sid = str(uuid.uuid4())
     d = tmp_path / "sessions" / sid
     d.mkdir(parents=True)
     (d / "transcript.jsonl").write_text(json.dumps({
         "type": "user", "payload": {"content": [{"type": "text", "text": "任务甲"}]}}
     ) + "\n")
-    assert "任务甲" in LoadnSpec().session_tail(sid)
-    assert LoadnSpec().session_tail(str(uuid.uuid4())) == ""
+    assert "任务甲" in HelmopcSpec().session_tail(sid)
+    assert HelmopcSpec().session_tail(str(uuid.uuid4())) == ""
 
 
 def test_spec_session_tail_claude(tmp_path: Path, monkeypatch):
@@ -119,14 +119,14 @@ def test_rotation_anchor_exec_domain_signpost_tiers(monkeypatch):
     off=直跑（内建 Bash 在宿主）/ bwrap=隔离（内建 Bash 在平台沙箱）——
     两种形态都必须点名 mcp__sandbox__* 是另一个域。路标渲染条件反转
     （如 eff 判定写反、路标段被吞）须被此测试杀死。"""
-    from loadn_webui.engine import Engine
-    from loadn_webui.security import sandbox as sbx
+    from helmopc_webui.engine import Engine
+    from helmopc_webui.security import sandbox as sbx
     monkeypatch.setattr(sbx, "resolve_tier", lambda req=None: ("off", ""))
-    a = Engine._rotation_anchor(LoadnSpec(), "", "", "context_inflation")
+    a = Engine._rotation_anchor(HelmopcSpec(), "", "", "context_inflation")
     assert "直跑档位" in a and "内建 Bash" in a
     assert "mcp__sandbox__" in a and "PROGRESS.md" in a
     monkeypatch.setattr(sbx, "resolve_tier", lambda req=None: ("bwrap", ""))
-    b = Engine._rotation_anchor(LoadnSpec(), "", "", "context_inflation")
+    b = Engine._rotation_anchor(HelmopcSpec(), "", "", "context_inflation")
     assert "隔离档位（bwrap）" in b and "mcp__sandbox__" in b
     assert "直跑档位" not in b          # 档位文案不得串台
 
@@ -189,8 +189,8 @@ async def test_resume_rejected_rotation_injects_anchor(client, ws_root, fake_cal
 async def test_interrupted_salvages_partial_output(client, ws_root, monkeypatch):
     """pid 死 + 无 result 的中断 turn：turn 保持 interrupted，但停机前已产出
     的 assistant 内容从输出日志补进 messages（带中断前缀）。"""
-    from loadn_webui.engine import ENGINE
-    monkeypatch.setenv("LOADN_FAKE_HANG_S", "1")
+    from helmopc_webui.engine import ENGINE
+    monkeypatch.setenv("HELMOPC_FAKE_HANG_S", "1")
     r = await client.post("/api/sessions", json={"title": "中断抢救"})
     sid = r.json()["session"]["id"]
     ctrl = ws_root / sid / ".fake"
@@ -244,9 +244,9 @@ async def test_r3_salvage_recovers_unconsumed_steers(client, ws_root,
     （transcript 有 steer 事件）不重投，未注入的回队为新消息；回队后
     steer 文件清空（防下次重复回队）。原 salvage 不读 steer 文件：插话
     彻底丢失无提示。"""
-    from loadn_webui import workspace as ws_mod
-    from loadn_webui.engine import ENGINE
-    monkeypatch.setenv("LOADN_FAKE_HANG_S", "1")
+    from helmopc_webui import workspace as ws_mod
+    from helmopc_webui.engine import ENGINE
+    monkeypatch.setenv("HELMOPC_FAKE_HANG_S", "1")
     r = await client.post("/api/sessions", json={"title": "插话抢救"})
     sid = r.json()["session"]["id"]
     ctrl = ws_root / sid / ".fake"
@@ -261,7 +261,7 @@ async def test_r3_salvage_recovers_unconsumed_steers(client, ws_root,
             break
         await asyncio.sleep(0.2)
     # 已注入的一条（log_out 有 steer 回执事件 → salvage 摘除）+ 未注入一条
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         log_out = db_mod.get_turn(c, tid)["log_out"]
     with open(log_out, "a", encoding="utf-8") as f:
@@ -311,17 +311,17 @@ async def test_r3_steer_during_finish_falls_back_to_queue(client, ws_root):
     """三轮修（backlog 清）对赌：_finish 启动后（closing）到达的 steer
     拒收回落 submit 排队——不再落进 missed 快照与 active.pop 之间的丢失
     窗口（单元级：直接构造 running 态，不跑真 turn）。"""
-    from loadn_webui.config import CONFIG
-    from loadn_webui.engine import ENGINE, ActiveTurn, StopHandle
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.engine import ENGINE, ActiveTurn, StopHandle
     monkeypatch_default = CONFIG.engines.default
     CONFIG.engines.default = "loadn"
     try:
         r = await client.post("/api/sessions", json={"title": "收尾竞态"})
         sid = r.json()["session"]["id"]
-        from loadn_webui import db as db_mod
+        from helmopc_webui import db as db_mod
         with db_mod.conn() as c:
             tid = db_mod.create_turn(c, session_id=sid, status="running",
-                                     engine="loadn")
+                                     engine="helmopc")
         at = ActiveTurn(turn_id=tid, session_id=sid, stop=StopHandle(),
                         started_at=0.0)
         ENGINE.active[tid] = at
@@ -343,7 +343,7 @@ async def test_r3_steer_during_finish_falls_back_to_queue(client, ws_root):
 async def test_r3_delete_message_clears_turn_ref(client):
     """三轮修（backlog 清）对赌：删单条消息同步置空 turns.message_id 反向
     引用（生产 4 行悬挂实证——后续按 message_id join 的面拿幽灵行）。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     r = await client.post("/api/sessions", json={"title": "消息悬挂"})
     sid = r.json()["session"]["id"]
     with db_mod.conn() as c:
@@ -362,9 +362,9 @@ async def test_r6_purge_instance_keeps_new_session_job(client, monkeypatch):
     """六轮修 B1 对赌：purge 一个 new_session job 的实例会话——job 存活
     （session_id 只是最新实例指针；原 delete_session 级联把整个递归 job/
     内置心跳静默删掉=数据丢失+机制停摆）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.scheduler import Scheduler
-    from loadn_webui.util import iso
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.scheduler import Scheduler
+    from helmopc_webui.util import iso
     eng = _FakeEngine()
     sched = Scheduler(eng)
     jid = db_mod.create_job.__wrapped__(None) if False else None

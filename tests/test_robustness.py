@@ -31,8 +31,8 @@ async def test_restart_recovery(client):
     Docker 式收养升级后语义：只有 pid 活 / pid 死但日志完整才收养补账；
     无 pid（历史脏数据/未落库）→ interrupted 保留。
     """
-    from loadn_webui import db as db_mod
-    from loadn_webui.engine import ENGINE
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.engine import ENGINE
 
     resp = await client.post("/api/sessions", json={"title": "重启恢复"})
     sid = resp.json()["session"]["id"]
@@ -56,7 +56,7 @@ async def test_token_auth(client, no_accounts):
     """
     import time as time_mod
 
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
 
     resp = await client.post("/api/sessions", json={"title": "认证前"})
     sid = resp.json()["session"]["id"]
@@ -100,7 +100,7 @@ def test_fetch_page_contract():
         from tests.conftest import _HOME  # noqa: F401
         url = "https://cache-hit-test.example.com"
         key = hashlib.sha1(url.encode()).hexdigest()[:16]
-        cache = Path(os.environ["LOADN_WEBUI_HOME"]) / "var" / "pages_cache"
+        cache = Path(os.environ["HELMOPC_WEBUI_HOME"]) / "var" / "pages_cache"
         cache.mkdir(parents=True, exist_ok=True)
         (cache / f"{key}.md").write_text("# cached page\n" + "x" * 600)
         out = subprocess.run(
@@ -146,7 +146,7 @@ def test_r3_surrogate_does_not_break_transcript(tmp_path):
     非常规文件名）不再炸 transcript——原 UnicodeEncodeError 直穿顶层
     except：整 turn 报 error、上下文丢失（resume 无法重建）。"""
     bad = "caf\udce9-\udcff.py"
-    from loadn.core.session import SessionManager
+    from helmopc.core.session import SessionManager
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
     session.append_event("user", {"content": [{"type": "text",
                                                "text": f"读 {bad}"}]})
@@ -156,7 +156,7 @@ def test_r3_surrogate_does_not_break_transcript(tmp_path):
     blob = json.dumps(mine, ensure_ascii=False)
     assert "caf?" in blob and "\\udc" not in blob
     # webui 侧 session_events 同款（db.add_event）
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         eid = db_mod.add_event(c, "s-r3", None, "files",
                                {"paths": [bad, "normal.py"]})
@@ -170,7 +170,7 @@ async def test_r3_hooks_payload_with_surrogate(monkeypatch, tmp_path):
     """三轮修对赌：外部命令钩子 payload 含 surrogate 时 communicate 不再
     抛（原 encode 抛错被 fire() 的 continue 吞=安全钩子静默跳过 fail-open）。"""
 
-    from loadn.core import hooks as hk
+    from helmopc.core import hooks as hk
     captured = {}
 
     class _FakeProc:
@@ -195,7 +195,7 @@ def test_r6_add_message_sanitizes_surrogate():
     """六轮修 B5 对赌：API JSON 体的 lone surrogate 进 add_message 不再
     炸 sqlite bind（原 UnicodeEncodeError 会把 _finish 记账炸成 turn
     永久 running）。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     bad = "读 caf\udce9.py 的结果"
     with db_mod.conn() as c:
         mid = db_mod.add_message(c, session_id="s-r6", turn_id=None,
@@ -213,8 +213,8 @@ def test_r8_nonascii_token_gets_401_not_500():
     端层拒发非 ASCII 头，模拟不了）。"""
     from starlette.requests import Request
 
-    from loadn_webui.api.app import check_auth
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.api.app import check_auth
+    from helmopc_webui.config import CONFIG
     old = (CONFIG.server.token, CONFIG.server.token_grace_until)
     CONFIG.server.token = "real-token"
     CONFIG.server.token_grace_until = 0.0

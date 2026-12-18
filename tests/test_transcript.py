@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui import transcript as ts
+from helmopc_webui import transcript as ts
 
 SID = "11111111-2222-3333-4444-555555555555"
 

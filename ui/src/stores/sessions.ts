@@ -522,8 +522,8 @@ export const useStore = create<Store>((set, get) => ({
           turns: [], artifacts: [], live: null, approvals: [],
           sessionExtras: null, modelMenu: null, timeline: [], agents: [], subtasks: [],
           mainTab: 'chat', agentFilter: null, artifactScope: null, plan: null });
-    localStorage.setItem('loadn_sid', sid);   // 刷新/重开恢复
-    localStorage.removeItem('wd_sid');        // 旧键清理（迁移遗留）
+    localStorage.setItem('helmopc_sid', sid);   // 刷新/重开恢复
+    localStorage.removeItem('loadn_sid'); localStorage.removeItem('wd_sid');   // 旧键清理
     const d = await api<{ messages: MessageInfo[]; turns: TurnInfo[];
                         artifacts: ArtifactInfo[]; subtasks: SubtaskInfo[] } & SessionExtras & {
                         messages_folded?: number; messages_earlier?: number }>(
@@ -630,7 +630,7 @@ export const useStore = create<Store>((set, get) => ({
   closeSession() {
     const { es } = get();
     if (es) { es.close(); }
-    localStorage.removeItem('loadn_sid'); localStorage.removeItem('wd_sid');
+    localStorage.removeItem('helmopc_sid'); localStorage.removeItem('loadn_sid'); localStorage.removeItem('wd_sid');
     set({ es: null, connected: false, currentSid: null, sessionExtras: null, modelMenu: null,
           timeline: [], agents: [], subtasks: [], live: null, mainTab: 'chat',
           agentFilter: null, artifactScope: null, plan: null, approvals: [] });

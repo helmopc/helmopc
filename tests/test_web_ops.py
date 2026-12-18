@@ -15,14 +15,14 @@ import pytest
 HERE = Path(__file__).resolve().parent
 import os as _os
 
-_skills_root = Path(_os.environ.get("LOADN_SKILLS_EXTRA")
+_skills_root = Path(_os.environ.get("HELMOPC_SKILLS_EXTRA")
                     or HERE.parent / "skills")
 sys_path_hack = str(_skills_root / "web-ops")
 
 CHROME = shutil.which("google-chrome") or shutil.which("chromium")
 
 # 守卫条件与实际取用一致：web-ops 原语库可解析 + 真 chrome 在席。
-# （旧条件用本机绝对路径 /data/code/workdaddy——与 LOADN_SKILLS_EXTRA
+# （旧条件用本机绝对路径 /data/code/workdaddy——与 HELMOPC_SKILLS_EXTRA
 # 回退链脱节：干净环境不 skip 反而在 import 期炸 No module 'ops'）
 pytestmark = pytest.mark.skipif(
     not Path(sys_path_hack).exists() or not CHROME,

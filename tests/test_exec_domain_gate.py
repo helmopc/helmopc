@@ -27,12 +27,12 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui import workspace as ws_mod
-from loadn_webui.workspace import _off_tier_mcp_gate
+from helmopc_webui import workspace as ws_mod
+from helmopc_webui.workspace import _off_tier_mcp_gate
 
 
 def _gate_via_tier(monkeypatch, eff: str):
-    from loadn_webui.security import sandbox as sbx
+    from helmopc_webui.security import sandbox as sbx
     monkeypatch.setattr(sbx, "resolve_tier", lambda req=None: (eff, ""))
 
 
@@ -53,7 +53,7 @@ def test_gate_bwrap_tier_empty(monkeypatch):
 
 def test_gate_resolve_failure_empty(monkeypatch):
     """resolve_tier 抛异常 → 空清单（宪法渲染的降级语义同源，不炸 settings）。"""
-    from loadn_webui.security import sandbox as sbx
+    from helmopc_webui.security import sandbox as sbx
     def _boom(req=None):
         raise RuntimeError("tier probe down")
     monkeypatch.setattr(sbx, "resolve_tier", _boom)
@@ -63,7 +63,7 @@ def test_gate_resolve_failure_empty(monkeypatch):
 def test_gate_config_empty_disables(monkeypatch):
     """否定路径：off 档但配置显式清空清单 → 不注入（合法放开面）。"""
     _gate_via_tier(monkeypatch, "off")
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "off_tier_mcp_disallow", [])
     assert _off_tier_mcp_gate() == []
 
@@ -73,7 +73,7 @@ def test_write_settings_gate_both_channels(tmp_path: Path, monkeypatch):
     三处都带门（引擎侧 PermissionEngine 读 deny，claude 侧读 disallow）。
     DG-2 起为类级模式串。"""
     _gate_via_tier(monkeypatch, "off")
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
     prof = profile_mod.get("assistant")
     ws_mod.write_settings(tmp_path, "sid-gate", prof)
     st = json.loads((tmp_path / ".claude" / "settings.json").read_text())
@@ -86,7 +86,7 @@ def test_write_settings_gate_both_channels(tmp_path: Path, monkeypatch):
 def test_write_settings_bwrap_no_gate(tmp_path: Path, monkeypatch):
     """否定路径：隔离档写出的 settings 不带门（档位反转不得串台）。"""
     _gate_via_tier(monkeypatch, "bwrap")
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
     prof = profile_mod.get("assistant")
     ws_mod.write_settings(tmp_path, "sid-bwrap", prof)
     st = json.loads((tmp_path / ".claude" / "settings.json").read_text())
@@ -99,7 +99,7 @@ def test_engine_permissions_deny_gates_call(tmp_path: Path):
     """端到端面：引擎 PermissionEngine 加载 .loadn/settings.json 的 deny，
     对 mcp__sandbox__sandbox_execute_bash 的调用判定拒绝（回填文案点名规则）
     ——这是「模型改道内建 Bash」的执行点，deny 写了但不生效=门是摆设。"""
-    from loadn.core.permissions import PermissionEngine
+    from helmopc.core.permissions import PermissionEngine
     d = tmp_path / ".loadn"
     d.mkdir()
     (d / "settings.json").write_text(json.dumps(
@@ -141,9 +141,9 @@ def _argv_call(**kw):
     import uuid as _u
     from pathlib import Path as _P
 
-    from loadn_webui.claude_runner import TurnCall
+    from helmopc_webui.claude_runner import TurnCall
     base = dict(prompt="PROMPT", cwd=_P("/tmp/ws"), session_id=str(_u.uuid4()),
-                resume=False, effort="high", model=None, engine="loadn")
+                resume=False, effort="high", model=None, engine="helmopc")
     base.update(kw)
     return TurnCall(**base)
 
@@ -152,7 +152,7 @@ def _argv_call(**kw):
 def test_engine_argv_carries_disallowed_tools(engine_name):
     """--disallowedTools 直通（claude CLI 同名同义）：TurnCall 携带即成对
     出现、且在 `--` 终结符之前（argv[-1]=PROMPT 契约不破）。"""
-    from loadn_webui.engines import ENGINES
+    from helmopc_webui.engines import ENGINES
     spec = ENGINES[engine_name]
     call = _argv_call(disallowed_tools=["mcp__sandbox__sandbox_execute_bash",
                                         "WebSearch"])
@@ -167,6 +167,6 @@ def test_engine_argv_carries_disallowed_tools(engine_name):
 
 def test_engine_argv_no_disallowed_tools_flag_absent():
     """否定路径：空清单不产 flag（argv 面零噪声——旧形态逐字节不变）。"""
-    from loadn_webui.engines import ENGINES
-    cmd, _ = ENGINES["loadn"].build_argv(_argv_call())
+    from helmopc_webui.engines import ENGINES
+    cmd, _ = ENGINES["helmopc"].build_argv(_argv_call())
     assert "--disallowedTools" not in cmd

@@ -1,7 +1,7 @@
 
 def test_inject_toc_and_adaptive_width():
     """v0.7.64：分享页静态 TOC（≥4 节）+ 宽度自适应。"""
-    from loadn_webui.exporter.md_to_html import convert
+    from helmopc_webui.exporter.md_to_html import convert
     md = "\n".join(f"# 第{i}章 标题" for i in range(1, 6)) + "\n\n正文段落。"
     html = convert(md, title="t")
     assert 'class="has-toc"' in html

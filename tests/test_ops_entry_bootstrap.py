@@ -1,5 +1,5 @@
 # console script 自举改写对赌（2026-10-22 生产报障：`python3 $CLI` 绕过
-# shebang 报 No module named loadn_webui——宪法模板历史教法连环触发）。
+# shebang 报 No module named helmopc_webui——宪法模板历史教法连环触发）。
 # 对赌：
 #   1) _patch_entry_scripts 改写 pip 模板（shebang 后插自举段）且幂等
 #   2) 真实行为：系统 python3 执行改写后脚本 → re-exec venv python 成功
@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.ops import _patch_entry_scripts
+from helmopc_webui.ops import _patch_entry_scripts
 
 PIP_TEMPLATE = textwrap.dedent("""\
     #!/data/code/loadn/.venv/bin/python3
     # -*- coding: utf-8 -*-
     import re
     import sys
-    from loadn_webui.cli import main
+    from helmopc_webui.cli import main
     if __name__ == '__main__':
         sys.argv[0] = re.sub(r'(-script\\.pyw|\\.exe)?$', '', sys.argv[0])
         sys.exit(main())
@@ -40,7 +40,7 @@ def test_patch_inserts_bootstrap_and_idempotent(tmp_path: Path):
     assert "_loadn_bootstrap" in src
     assert "os.execv" not in src.split("_loadn_bootstrap")[0]  # 在 shebang 与原 import 之间
     # 自举段在 shebang 行之后、原 from import 行之前
-    assert src.index("#!") < src.index("_loadn_bootstrap") < src.index("from loadn_webui.cli import")
+    assert src.index("#!") < src.index("_loadn_bootstrap") < src.index("from helmopc_webui.cli import")
     # 幂等：二次改写不重复插入（标记计数不变）
     n1 = f.read_text().count("_loadn_bootstrap")
     _patch_entry_scripts(tmp_path / ".venv")
@@ -59,7 +59,7 @@ def test_patch_skips_missing_and_marker_files(tmp_path: Path):
 def test_real_reexec_from_system_python(tmp_path: Path):
     """系统 python3 执行改写后脚本 → re-exec venv python → import 成功。
 
-    对照组（不改写）同命令必炸 No module named loadn_webui——这就是
+    对照组（不改写）同命令必炸 No module named helmopc_webui——这就是
     生产报障的精确复现；改写后同一调用形态收敛到正确解释器。
 
     环境：真 venv（/usr/bin/python3 -m venv，与生产 release 同构——
@@ -99,7 +99,7 @@ def test_no_exec_loop_when_already_venv_python(tmp_path: Path):
     f = _make_entry(bin_dir)
     _patch_entry_scripts(tmp_path / ".venv")
     # python symlink 指向当前解释器（realpath 相等 → 不 exec）；
-    # 脚本目标包 loadn_webui 在本测试进程环境可达（editable 安装），
+    # 脚本目标包 helmopc_webui 在本测试进程环境可达（editable 安装），
     # 所以这里改目标验证 re-exec 路径之外的安全网：直接执行改写后脚本
     # （shebang 无效场景交给 monkeypatch 解释器名）
     src = f.read_text().replace(

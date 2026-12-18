@@ -22,9 +22,9 @@ from pathlib import Path
 
 import pytest
 
-from loadn import bash_policy as bp
-from loadn.core import trust
-from loadn.core.permissions import PermissionEngine
+from helmopc import bash_policy as bp
+from helmopc.core import trust
+from helmopc.core.permissions import PermissionEngine
 
 pytestmark = pytest.mark.skipif(
     not bp.HAVE_BASHLEX, reason="bashlex 未装（loadn[ast]）")
@@ -34,7 +34,7 @@ pytestmark = pytest.mark.skipif(
 def home(tmp_path: Path, monkeypatch) -> Path:
     h = tmp_path / "home"
     h.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(h))
+    monkeypatch.setenv("HELMOPC_HOME", str(h))
     return h
 
 
@@ -99,8 +99,8 @@ def test_a6_3_amend_idempotent_concurrent_migration(tmp_path: Path):
 # ---------------------------------------------------------------- A6-4
 async def test_a6_4_platform_approval_roundtrip(tmp_path: Path, home: Path,
                                                 monkeypatch):
-    from loadn_webui.security import approve
-    from loadn_webui.workspace import ws_of
+    from helmopc_webui.security import approve
+    from helmopc_webui.workspace import ws_of
     sid = "20260924_0000-a6test01"
     ws = ws_of(sid)                       # 会话工作区（sid → PATHS 推导）
     monkeypatch.chdir(tmp_path)

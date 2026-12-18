@@ -14,7 +14,7 @@ import pytest
 
 def _fresh_db(tmp_path):
     """独立净库（函数层对赌用；与 API 测试的共享库隔离）。"""
-    from loadn_webui.db import SCHEMA
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(tmp_path / "org.db")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -25,9 +25,9 @@ def _fresh_db(tmp_path):
 def test_duty_seed_and_def_integration(tmp_path, monkeypatch):
     """>>> 种子全员有职责；persona/def 双集成：职责独立成节进 system_add、
     截断进 description（模型选人依据）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui import org as org_mod
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import org as org_mod
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     c = _fresh_db(tmp_path)
     org_mod.init_org(c)
     emps = c.execute("SELECT * FROM org_employees").fetchall()
@@ -73,7 +73,7 @@ async def test_org_tasks_endpoint(client):
     agent_name=名 出勤）都命中；描述取 agent_role；不串人。"""
     import json as _j
 
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
 
     r = await client.get("/api/org/tasks")
     assert r.status_code == 400, "name 必填守卫"
@@ -122,7 +122,7 @@ async def test_org_tasks_endpoint(client):
 
 def test_init_seed_shape_and_guard(tmp_path):
     """>>> init 一键 24 人（OPC 升级：19+5）+ 再 init 幂等护栏（ValueError）。"""
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _fresh_db(tmp_path)
     n = org_mod.init_org(c)
     assert n == 24, f"种子员工数 {n} != 24"
@@ -150,7 +150,7 @@ def test_init_seed_shape_and_guard(tmp_path):
 
 def test_dept_delete_detaches_employees(tmp_path):
     """>>> 删部门员工不连带消失（ON DELETE SET NULL → dept_id 空）。"""
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _fresh_db(tmp_path)
     org_mod.init_org(c)
     dept = c.execute("SELECT id FROM org_departments WHERE name='法务部'").fetchone()
@@ -186,7 +186,7 @@ async def test_org_api_crud_roundtrip(client):
 
 async def test_recruit_fallback_and_retire(client, monkeypatch):
     """>>> LLM 挂死→本地兜底生成 n 条（MBTI 白名单/名字唯一）+ 池退役。"""
-    from loadn_webui.integrations import titlegen
+    from helmopc_webui.integrations import titlegen
 
     async def boom(system: str, user: str, max_tokens: int = 0) -> str:
         raise RuntimeError("LLM 不可用")
@@ -196,7 +196,7 @@ async def test_recruit_fallback_and_retire(client, monkeypatch):
                           json={"n": 3, "brief": "懂数据合规的法务助理"})
     ws = r.json()["workers"]
     assert len(ws) == 3, "兜底必须补足 n 条"
-    from loadn_webui.org import MBTI_TYPES
+    from helmopc_webui.org import MBTI_TYPES
     names = [w["name"] for w in ws]
     assert len(set(names)) == 3, "名字必须唯一"
     assert all(w["mbti"] in MBTI_TYPES for w in ws), "MBTI 全部合法"

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from loadn.core import hooks as hk
+from helmopc.core import hooks as hk
 
 
 # ---------------------------------------------------------------- fire 路径
@@ -102,7 +102,7 @@ def _settings(p: Path, hooks: dict) -> None:
 
 
 def test_load_merges_global_and_project(tmp_path, monkeypatch):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(hk, "loadn_home", lambda: tmp_path / "home")
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     _settings(tmp_path / "home" / "settings.json",
@@ -116,7 +116,7 @@ def test_load_merges_global_and_project(tmp_path, monkeypatch):
 
 
 def test_load_untrusted_skips_project(tmp_path, monkeypatch):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(hk, "loadn_home", lambda: tmp_path / "home")
     monkeypatch.setattr(trust, "gate",
                         lambda cwd: (False, "unconfirmed-resources"))
@@ -130,7 +130,7 @@ def test_load_untrusted_skips_project(tmp_path, monkeypatch):
 
 def test_load_legacy_agent_dir(tmp_path, monkeypatch):
     """兼容读旧 .agent/settings.json（迁移期形态）。"""
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(hk, "loadn_home", lambda: tmp_path / "home")
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     _settings(tmp_path / ".agent" / "settings.json",
@@ -139,7 +139,7 @@ def test_load_legacy_agent_dir(tmp_path, monkeypatch):
 
 
 def test_load_bad_json_skipped(tmp_path, monkeypatch):
-    from loadn.core import trust
+    from helmopc.core import trust
     monkeypatch.setattr(hk, "loadn_home", lambda: tmp_path / "home")
     monkeypatch.setattr(trust, "gate", lambda cwd: (True, ""))
     (tmp_path / "home").mkdir()

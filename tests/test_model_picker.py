@@ -1,7 +1,7 @@
-"""聊天框模型选择（loadn_webui/model_picker.py + GET /sessions/{sid}/models）验收。
+"""聊天框模型选择（helmopc_webui/model_picker.py + GET /sessions/{sid}/models）验收。
 
 - 端点解析：claude 内核 ANTHROPIC_*（进程环境 > settings）；loadn 内核与
-  provider_config 同序（config.json > LOADN_* env > settings）——密钥只进请求头
+  provider_config 同序（config.json > HELMOPC_* env > settings）——密钥只进请求头
 - 清单抓取：Anthropic 形态 /v1/models（双鉴权头 + 分页 hasMore/has_more）、
   OpenAI 兼容 /models（base 不带 /v1 时换 /v1 重试）；非对话模型/坏 id 过滤
 - 降级与缓存：失败不外抛（reason 不含响应体/密钥）、失败短缓存、成功长缓存
@@ -19,16 +19,16 @@ from pathlib import Path
 import httpx
 import pytest
 
-from loadn import model_tiers as mt
-from loadn_webui import model_picker as mp
-from loadn_webui.config import CONFIG
+from helmopc import model_tiers as mt
+from helmopc_webui import model_picker as mp
+from helmopc_webui.config import CONFIG
 
 _ALL_VARS = ("ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
              "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
              "ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_MODEL",
              "CLAUDE_CODE_SUBAGENT_MODEL", "ANTHROPIC_BASE_URL",
              "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
-             "LOADN_PROVIDER", "LOADN_BASE_URL", "LOADN_API_KEY", "LOADN_MODEL",
+             "HELMOPC_PROVIDER", "HELMOPC_BASE_URL", "HELMOPC_API_KEY", "HELMOPC_MODEL",
              "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")
 _KEY = "uk77"      # 不足 10 字符：不撞 gitleaks generic-api-key（CI secrets job 扫全历史）
 
@@ -38,13 +38,13 @@ def _isolated(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "loadn_home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "loadn_home"))
     for v in _ALL_VARS:
         monkeypatch.delenv(v, raising=False)
     mt.reset_cache()
     mp.reset_cache()
     # 网关上游凭证在 egress_proxy 里有模块级缓存——每个用例从 settings 重读
-    from loadn_webui.security import egress_proxy
+    from helmopc_webui.security import egress_proxy
     monkeypatch.setattr(egress_proxy, "_UPSTREAM", None)
     # 测试服务的 lifespan 会把出口代理实际端口回写进全局 CONFIG（同进程之后的所有
     # 用例都看得到——单跑本文件时是 0、全量时非 0）。本文件的用例逐个显式声明
@@ -84,35 +84,35 @@ def test_engine_endpoint_precedence(monkeypatch, tmp_path):
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "e-key")
     ep = mp.engine_endpoint("claude")
     assert (ep["base_url"], ep["api_key"]) == ("https://e.example/api", "e-key")
-    # loadn 内核：settings 的模型 → LOADN_* 环境变量 → 自有 config.json
+    # loadn 内核：settings 的模型 → HELMOPC_* 环境变量 → 自有 config.json
     monkeypatch.delenv("ANTHROPIC_BASE_URL")
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN")
-    ep = mp.engine_endpoint("loadn")
+    ep = mp.engine_endpoint("helmopc")
     assert (ep["provider"], ep["model"]) == ("anthropic", "s-model")
-    monkeypatch.setenv("LOADN_PROVIDER", "OpenAI")
-    monkeypatch.setenv("LOADN_BASE_URL", "https://o.example/v1")
-    monkeypatch.setenv("LOADN_API_KEY", "o-key")
-    monkeypatch.setenv("LOADN_MODEL", "o-model")
-    ep = mp.engine_endpoint("loadn")
+    monkeypatch.setenv("HELMOPC_PROVIDER", "OpenAI")
+    monkeypatch.setenv("HELMOPC_BASE_URL", "https://o.example/v1")
+    monkeypatch.setenv("HELMOPC_API_KEY", "o-key")
+    monkeypatch.setenv("HELMOPC_MODEL", "o-model")
+    ep = mp.engine_endpoint("helmopc")
     assert (ep["provider"], ep["base_url"], ep["api_key"], ep["model"]) == \
         ("openai", "https://o.example/v1", "o-key", "o-model")
-    home = Path(os.environ["LOADN_HOME"])
+    home = Path(os.environ["HELMOPC_HOME"])
     home.mkdir(parents=True, exist_ok=True)
     (home / "config.json").write_text(json.dumps({
         "provider": "openai", "base_url": "https://c.example/v1",
         "api_key": "c-key", "model": "c-model"}), encoding="utf-8")
-    ep = mp.engine_endpoint("loadn")
+    ep = mp.engine_endpoint("helmopc")
     assert (ep["base_url"], ep["api_key"], ep["model"]) == \
         ("https://c.example/v1", "c-key", "c-model")
     # 坏 config.json 按无（不炸）
     (home / "config.json").write_text("{not json", encoding="utf-8")
-    assert mp.engine_endpoint("loadn")["model"] == "o-model"
+    assert mp.engine_endpoint("helmopc")["model"] == "o-model"
 
-    # config.yaml engines.loadn（spawn 时经 build_env 注入引擎 env）高于进程继承的 LOADN_*
-    monkeypatch.setattr(CONFIG.engines.loadn, "provider", "openai")
-    monkeypatch.setattr(CONFIG.engines.loadn, "base_url", "https://y.example/v1")
-    monkeypatch.setattr(CONFIG.engines.loadn, "api_key", "y-key")
-    ep = mp.engine_endpoint("loadn")
+    # config.yaml engines.helmopc（spawn 时经 build_env 注入引擎 env）高于进程继承的 HELMOPC_*
+    monkeypatch.setattr(CONFIG.engines.helmopc, "provider", "openai")
+    monkeypatch.setattr(CONFIG.engines.helmopc, "base_url", "https://y.example/v1")
+    monkeypatch.setattr(CONFIG.engines.helmopc, "api_key", "y-key")
+    ep = mp.engine_endpoint("helmopc")
     assert (ep["provider"], ep["base_url"], ep["api_key"]) == \
         ("openai", "https://y.example/v1", "y-key")
     # 出口网关开启：引擎只认虚拟网关域，真上游 = 网关从 settings env 读的那份
@@ -123,10 +123,10 @@ def test_engine_endpoint_precedence(monkeypatch, tmp_path):
     assert mp.engine_endpoint("claude")["base_url"] == "https://s.example/api"
     assert mp.engine_endpoint("claude")["api_key"] == "s-key"
     for k in ("provider", "base_url", "api_key"):
-        monkeypatch.setattr(CONFIG.engines.loadn, k, None)
-    monkeypatch.delenv("LOADN_BASE_URL")
-    monkeypatch.delenv("LOADN_API_KEY")
-    ep = mp.engine_endpoint("loadn")             # loadn 内核的 settings 层同理
+        monkeypatch.setattr(CONFIG.engines.helmopc, k, None)
+    monkeypatch.delenv("HELMOPC_BASE_URL")
+    monkeypatch.delenv("HELMOPC_API_KEY")
+    ep = mp.engine_endpoint("helmopc")             # loadn 内核的 settings 层同理
     assert (ep["base_url"], ep["api_key"]) == ("https://s.example/api", "s-key")
     # 网关关闭：进程环境 > settings（引擎经 spawn 白名单继承宿主 ANTHROPIC_*）
     monkeypatch.setattr(CONFIG.security, "egress_proxy_port", 0)
@@ -176,17 +176,17 @@ async def test_fetch_openai_form_tries_v1_when_base_lacks_it(monkeypatch):
         return httpx.Response(200, json={"object": "list", "data": [
             {"id": "deepseek-chat"}, {"id": "whisper-1"}]})
 
-    monkeypatch.setenv("LOADN_PROVIDER", "openai")
-    monkeypatch.setenv("LOADN_BASE_URL", "https://o.example")
-    monkeypatch.setenv("LOADN_API_KEY", _KEY)
+    monkeypatch.setenv("HELMOPC_PROVIDER", "openai")
+    monkeypatch.setenv("HELMOPC_BASE_URL", "https://o.example")
+    monkeypatch.setenv("HELMOPC_API_KEY", _KEY)
     monkeypatch.setattr(mp, "_transport", httpx.MockTransport(handler))
-    d = await mp.list_endpoint_models("loadn")
+    d = await mp.list_endpoint_models("helmopc")
     assert d["ok"] is True and d["models"] == [{"id": "deepseek-chat", "name": ""}]
     assert paths == ["/models", "/v1/models"]
 
     # base 已带 /v1：只打一次；404 即失败（不再叠 /v1）
     paths.clear()
-    monkeypatch.setenv("LOADN_BASE_URL", "https://o.example/v1")
+    monkeypatch.setenv("HELMOPC_BASE_URL", "https://o.example/v1")
 
     def gone(request: httpx.Request) -> httpx.Response:
         paths.append(request.url.path)
@@ -194,7 +194,7 @@ async def test_fetch_openai_form_tries_v1_when_base_lacks_it(monkeypatch):
 
     monkeypatch.setattr(mp, "_transport", httpx.MockTransport(gone))
     mp.reset_cache()
-    d = await mp.list_endpoint_models("loadn")
+    d = await mp.list_endpoint_models("helmopc")
     assert d["ok"] is False and d["reason"] == "端点不提供模型清单（HTTP 404）"
     assert paths == ["/v1/models"]
 
@@ -257,8 +257,8 @@ async def test_list_skips_network_when_unconfigured_or_fake(monkeypatch):
     d = await mp.list_endpoint_models("claude")
     assert d["reason"] == "未配置模型端点或密钥"          # 同样不打
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", _KEY)
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
-    d = await mp.list_endpoint_models("loadn")
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
+    d = await mp.list_endpoint_models("helmopc")
     assert d["ok"] is False and d["reason"] == "fake 引擎无模型清单"
 
 
@@ -446,9 +446,9 @@ def test_current_explicit_alias_literal_profile_and_default(monkeypatch):
 
     # 引擎解析：会话覆盖 > 会话默认 > 平台默认
     monkeypatch.setattr(CONFIG.claude, "model", None)
-    assert mp.current(_sess(engine="loadn", engine_override="claude"), _prof())["engine"] \
+    assert mp.current(_sess(engine="helmopc", engine_override="claude"), _prof())["engine"] \
         == "claude"
-    assert mp.current(_sess(engine="loadn"), _prof())["engine"] == "loadn"
+    assert mp.current(_sess(engine="helmopc"), _prof())["engine"] == "helmopc"
 
 
 def test_current_unknown_default_reports_reason(monkeypatch, tmp_path):
@@ -461,14 +461,14 @@ def test_current_unknown_default_reports_reason(monkeypatch, tmp_path):
     mt.reset_cache()
     monkeypatch.setattr(CONFIG.claude, "model", None)
     monkeypatch.setattr(CONFIG.engines.claude, "model", None)
-    monkeypatch.setattr(CONFIG.engines.loadn, "model", None)
+    monkeypatch.setattr(CONFIG.engines.helmopc, "model", None)
     c = mp.current(_sess(engine="claude"), _prof())
     assert (c["model"], c["source"], c["explicit"]) == (None, None, None)
     assert c["default"]["model"] is None and "fable" in c["default"]["note"]
     # 显式选一个 → 不再依赖说不清的默认
     c = mp.current(_sess(engine="claude", params_json='{"model": "glm-5.4"}'), _prof())
     assert (c["model"], c["source"]) == ("glm-5.4", "session")
-    c = mp.current(_sess(engine="loadn"), _prof())
+    c = mp.current(_sess(engine="helmopc"), _prof())
     assert c["model"] is None and "未配置默认模型" in c["default"]["note"]
 
 
@@ -536,12 +536,12 @@ def test_resolve_is_quiet_while_turn_time_still_warns(monkeypatch, caplog):
     只读不告警；真下发（engine._turn_model）未映射仍告警。"""
     import logging
 
-    from loadn_webui import engine as engine_mod
+    from helmopc_webui import engine as engine_mod
     monkeypatch.setattr(CONFIG.plan, "model_tier", "strong")
     assert mt.resolve_model("strong") is None, "前提：本用例环境里 strong 档未映射"
-    with caplog.at_level(logging.WARNING, logger="loadn_webui.engine"):
-        assert mp._resolve("loadn", None, True) is None
+    with caplog.at_level(logging.WARNING, logger="helmopc_webui.engine"):
+        assert mp._resolve("helmopc", None, True) is None
         assert not [r for r in caplog.records if "未映射" in r.getMessage()], caplog.text
         # 真下发路径照旧告警
-        engine_mod._turn_model("loadn", None, True)
+        engine_mod._turn_model("helmopc", None, True)
         assert [r for r in caplog.records if "未映射" in r.getMessage()]

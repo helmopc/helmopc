@@ -23,9 +23,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loadn_webui import db as db_mod
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations import autocont
+from helmopc_webui import db as db_mod
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations import autocont
 
 GO = autocont.Verdict(True, "以「接下来将」收尾", "完成剩余部分后给出结论")
 STOP = autocont.Verdict(False, "在等用户确认方案", "")
@@ -36,8 +36,8 @@ def loadn_engine(tmp_path, monkeypatch):
     monkeypatch.setattr(CONFIG.engines, "default", "loadn")
     home = tmp_path / "loadn_home"
     home.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(home))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     return home
 
 
@@ -117,7 +117,7 @@ async def test_auto_continue_patch_roundtrip(client, loadn_engine):
 async def test_auto_continue_chain(client, ws_root, loadn_engine, monkeypatch):
     """>>> 开关开 + 判定恒继续 → 连续续跑到上限 2 次停（1+2 turns）；判定器
     拿到的证据齐全；续跑消息带标记+理由+next 指令。"""
-    from loadn_webui import engine as engine_mod
+    from helmopc_webui import engine as engine_mod
     monkeypatch.setattr(engine_mod, "AUTO_CONT_MAX", 2)
     calls = _judge(monkeypatch, GO)
     r = await client.post("/api/sessions", json={"title": "ac 链"})
@@ -181,7 +181,7 @@ async def test_auto_continue_stops_when_judge_says_no(client, ws_root, loadn_eng
 
 async def test_auto_continue_manual_reset(client, ws_root, loadn_engine, monkeypatch):
     """>>> 手动消息清零计数：续 1 次后用户接管 → 计数重开（再次出现 1/2 标记）。"""
-    from loadn_webui import engine as engine_mod
+    from helmopc_webui import engine as engine_mod
     monkeypatch.setattr(engine_mod, "AUTO_CONT_MAX", 2)
     _judge(monkeypatch, GO)
     r = await client.post("/api/sessions", json={"title": "ac 接管"})
@@ -277,7 +277,7 @@ async def test_auto_continue_verbatim_repeat_stops_without_model(client, ws_root
 async def test_auto_continue_cross_turn_kv_evidence(client, loadn_engine, monkeypatch):
     """>>> 跨 turn（v0.7.56）：清单是早前 turn 建的（kv todos:{sid} 快照在场），
     本 turn 模型不重发 TodoWrite（at.todos 空）——未完成项仍作为证据交给判定器。"""
-    from loadn_webui import engine as engine_mod
+    from helmopc_webui import engine as engine_mod
     r = await client.post("/api/sessions", json={"title": "ac 跨turn"})
     sid = r.json()["session"]["id"]
     await _open(client, sid)
@@ -310,7 +310,7 @@ async def test_auto_continue_cross_turn_kv_evidence(client, loadn_engine, monkey
 
 async def test_todos_persist_kv_lifecycle(client, loadn_engine):
     """>>> _todos_persist 持久层生命周期：未完成写 kv / 全完成清 kv。"""
-    from loadn_webui import engine as engine_mod
+    from helmopc_webui import engine as engine_mod
     r = await client.post("/api/sessions", json={"title": "kv 生命周期"})
     sid = r.json()["session"]["id"]
     at = SimpleNamespace(

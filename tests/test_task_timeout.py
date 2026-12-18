@@ -10,7 +10,7 @@
 再抛；loop 超时文案对 Task 带改道提示。
 
 2026-12-15 追加：3600 不再是写死的上限而是缺省值——取值链（Task 入参
-timeout_s 只能调小 > --task-timeout / 档案 > LOADN_TASK_TIMEOUT_S > 缺省）
+timeout_s 只能调小 > --task-timeout / 档案 > HELMOPC_TASK_TIMEOUT_S > 缺省）
 的对赌在 tests/test_task_timeout_config.py；本文件留「专属预算 + 被掐回收」。
 """
 from __future__ import annotations
@@ -26,12 +26,12 @@ import pytest
 pytestmark = [pytest.mark.coverage("engine.task")]
 
 import tests.helpers as H
-from loadn.constants import TASK_TIMEOUT_S, TOOL_TIMEOUT_DEFAULT_S
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
-from loadn.core.subagent import SubagentManager, TaskTool
-from loadn.tools.base import Tool
-from loadn.tools.bash import BashTool
+from helmopc.constants import TASK_TIMEOUT_S, TOOL_TIMEOUT_DEFAULT_S
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
+from helmopc.core.subagent import SubagentManager, TaskTool
+from helmopc.tools.base import Tool
+from helmopc.tools.bash import BashTool
 
 
 class _Registry:
@@ -134,7 +134,7 @@ async def test_subagent_timeout_kills_running_bash(tmp_path):
 
 async def test_task_cancel_via_registry_kills_running_bash(tmp_path):
     """TaskCancel 路径（registry.cancel → asyncio task.cancel）同样回收。"""
-    from loadn.core.tasks import TaskRegistry
+    from helmopc.core.tasks import TaskRegistry
     pidfile = tmp_path / "pid"
     cmd = f"echo $$ > {pidfile}; sleep 30"
     rounds = [H.tool_round("t1", "Bash", {"command": cmd, "timeout_s": 60}),

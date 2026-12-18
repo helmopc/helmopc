@@ -1,7 +1,7 @@
 """聊天框内核切换：PATCH engine 会话级覆盖 + 跨引擎 e2e（零 token）。
 
-claude 引擎走 conftest 的假 CLI（LOADN_FAKE_LOG 记 argv），loadn 走
-LOADN_PROVIDER=fake；两引擎各有独立会话 id 域，切换经 _align_engine
+claude 引擎走 conftest 的假 CLI（HELMOPC_FAKE_LOG 记 argv），loadn 走
+HELMOPC_PROVIDER=fake；两引擎各有独立会话 id 域，切换经 _align_engine
 存档/取回——切回应自动续接旧引擎会话。
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 
 @pytest.fixture()
@@ -19,8 +19,8 @@ def loadn_env(tmp_path, monkeypatch):
     """loadn 引擎可用环境（不动全局默认引擎——本文件测的是覆盖切换）。"""
     home = tmp_path / "loadn_home"
     home.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(home))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     return home
 
 
@@ -48,9 +48,9 @@ async def test_patch_engine_set_validate_clear(client):
     r = await client.post("/api/sessions", json={"title": "引擎切换"})
     sid = r.json()["session"]["id"]
 
-    r = await client.patch(f"/api/sessions/{sid}", json={"engine": "loadn"})
+    r = await client.patch(f"/api/sessions/{sid}", json={"engine": "helmopc"})
     assert r.status_code == 200
-    assert r.json()["session"]["engine_override"] == "loadn"
+    assert r.json()["session"]["engine_override"] == "helmopc"
 
     r = await client.patch(f"/api/sessions/{sid}", json={"engine": "no-such-engine"})
     assert r.status_code == 400
@@ -80,7 +80,7 @@ async def test_switch_engine_mid_session(client, ws_root, loadn_env, fake_calls)
     assert sess["engine"] == "claude" and sess["claude_session_id"]
 
     # 切 loadn：下一 turn 走 loadn，claude 完全不动
-    r = await client.patch(f"/api/sessions/{sid}", json={"engine": "loadn"})
+    r = await client.patch(f"/api/sessions/{sid}", json={"engine": "helmopc"})
     assert r.status_code == 200
     r = await client.post(f"/api/sessions/{sid}/messages", json={"text": "问二"})
     tid2 = r.json()["turn"]["id"]
@@ -88,7 +88,7 @@ async def test_switch_engine_mid_session(client, ws_root, loadn_env, fake_calls)
     assert t2["status"] == "done"
     with db_mod.conn() as c:
         sess = db_mod.get_session(c, sid)
-    assert sess["engine"] in ("loadn", "loadn")
+    assert sess["engine"] in ("helmopc", "helmopc")
     hh_sid = sess["claude_session_id"]
     assert hh_sid and hh_sid != ""
     assert (loadn_env / "sessions" / hh_sid / "transcript.jsonl").exists()

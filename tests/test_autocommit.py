@@ -1,9 +1,9 @@
 """P3-10 auto-commit 影子分支验收。
 
-- 三档行为：off（不动仓库）/ current（主分支多 loadn commit）/
-  shadow（refs/loadn/turns/<sid> 引用链有 commit，主分支 log 无污染）
+- 三档行为：off（不动仓库）/ current（主分支多 HelmOPC commit）/
+  shadow（refs/helmopc/turns/<sid> 引用链有 commit，主分支 log 无污染）
 - shadow + undo：/undo 路径 reset 到影子 tip → 文件回滚
-- current + undo：找倒数第一个 loadn commit 回滚
+- current + undo：找倒数第一个 HelmOPC commit 回滚
 - 非 git 目录静默跳过（无异常、无副作用）
 - turn 集成：fake run_turn（shadow 档）后影子引用存在
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn.core import autocommit as ac
+from helmopc.core import autocommit as ac
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -55,7 +55,7 @@ def test_current_mode_commits_to_branch(repo):
     (repo / "a.txt").write_text("agent edit", encoding="utf-8")
     sha = ac.commit_turn(repo, "s1", 1)
     assert sha and sha == _git(repo, "rev-parse", "HEAD").strip()
-    assert "loadn(s1 turn 1)" in _git(repo, "log", "-1")
+    assert "HelmOPC(s1 turn 1)" in _git(repo, "log", "-1")
     assert (repo / "a.txt").exists()
 
 
@@ -65,7 +65,7 @@ def test_shadow_mode_no_branch_pollution(repo):
     (repo / "b.txt").write_text("shadow edit", encoding="utf-8")
     sha = ac.commit_turn(repo, "sX", 2)
     assert sha
-    # 主分支零污染：HEAD 不动、log 无 loadn、无 staged 残留（工作区
+    # 主分支零污染：HEAD 不动、log 无 HelmOPC 痕迹、无 staged 残留（工作区
     # 文件以 untracked/unstaged 保留——诚实可见，提交历史无痕迹）
     assert _git(repo, "rev-parse", "HEAD").strip() == head_before
     assert "loadn" not in _git(repo, "log", "--oneline")
@@ -74,7 +74,7 @@ def test_shadow_mode_no_branch_pollution(repo):
     assert staged == [], staged
     # 影子引用链有 commit 且内容在
     shadow = _git(repo, "rev-parse", "--verify",
-                  "refs/loadn/turns/sX").strip()
+                  "refs/helmopc/turns/sX").strip()
     assert shadow == sha
     blob = _git(repo, "show", f"{sha}:b.txt")
     assert blob.strip() == "shadow edit"
@@ -92,7 +92,7 @@ def test_shadow_undo_rolls_back(repo):
     sha2 = ac.commit_turn(repo, "sU", 2)
     assert sha2 and sha2 != sha1
     # undo：reset 到影子 tip（v2 状态）——注意影子=最新 turn 的快照，
-    # undo 语义=回到「上一 loadn commit」（这里影子链就两个，reset 到 tip）
+    # undo 语义=回到「上一 HelmOPC commit」（这里影子链就两个，reset 到 tip）
     out = ac.undo(repo, "sU")
     assert "回滚" in out
     # reset --hard 到影子 tip：v2 文件在、干净
@@ -122,11 +122,11 @@ def test_non_git_dir_silent(tmp_path):
 # ---------------------------------------------------------------- turn 集成
 async def test_turn_triggers_shadow_commit(repo, monkeypatch):
     import tests.helpers as H
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
-    monkeypatch.setenv("LOADN_HOME", str(repo / "home"))
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
+    monkeypatch.setenv("HELMOPC_HOME", str(repo / "home"))
     _set_mode(repo, "shadow")
     provider = H.ScriptedProvider([
         H.tool_round("t1", "Write", {"file_path": str(repo / "gen.txt"),
@@ -136,15 +136,15 @@ async def test_turn_triggers_shadow_commit(repo, monkeypatch):
                      "end_turn", _fake_model())],
     ])
     session = SessionManager.create(repo, home=repo / "home")
-    from loadn.tools.write import WriteTool
+    from helmopc.tools.write import WriteTool
     core = AgentCore(provider=provider, tools={"Write": WriteTool()},
                      session=session, cwd=repo,
                      settings=LoopSettings(max_turns=4))
     await core.run_turn("生成文件")
     # 影子引用存在且含生成文件
     sha = _git(repo, "rev-parse", "--verify",
-               f"refs/loadn/turns/{session.session_id}").strip()
+               f"refs/helmopc/turns/{session.session_id}").strip()
     assert sha
     assert "made by agent" in _git(repo, "show", f"{sha}:gen.txt")
-    # 主分支 log 仍无 loadn
+    # 主分支 log 仍无 HelmOPC 痕迹
     assert "loadn" not in _git(repo, "log", "--oneline")

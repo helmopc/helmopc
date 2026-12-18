@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from loadn_webui.config import CONFIG, SANDBOX_TIERS
-from loadn_webui.security import sandbox as sandbox_mod
+from helmopc_webui.config import CONFIG, SANDBOX_TIERS
+from helmopc_webui.security import sandbox as sandbox_mod
 
 
 @pytest.fixture(autouse=True)
@@ -113,7 +113,7 @@ def test_wrap_engine_vm_bwrap_routes_to_bwrap(monkeypatch, tmp_path):
 # ---------------- 审计 + API 面 ----------------
 
 def test_resolve_and_audit_writes_event(monkeypatch):
-    from loadn_webui.security import audit as audit_mod
+    from helmopc_webui.security import audit as audit_mod
     monkeypatch.setattr(CONFIG.security, "sandbox", "seatbelt")
     st = sandbox_mod.resolve_and_audit()
     assert st == {"requested": "seatbelt", "effective": "off",
@@ -146,7 +146,7 @@ async def test_posture_and_health_expose_tier(client, monkeypatch):
 
 def test_load_config_rejects_unknown_tier(tmp_path, monkeypatch):
     """安全关键配置笔误拒绝启动（不静默降级直跑）。"""
-    from loadn_webui import config as config_mod
+    from helmopc_webui import config as config_mod
     (tmp_path / "config.yaml").write_text(
         "security:\n  sandbox: bwrapx\n")
     monkeypatch.setattr(config_mod, "ROOT", tmp_path)
@@ -155,7 +155,7 @@ def test_load_config_rejects_unknown_tier(tmp_path, monkeypatch):
 
 
 def test_load_config_accepts_all_enum(tmp_path, monkeypatch):
-    from loadn_webui import config as config_mod
+    from helmopc_webui import config as config_mod
     for tier in SANDBOX_TIERS:
         (tmp_path / "config.yaml").write_text(f"security:\n  sandbox: {tier}\n")
         monkeypatch.setattr(config_mod, "ROOT", tmp_path)

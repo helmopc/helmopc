@@ -12,10 +12,10 @@ import json
 
 import pytest
 
-from loadn.core import models as models_mod
-from loadn.core.build import _window_of
-from loadn.core.compactor import COMPACT_THRESHOLD, Compactor
-from loadn.core.models import FALLBACK_WINDOW
+from helmopc.core import models as models_mod
+from helmopc.core.build import _window_of
+from helmopc.core.compactor import COMPACT_THRESHOLD, Compactor
+from helmopc.core.models import FALLBACK_WINDOW
 
 
 @pytest.fixture(autouse=True)
@@ -63,7 +63,7 @@ def test_glm_54_official_window():
 
 
 def test_unknown_model_fallback_with_warning(caplog):
-    with caplog.at_level("WARNING", logger="loadn.core.models"):
+    with caplog.at_level("WARNING", logger="helmopc.core.models"):
         assert models_mod.window_of("totally-unknown-9") == FALLBACK_WINDOW
         assert models_mod.window_of("totally-unknown-9") == FALLBACK_WINDOW
     warns = [r for r in caplog.records if "不在目录" in r.message]

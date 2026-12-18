@@ -11,7 +11,7 @@ import json
 import time
 from pathlib import Path
 
-from loadn.persistence.transcript import TranscriptStore
+from helmopc.persistence.transcript import TranscriptStore
 
 
 def _mk(tmp: Path, n: int = 10) -> TranscriptStore:

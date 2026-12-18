@@ -1,6 +1,6 @@
 # 测试全面化计划（2026-09-25 生成 · 用户指令：全量用例→拆任务→轮询迭代）
 
-> 基线：`pytest --cov=loadn --cov=loadn_webui` = **78.8%**（14092/17884 行），
+> 基线：`pytest --cov=loadn --cov=helmopc_webui` = **78.8%**（14092/17884 行），
 > 1094 passed。目标：总覆盖 ≥85%，零覆盖模块清零，契约面对赌补全，
 > E2E 场景 5→10。迭代纪律与实现队列同（一会话一卡、测试全绿、
 > 勾台账、commit+merge+push）。
@@ -8,16 +8,16 @@
 > **现状核对（2026-11-29）**：全量收集 **1884** 例（`pytest --collect-only -q`；
 > tests/ 顶层 1581 + security 271 + contract 21 + e2e_ui 10 + e2e 1）。
 > CI（`.github/workflows/ci.yml`）：`coverage` job 双包
-> `pytest -q --cov=loadn --cov=loadn_webui --cov-report=term --cov-fail-under=83`；
-> `webui` job 单包 `--cov=loadn_webui --cov-fail-under=81`；`mutation` job
+> `pytest -q --cov=loadn --cov=helmopc_webui --cov-report=term --cov-fail-under=83`；
+> `webui` job 单包 `--cov=helmopc_webui --cov-fail-under=81`；`mutation` job
 > 子集已扩至 8 文件（见 §七·CI 回归门）。本文 §一/§六 的基线、收口数字
 > 均为 2026-09 时点存档，未重测不改。
 >
 > **2026-12-01 复核**：测试数不变（1884）。main 的 push CI 自 2026-10-30 起
 > 持续全红，根因不是代码回归，而是 5 例测试隔离缺陷加三个 job 的命令/路径
 > 过期（详见 CHANGELOG [0.7.84]）；v0.7.84 修复后 push CI 9/9 绿。注意：在
-> loadn 会话里直接跑全量会被 `LOADN_STEALTH=cc` 等平台变量污染出假红——本地
-> 判读须用清空环境（`env -i PATH=… HOME=/tmp/x LOADN_PROVIDER=fake pytest …`），
+> loadn 会话里直接跑全量会被 `HELMOPC_STEALTH=cc` 等平台变量污染出假红——本地
+> 判读须用清空环境（`env -i PATH=… HOME=/tmp/x HELMOPC_PROVIDER=fake pytest …`），
 > CI 以 job annotations 为准（做法见 docs/RELEASE.md「发版前的 CI 核对」）。
 
 ## 一、覆盖率缺口清单（实测 2026-09-25，升序）
@@ -25,11 +25,11 @@
 ### 零覆盖（死区，优先清零）
 | 文件 | 缺失行 | 根因 | 策略 |
 |---|---|---|---|
-| loadn/cli/main.py | 208 | test_e2e_cli 走子进程（coverage 不追） | build_parser/main 分派进程内单测 + 关键路径子进程断言 |
-| loadn/cli/repl.py | 87 | 交互 REPL 无测 | 指令面（/undo /todos /compact /resume /fork）函数级测 |
-| loadn/transport/daemon.py | 128 | test_daemon 走子进程 | 协议处理函数进程内测（auth/turn/resume 分支） |
-| loadn/transport/bridge.py | 53 | 同上 | read1 循环/stdio 中继进程内测 |
-| loadn_webui/backup.py | 185 | **零测试+数据安全最高风险** | 备份/恢复/轮转/损坏降级全单测 |
+| helmopc/cli/main.py | 208 | test_e2e_cli 走子进程（coverage 不追） | build_parser/main 分派进程内单测 + 关键路径子进程断言 |
+| helmopc/cli/repl.py | 87 | 交互 REPL 无测 | 指令面（/undo /todos /compact /resume /fork）函数级测 |
+| helmopc/transport/daemon.py | 128 | test_daemon 走子进程 | 协议处理函数进程内测（auth/turn/resume 分支） |
+| helmopc/transport/bridge.py | 53 | 同上 | read1 循环/stdio 中继进程内测 |
+| helmopc_webui/backup.py | 185 | **零测试+数据安全最高风险** | 备份/恢复/轮转/损坏降级全单测 |
 | */__main__.py ×2 | 6 | 入口三行 | 归并到对应 CLI 卡 |
 
 ### 低覆盖（<70%，按风险×ROI 排序）
@@ -66,7 +66,7 @@
 2. marker 对齐：`engine.codemode` 入 taxonomy；`sec.e3`/`engine.turndiff`/
    `engine.memory`/`engine.repair`/`engine.warmer` 补 pytestmark
 3. CI：loadn 包覆盖率 job（`--cov=loadn --cov-report=xml` + fail-under
-   从 78 起步每卡收紧；实际落地为双包 `--cov=loadn --cov=loadn_webui
+   从 78 起步每卡收紧；实际落地为双包 `--cov=loadn --cov=helmopc_webui
    --cov-report=term --cov-fail-under=83`，ci.yml `coverage` job，2026-11-29
    核对）；taxonomy profiles（smoke-ci/nightly）从纯文档
    变可执行 marker 档
@@ -225,7 +225,7 @@ scheduler PATCH 全链（局部键/new_session 型别门/触发改期矩阵/done
 | backup.py | 98%（51/52） | 1 活=保留期常数 |
 | settings_admin.py | 95% | 补局部键×6+范围门×3 |
 | workspace.py | 95% | MCP 注入门+哨兵序修复（真 bug #12） |
-| api/routes.py（单文件已不存在，现对应 loadn_webui/api/routes/ 包；2026-11-29 核对） | 78%（446/573） | scheduler PATCH 11 杀；余=分页常数(54)+or-回退(38) |
+| api/routes.py（单文件已不存在，现对应 helmopc_webui/api/routes/ 包；2026-11-29 核对） | 78%（446/573） | scheduler PATCH 11 杀；余=分页常数(54)+or-回退(38) |
 
 ### M8 调度两文件批（2026-12-13，routes/schedules.py + scheduler.py 窄集）
 
@@ -264,7 +264,7 @@ resources.py(342) 外部端点面维持 backlog（需真端点/重桩）。
 
 | 新文件 | 例 | 盯的源码 | 映射到 |
 |---|---|---|---|
-| `tests/security/test_heredoc_code.py` | 28 | `loadn_webui/security/policy.py` heredoc 体=代码判定（`_heredoc_bodies` / `_interp_stdin_form` / `_check_heredoc_body` / 2.5 步接线） | policy.py |
+| `tests/security/test_heredoc_code.py` | 28 | `helmopc_webui/security/policy.py` heredoc 体=代码判定（`_heredoc_bodies` / `_interp_stdin_form` / `_check_heredoc_body` / 2.5 步接线） | policy.py |
 | `tests/test_task_timeout.py` | 4 | `TaskTool.timeout_s`、loop 超时文案 Task 分支、Bash `_foreground` 取消收割 | subagent.py / loop.py / bash.py |
 | `tests/test_plan_readonly_parity.py` | 35 | `permissions.py` plan 模式 Bash 与 `bash_policy.readonly_verdict` 同尺（13 写形态拒 / 18 只读放 / 逐条同判 / 无 bashlex 全拒 / bypass·default 不受影响） | permissions.py |
 | `tests/test_ops_release_gate.py` | 3 | `ops.cmd_release_build` 脏树门禁只看已跟踪文件（假 subprocess 过门禁 / 仍拦 / 真 git 核 flag） | ops.py |

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from loadn_webui.integrations import autocont, titlegen
+from helmopc_webui.integrations import autocont, titlegen
 
 
 @pytest.fixture()
@@ -98,7 +98,7 @@ async def test_judge_failure_or_garbage_stops(chatty):
 
 
 def test_titlegen_available_reflects_config(monkeypatch):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     for k, val in (("enabled", True), ("api_base", "https://x/api/v3"), ("model", "m"),
                    ("api_key", "")):
         monkeypatch.setattr(CONFIG.titlegen, k, val, raising=False)

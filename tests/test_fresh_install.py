@@ -7,7 +7,7 @@
 - `r fetch` 的 CDP 兜底脚本路径硬编码 site-packages/scripts/ 在 pip 形态落空；
 - 默认 sandbox: bwrap 而最小安装无 bwrap → 每次启动 WARNING；角色默认引用 7 个
   平台技能而技能库为空 → 每次建会话 7 条 WARNING；
-- 新会话 API 回 engine=claude（列默认历史值）直到首条消息才切 loadn；
+- 新会话 API 回 engine=claude（列默认历史值）直到首条消息才切 helmopc；
 - 钩子拦截 curl 白名单外域名只说「不在白名单」不说怎么走。
 """
 from __future__ import annotations
@@ -18,28 +18,28 @@ import logging
 import httpx
 import pytest
 
-from loadn_webui.config import CONFIG
+from helmopc_webui.config import CONFIG
 
 
 # ------------------------------------------------------------ ① provider 注入
 def test_loadn_spec_injects_provider_base_url_key(monkeypatch):
-    """config.yaml engines.loadn 的 provider/base_url/api_key 三件都要进引擎 env——
+    """config.yaml engines.helmopc 的 provider/base_url/api_key 三件都要进引擎 env——
     模板推荐的 `provider: openai_compat` 写了必须生效。"""
-    from loadn_webui.engines.loadn import LoadnSpec
-    e = CONFIG.engines.loadn
+    from helmopc_webui.engines.helmopc import HelmopcSpec
+    e = CONFIG.engines.helmopc
     monkeypatch.setattr(e, "provider", "openai_compat")
     monkeypatch.setattr(e, "base_url", "https://open.bigmodel.cn/api/paas/v4")
     monkeypatch.setattr(e, "api_key", "k-1")
-    env = LoadnSpec().build_env()
-    assert env["LOADN_PROVIDER"] == "openai_compat"
-    assert env["LOADN_BASE_URL"] == "https://open.bigmodel.cn/api/paas/v4"
-    assert env["LOADN_API_KEY"] == "k-1"
+    env = HelmopcSpec().build_env()
+    assert env["HELMOPC_PROVIDER"] == "openai_compat"
+    assert env["HELMOPC_BASE_URL"] == "https://open.bigmodel.cn/api/paas/v4"
+    assert env["HELMOPC_API_KEY"] == "k-1"
 
 
 def test_loadn_spec_no_provider_key_when_unset(monkeypatch):
-    from loadn_webui.engines.loadn import LoadnSpec
-    monkeypatch.setattr(CONFIG.engines.loadn, "provider", None)
-    assert "LOADN_PROVIDER" not in LoadnSpec().build_env()
+    from helmopc_webui.engines.helmopc import HelmopcSpec
+    monkeypatch.setattr(CONFIG.engines.helmopc, "provider", None)
+    assert "HELMOPC_PROVIDER" not in HelmopcSpec().build_env()
 
 
 # ------------------------------------------------------------ ② provider 错误不被掩盖
@@ -50,27 +50,27 @@ def _resp(status: int, body: bytes) -> httpx.Response:
 
 def test_anthropic_status_error_str_error_body():
     """`{"error":"Not Found"}`（裸字符串）→ 不抛 AttributeError，文本含原因与 404 提示。"""
-    from loadn.providers.anthropic import _status_error
+    from helmopc.providers.anthropic import _status_error
     exc = _status_error(_resp(404, b'{"error":"Not Found"}'), b'{"error":"Not Found"}')
     assert "HTTP 404" in str(exc) and "Not Found" in str(exc)
     assert "provider" in str(exc) and "openai_compat" in str(exc)
 
 
 def test_anthropic_status_error_non_json_body():
-    from loadn.providers.anthropic import _status_error
+    from helmopc.providers.anthropic import _status_error
     exc = _status_error(_resp(404, b"<html>404 page</html>"), b"<html>404 page</html>")
     assert "404 page" in str(exc)
 
 
 def test_anthropic_status_error_dict_body_unchanged():
-    from loadn.providers.anthropic import _status_error
+    from helmopc.providers.anthropic import _status_error
     exc = _status_error(_resp(400, b'{"error":{"message":"bad request"}}'),
                         b'{"error":{"message":"bad request"}}')
     assert "HTTP 400: bad request" in str(exc) and "provider" not in str(exc)
 
 
 def test_openai_compat_status_error_hint_on_404():
-    from loadn.providers.openai_compat import _status_error
+    from helmopc.providers.openai_compat import _status_error
     exc = _status_error(_resp(404, b'{"error":"no route"}'), b'{"error":"no route"}')
     assert "no route" in str(exc) and "chat/completions" in str(exc)
 
@@ -82,8 +82,8 @@ def test_fetch_via_cdp_uses_fetch_script_path_and_sys_executable(monkeypatch, tm
     import asyncio
     import sys
 
-    from loadn_webui.integrations import resources as res
-    from loadn_webui.workspace import _fetch_script_path
+    from helmopc_webui.integrations import resources as res
+    from helmopc_webui.workspace import _fetch_script_path
     captured: dict = {}
 
     class _P:
@@ -111,7 +111,7 @@ def test_fetch_via_cdp_uses_fetch_script_path_and_sys_executable(monkeypatch, tm
 
 # ------------------------------------------------------------ ④ init 模板按环境/按参数
 def test_init_sandbox_follows_bwrap_presence(tmp_path, monkeypatch):
-    from loadn_webui import init_cmd
+    from helmopc_webui import init_cmd
     real_which = init_cmd.shutil.which
 
     def which_no_bwrap(name, *a, **k):
@@ -130,9 +130,9 @@ def test_init_sandbox_follows_bwrap_presence(tmp_path, monkeypatch):
 
 
 def test_init_template_documents_both_endpoint_forms_and_egress(tmp_path):
-    """模板：两种端点写法都在 engines.loadn 段内、provider 与协议匹配的说明、
+    """模板：两种端点写法都在 engines.helmopc 段内、provider 与协议匹配的说明、
     egress 白名单从 SecurityConfig 渲染（不手抄）、不引用 pip 用户拿不到的本地 example。"""
-    from loadn_webui import init_cmd
+    from helmopc_webui import init_cmd
     init_cmd.cmd_init(str(tmp_path))
     cfg = (tmp_path / "config.yaml").read_text(encoding="utf-8")
     assert "provider: openai_compat" in cfg and "provider: anthropic" in cfg
@@ -141,7 +141,7 @@ def test_init_template_documents_both_endpoint_forms_and_egress(tmp_path):
     for d in init_cmd._default_egress_allow():
         assert f"- {d}" in cfg, d
     assert "见 config.yaml.example" not in cfg
-    assert "github.com/loadn-ai/loadn/blob/main/config.yaml.example" in cfg
+    assert "github.com/helmopc/helmopc/blob/main/config.yaml.example" in cfg
 
 
 @pytest.mark.parametrize("base_url, want", [
@@ -151,12 +151,12 @@ def test_init_template_documents_both_endpoint_forms_and_egress(tmp_path):
     ("", "openai_compat"),
 ])
 def test_guess_provider(base_url, want):
-    from loadn_webui.init_cmd import guess_provider
+    from helmopc_webui.init_cmd import guess_provider
     assert guess_provider(base_url) == want
 
 
 def test_init_params_render_provider_line(tmp_path):
-    from loadn_webui import init_cmd
+    from helmopc_webui import init_cmd
     rc = init_cmd.cmd_init(str(tmp_path), base_url="https://api.deepseek.com/v1",
                            api_key="sk-x", model="deepseek-chat")
     assert rc == 0
@@ -171,15 +171,15 @@ def test_init_params_render_provider_line(tmp_path):
 
 
 def test_init_engine_block_is_loadable_yaml(tmp_path):
-    """渲染结果必须是合法 YAML 且 engines.loadn 段落对（init 参数形态）。"""
+    """渲染结果必须是合法 YAML 且 engines.helmopc 段落对（init 参数形态）。"""
     import yaml
 
-    from loadn_webui import init_cmd
+    from helmopc_webui import init_cmd
     init_cmd.cmd_init(str(tmp_path), base_url="https://open.bigmodel.cn/api/paas/v4",
                       api_key="k", model="glm-4.6")
     d = yaml.safe_load((tmp_path / "config.yaml").read_text(encoding="utf-8"))
-    assert d["engines"]["default"] == "loadn"
-    assert d["engines"]["loadn"] == {"provider": "openai_compat", "model": "glm-4.6",
+    assert d["engines"]["default"] == "helmopc"
+    assert d["engines"]["helmopc"] == {"provider": "openai_compat", "model": "glm-4.6",
                                      "base_url": "https://open.bigmodel.cn/api/paas/v4",
                                      "api_key": "k"}
     assert isinstance(d["security"]["egress_allow"], list) and "open.bigmodel.cn" in d["security"]["egress_allow"]
@@ -187,7 +187,7 @@ def test_init_engine_block_is_loadable_yaml(tmp_path):
 
 # ------------------------------------------------------------ ⑤ 技能挂载噪音
 def test_mount_unknown_skills_is_one_info_not_warnings(tmp_path, caplog, monkeypatch):
-    from loadn_webui import skills as skills_mod
+    from helmopc_webui import skills as skills_mod
     monkey_home = tmp_path / "ws"
     monkey_home.mkdir()
     # 全新安装 = 技能库为空：把搜索路径指到空目录，结论不再取决于开发机是否装有这些 skill
@@ -195,7 +195,7 @@ def test_mount_unknown_skills_is_one_info_not_warnings(tmp_path, caplog, monkeyp
     empty_lib = tmp_path / "empty_skills"
     empty_lib.mkdir()
     monkeypatch.setattr(skills_mod, "skills_dirs", lambda: [empty_lib])
-    with caplog.at_level(logging.INFO, logger="loadn_webui.skills"):
+    with caplog.at_level(logging.INFO, logger="helmopc_webui.skills"):
         mounted = skills_mod.mount(monkey_home, ["doc-export", "file-parse", "web-hands-on"])
     assert mounted == []
     warns = [r for r in caplog.records if r.levelno >= logging.WARNING and "未知 skill" in r.getMessage()]
@@ -207,15 +207,15 @@ def test_mount_unknown_skills_is_one_info_not_warnings(tmp_path, caplog, monkeyp
 # ------------------------------------------------------------ ⑥ 新会话 engine 列=配置默认
 def test_create_session_writes_configured_default_engine():
     """新会话 sessions.engine 写配置默认（此前落列默认 'claude'——API/UI 在首条消息前
-    显示的是假引擎，首条消息才「引擎切换 claude → loadn」）。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui import profile as profile_mod
-    from loadn_webui import workspace as ws_mod
+    显示的是假引擎，首条消息才「引擎切换 claude → helmopc」）。"""
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import profile as profile_mod
+    from helmopc_webui import workspace as ws_mod
     prof = profile_mod.get("assistant") or profile_mod.auto_match("hi")
     sid, _ = ws_mod.create_session("fresh-engine-test", prof, [], None)
     with db_mod.conn() as c:
         row = db_mod.get_session(c, sid)
-    assert row["engine"] == CONFIG.engines.default   # init 模板 default: loadn；测试树无 config=claude
+    assert row["engine"] == CONFIG.engines.default   # init 模板 default: helmopc；测试树无 config=claude
 
 
 def test_create_session_session_id_follows_engine_domain(monkeypatch):
@@ -226,9 +226,9 @@ def test_create_session_session_id_follows_engine_domain(monkeypatch):
     import dataclasses
     import uuid as uuid_mod
 
-    from loadn_webui import db as db_mod
-    from loadn_webui import profile as profile_mod
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import profile as profile_mod
+    from helmopc_webui import workspace as ws_mod
     base = profile_mod.get("assistant") or profile_mod.auto_match("hi")
 
     monkeypatch.setattr(CONFIG.engines, "default", "opencode")
@@ -239,11 +239,11 @@ def test_create_session_session_id_follows_engine_domain(monkeypatch):
     assert row["session_fresh"] == 1
     assert row["claude_session_id"] == ""          # any 域：空串起步，引擎自建 ses_…
 
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
     sid2, _ = ws_mod.create_session("fresh-uuid-domain", base, [], None)
     with db_mod.conn() as c:
         row2 = db_mod.get_session(c, sid2)
-    assert row2["engine"] == "loadn"
+    assert row2["engine"] == "helmopc"
     assert uuid_mod.UUID(row2["claude_session_id"]).version == 4   # uuid 域：真 --session-id
 
     monkeypatch.setattr(CONFIG.engines, "default", "claude")
@@ -259,9 +259,9 @@ def test_create_session_engine_follows_profile_engine(monkeypatch):
     首条消息前 engine 列就是该引擎，而非配置默认。"""
     import dataclasses
 
-    from loadn_webui import db as db_mod
-    from loadn_webui import profile as profile_mod
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import profile as profile_mod
+    from helmopc_webui import workspace as ws_mod
     monkeypatch.setattr(CONFIG.engines, "default", "claude")
     base = profile_mod.get("assistant") or profile_mod.auto_match("hi")
     sid, _ = ws_mod.create_session("fresh-profile-engine", dataclasses.replace(base, engine="opencode"), [], None)
@@ -273,7 +273,7 @@ def test_create_session_engine_follows_profile_engine(monkeypatch):
 
 # ------------------------------------------------------------ ⑦ 拦截文案给路标
 def test_policy_block_message_points_to_fetch_channel(tmp_path, monkeypatch):
-    from loadn_webui.security import policy as pol
+    from helmopc_webui.security import policy as pol
     monkeypatch.setattr(CONFIG.security, "egress_mode", "enforce")
     monkeypatch.setattr(CONFIG.security, "egress_allow", ["open.bigmodel.cn"])
     monkeypatch.chdir(tmp_path)
@@ -283,7 +283,7 @@ def test_policy_block_message_points_to_fetch_channel(tmp_path, monkeypatch):
 
 
 def test_egress_hint_covers_not_listed_domain(monkeypatch):
-    from loadn_webui.integrations import resources as res
+    from helmopc_webui.integrations import resources as res
     monkeypatch.setattr(CONFIG.security, "egress_mode", "enforce")
     monkeypatch.setattr(CONFIG.security, "egress_allow", ["open.bigmodel.cn"])
     assert "curl 直连" in res._egress_hint("https://open.bigmodel.cn/x")
@@ -299,7 +299,7 @@ def test_forbidden_host_response_has_hint():
     此前只有 {"error":"forbidden host"}，用户以为服务没起来。"""
     import asyncio
 
-    from loadn_webui.api.app import host_guard_middleware
+    from helmopc_webui.api.app import host_guard_middleware
 
     class _Req:
         headers = {"host": "10.0.0.5:18792"}
@@ -315,7 +315,7 @@ def test_forbidden_host_response_has_hint():
 
 
 def test_init_template_mentions_extra_hosts_for_remote(tmp_path):
-    from loadn_webui import init_cmd
+    from helmopc_webui import init_cmd
     init_cmd.cmd_init(str(tmp_path))
     cfg = (tmp_path / "config.yaml").read_text(encoding="utf-8")
     assert "extra_hosts" in cfg and "forbidden host" in cfg
@@ -327,25 +327,25 @@ def test_init_template_mentions_extra_hosts_for_remote(tmp_path):
 # 重试 5 次 → 空转 64~80s，气泡里是半行截断的 stderr，没有一个字说去哪配；
 # 同机 `loadn-web doctor` 判 PASS（最关键的前提没检查）。
 _ENDPOINT_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
-                  "LOADN_PROVIDER", "LOADN_BASE_URL", "LOADN_API_KEY", "LOADN_MODEL")
+                  "HELMOPC_PROVIDER", "HELMOPC_BASE_URL", "HELMOPC_API_KEY", "HELMOPC_MODEL")
 
 
 def _no_endpoint(monkeypatch, tmp_path):
-    """端点三来源全空（进程 env / ~/.claude/settings.json / config.yaml engines.loadn），
+    """端点三来源全空（进程 env / ~/.claude/settings.json / config.yaml engines.helmopc），
     网关开（出厂态）。"""
 
-    from loadn import model_tiers as mt
-    from loadn_webui.security import egress_proxy
+    from helmopc import model_tiers as mt
+    from helmopc_webui.security import egress_proxy
 
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lhome"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lhome"))
     for v in _ENDPOINT_VARS:
         monkeypatch.delenv(v, raising=False)
-    monkeypatch.setattr(CONFIG.engines.loadn, "provider", None)
-    monkeypatch.setattr(CONFIG.engines.loadn, "base_url", None)
-    monkeypatch.setattr(CONFIG.engines.loadn, "api_key", None)
+    monkeypatch.setattr(CONFIG.engines.helmopc, "provider", None)
+    monkeypatch.setattr(CONFIG.engines.helmopc, "base_url", None)
+    monkeypatch.setattr(CONFIG.engines.helmopc, "api_key", None)
     monkeypatch.setattr(CONFIG.security, "egress_proxy_port", 41000)
     monkeypatch.setattr(egress_proxy, "_UPSTREAM", ("", ""))
     mt.reset_cache()
@@ -357,30 +357,30 @@ def test_endpoint_missing_names_where_to_configure(monkeypatch, tmp_path):
     可用即不缺；非 loadn 内核不管；返回文本不夹带密钥。"""
     from pathlib import Path
 
-    from loadn_webui import model_picker as mp
+    from helmopc_webui import model_picker as mp
     home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
     try:
         why = mp.endpoint_missing("loadn")
         assert why, "未配端点必须报缺"
         assert "未配置模型端点" in why
-        assert "engines.loadn" in why and "loadn-web init --force" in why
+        assert "engines.helmopc" in why and "loadn-web init --force" in why
         assert "config.yaml" in why
 
         # config.yaml 配了端点 → 不缺
-        monkeypatch.setattr(CONFIG.engines.loadn, "base_url", "https://gw.example/api/anthropic")
-        monkeypatch.setattr(CONFIG.engines.loadn, "api_key", "uk77")
+        monkeypatch.setattr(CONFIG.engines.helmopc, "base_url", "https://gw.example/api/anthropic")
+        monkeypatch.setattr(CONFIG.engines.helmopc, "api_key", "uk77")
         assert mp.endpoint_missing("loadn") is None
         # 密钥可缺：本地无鉴权端点（vLLM/ollama）合法，网关也只认 base
-        monkeypatch.setattr(CONFIG.engines.loadn, "api_key", None)
+        monkeypatch.setattr(CONFIG.engines.helmopc, "api_key", None)
         assert mp.endpoint_missing("loadn") is None
 
         # fake provider 不需要端点（测试树/回放通道）
-        monkeypatch.setattr(CONFIG.engines.loadn, "base_url", None)
-        monkeypatch.setattr(CONFIG.engines.loadn, "provider", "fake")
+        monkeypatch.setattr(CONFIG.engines.helmopc, "base_url", None)
+        monkeypatch.setattr(CONFIG.engines.helmopc, "provider", "fake")
         assert mp.endpoint_missing("loadn") is None
 
         # 非 loadn 内核不管（claude 走 CLI 自己的登录态，opencode 自带 provider 配置）
-        monkeypatch.setattr(CONFIG.engines.loadn, "provider", None)
+        monkeypatch.setattr(CONFIG.engines.helmopc, "provider", None)
         assert mp.endpoint_missing("claude") is None
         assert mp.endpoint_missing("opencode") is None
 
@@ -403,7 +403,7 @@ async def test_message_fails_fast_when_endpoint_unconfigured(client, monkeypatch
     try:
         r = await client.post("/api/sessions", json={"title": "未配端点"})
         sid = r.json()["session"]["id"]
-        r = await client.patch(f"/api/sessions/{sid}", json={"engine": "loadn"})
+        r = await client.patch(f"/api/sessions/{sid}", json={"engine": "helmopc"})
         assert r.status_code == 200
         r = await client.post(f"/api/sessions/{sid}/messages", json={"text": "你好"})
         assert r.status_code == 400, r.text
@@ -419,7 +419,7 @@ async def test_first_message_at_creation_fails_fast_too(client, monkeypatch, tmp
     """建会话带 first_message 的路径直调 ENGINE.submit（不过 post_message 路由）——
     门必须在 submit 里：默认引擎=loadn 且未配端点 → 建会话 400。"""
     home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
     try:
         r = await client.post("/api/sessions", json={"title": "x", "first_message": "hi"})
         assert r.status_code == 400, r.text
@@ -431,8 +431,8 @@ async def test_first_message_at_creation_fails_fast_too(client, monkeypatch, tmp
 def test_doctor_fails_when_endpoint_unconfigured(monkeypatch, tmp_path, capsys):
     """doctor 必须检查「模型端点配了没」——净室实证：没配端点的机器 doctor 判 PASS。"""
     home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
-    from loadn_webui.cli import main
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
+    from helmopc_webui.cli import main
     try:
         rc = main(["doctor"])
     finally:
@@ -445,7 +445,7 @@ def test_doctor_fails_when_endpoint_unconfigured(monkeypatch, tmp_path, capsys):
 
 def test_err_tail_starts_at_line_boundary():
     """引擎 stderr 尾巴：截断后不得以半行开头（净室气泡实证：`exit=1 ernal/v1/messages…`）。"""
-    from loadn_webui.claude_runner import _err_tail
+    from helmopc_webui.claude_runner import _err_tail
 
     text = "line one\nline two\n" + ("x" * 400) + "\nlast line\n"
     out = _err_tail(text, 300)
@@ -459,19 +459,19 @@ def test_err_tail_starts_at_line_boundary():
 
 def test_friendly_turn_error_maps_unconfigured_endpoint(monkeypatch, tmp_path):
     """报错气泡：stderr 尾巴命中「未配端点」特征 → 给人话指路；其它错误不碰。"""
-    from loadn_webui import model_picker as mp
+    from helmopc_webui import model_picker as mp
     home, mt, egress_proxy = _no_endpoint(monkeypatch, tmp_path)
     try:
         raw = ('exit=1 ernal/v1/messages "HTTP/1.1 503 no upstream credentials"')
         msg = mp.friendly_turn_error(raw)
-        assert msg and "未配置模型端点" in msg and "engines.loadn" in msg
+        assert msg and "未配置模型端点" in msg and "engines.helmopc" in msg
         assert "no upstream credentials" not in msg, "人话提示不夹带原始网关术语"
         assert mp.friendly_turn_error(
             "loadn: 未配置模型端点（base_url）——运行 loadn setup 交互配置") is not None
         assert mp.friendly_turn_error("exit=1 some other failure") is None
         assert mp.friendly_turn_error("") is None
         # 端点此刻已配好（失败后用户改了配置）→ 仍给通用指路（提示去哪看）
-        monkeypatch.setattr(CONFIG.engines.loadn, "base_url", "https://gw.example/api")
+        monkeypatch.setattr(CONFIG.engines.helmopc, "base_url", "https://gw.example/api")
         assert mp.friendly_turn_error(raw) is not None
     finally:
         mt.reset_cache()
@@ -485,14 +485,14 @@ def _emit_in_subprocess(order: str) -> str:
 
     code = (
         "import logging\n"
-        "from loadn_webui.util import get_logger as w\n"
-        "from loadn.util import get_logger as e\n"
-        f"{'w' if order == 'webui-first' else 'e'}('loadn_webui.diag.a')\n"
+        "from helmopc_webui.util import get_logger as w\n"
+        "from helmopc.util import get_logger as e\n"
+        f"{'w' if order == 'webui-first' else 'e'}('helmopc_webui.diag.a')\n"
         f"{'e' if order == 'webui-first' else 'w'}('loadn.diag.b')\n"
-        "w('loadn_webui.diag.c')\n"
-        "logging.getLogger('loadn_webui.diag.a').info('LINE-A')\n"
+        "w('helmopc_webui.diag.c')\n"
+        "logging.getLogger('helmopc_webui.diag.a').info('LINE-A')\n"
         "logging.getLogger('loadn.diag.b').info('LINE-B')\n"
-        "logging.getLogger('loadn_webui.diag.c').warning('LINE-C')\n"
+        "logging.getLogger('helmopc_webui.diag.c').warning('LINE-C')\n"
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                        timeout=60, env={"PATH": "/usr/bin:/bin"})
@@ -510,7 +510,7 @@ def test_serve_log_lines_emitted_once():
         assert err.count("LINE-B") == 1, (order, err)
         assert err.count("LINE-C") == 1, (order, err)
         # 格式不变：时间戳 logger 名 级别 消息
-        assert " loadn_webui.diag.a INFO LINE-A" in err, err
+        assert " helmopc_webui.diag.a INFO LINE-A" in err, err
 
 
 # ------------------------------------------------------------ ⑪ 建号之后的 API 面（README 写了 interactive API docs at /docs）
@@ -526,7 +526,7 @@ async def test_unauthenticated_docs_401_carries_hint(monkeypatch):
     """净室实证：建号后匿名打开 /docs 只看到 {"error":"unauthorized"}——README 承诺的
     交互文档像坏了。401 体要带路标（登录 / ?token= / 脚本的 Bearer 头）。普通 /api
     的 401 体保持原样（前端按 error 字段判定）。"""
-    from loadn_webui.api import app as app_mod
+    from helmopc_webui.api import app as app_mod
 
     monkeypatch.setattr(app_mod, "_in_grace", lambda: False)       # 建号后：无宽限
     monkeypatch.setattr(CONFIG.server, "token", "unit-token-xyz")   # 不依赖服务启动
@@ -549,11 +549,11 @@ async def test_unauthenticated_docs_401_carries_hint(monkeypatch):
 def test_openapi_declares_auth_schemes_and_real_version():
     """净室实证：schema 没有 securitySchemes → Swagger UI 没有 Authorize 按钮，建号后
     「Try it out」全部 401；info.version 硬编码 0.1.0（包是 0.7.x）。"""
-    from loadn import __version__
-    from loadn_webui.api.app import app
+    from helmopc import __version__
+    from helmopc_webui.api.app import app
     spec = app.openapi()
     ss = spec["components"]["securitySchemes"]
     assert ss["BearerAuth"]["type"] == "http" and ss["BearerAuth"]["scheme"] == "bearer"
-    assert ss["LoadnToken"]["in"] == "header" and ss["LoadnToken"]["name"] == "X-Loadn-Token"
+    assert ss["LoadnToken"]["in"] == "header" and ss["LoadnToken"]["name"] == "X-Helmopc-Token"
     assert spec["security"] == [{"BearerAuth": []}, {"LoadnToken": []}]
     assert spec["info"]["version"] == __version__

@@ -1,6 +1,6 @@
 """平台设置 + 自动标题（零 token：monkeypatch 掉外部模型调用）。
 
-设置写入落在 LOADN_WEBUI_HOME（conftest 已切临时目录），不碰仓库 config.yaml；
+设置写入落在 HELMOPC_WEBUI_HOME（conftest 已切临时目录），不碰仓库 config.yaml；
 CONFIG.titlegen 内存态在 fixture 里快照/恢复，不外溢到其他模块。
 """
 import asyncio
@@ -13,7 +13,7 @@ import yaml
 
 @pytest.fixture(autouse=True)
 def restore_titlegen_cfg():
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     snap = asdict(CONFIG.titlegen)
     yield
     for k, v in snap.items():
@@ -23,7 +23,7 @@ def restore_titlegen_cfg():
 @pytest.fixture()
 def fake_model(monkeypatch):
     """把外部模型调用换成确定返回，并计数。"""
-    from loadn_webui.integrations import titlegen
+    from helmopc_webui.integrations import titlegen
     calls = []
 
     async def fake(text: str) -> str | None:
@@ -35,7 +35,7 @@ def fake_model(monkeypatch):
 
 
 def _enable_titlegen(monkeypatch):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.titlegen, "enabled", True)
     monkeypatch.setattr(CONFIG.titlegen, "api_key", "test-key")
 
@@ -69,7 +69,7 @@ async def test_settings_roundtrip(client, monkeypatch):
     assert d["api_key_hint"].endswith("abcde")
 
     # 落盘到临时 HOME 的 config.yaml；重启语义（load_config）能读回
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     data = yaml.safe_load((PATHS["root"] / "config.yaml").read_text())
     assert data["titlegen"]["model"] == "doubao-mini-test"
     assert data["titlegen"]["api_key"] == "sk-secret-abcde"
@@ -125,7 +125,7 @@ async def test_auto_title_manual_wins(client, monkeypatch, fake_model, ws_root):
 
 
 async def test_auto_title_disabled(client, monkeypatch, fake_model, ws_root):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.titlegen, "enabled", False)
     monkeypatch.setattr(CONFIG.titlegen, "api_key", "k")
     r = await client.post("/api/sessions", json={"first_message": "随便"})

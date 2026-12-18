@@ -7,18 +7,18 @@ import uuid
 from pathlib import Path
 
 # 2026-12-17 开源项目自检：去掉作者机器路径——fake 控制目录缺省用仓内夹具，二进制取当前解释器旁的 loadn；
-# 都可用环境变量覆盖（LOADN_E2E_FAKE_DIR / LOADN_E2E_BIN）。pytest 版见 tests/test_e2e_cli.py。
-W = Path(os.environ.get("LOADN_E2E_FAKE_DIR")
+# 都可用环境变量覆盖（HELMOPC_E2E_FAKE_DIR / HELMOPC_E2E_BIN）。pytest 版见 tests/test_e2e_cli.py。
+W = Path(os.environ.get("HELMOPC_E2E_FAKE_DIR")
          or Path(__file__).resolve().parents[1] / "fixtures" / "fake_cli_e2e")
-LOADN = os.environ.get("LOADN_E2E_BIN") or str(Path(sys.executable).with_name("loadn"))
+LOADN = os.environ.get("HELMOPC_E2E_BIN") or str(Path(sys.executable).with_name("helmopc"))
 if not W.is_dir():
-    sys.exit(f"fake 控制目录不存在：{W}（设 LOADN_E2E_FAKE_DIR 指向含 reply 等控制文件的目录）")
+    sys.exit(f"fake 控制目录不存在：{W}（设 HELMOPC_E2E_FAKE_DIR 指向含 reply 等控制文件的目录）")
 OK = []
 
 def run(args, fake_dir=None, stdin=None):
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(HOME), "LOADN_PROVIDER": "fake"}
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(HOME), "HELMOPC_PROVIDER": "fake"}
     if fake_dir:
-        env["LOADN_FAKE_DIR"] = str(fake_dir)
+        env["HELMOPC_FAKE_DIR"] = str(fake_dir)
     return subprocess.run([LOADN, *args], capture_output=True, text=True,
                           timeout=60, env=env, input=stdin, cwd=str(WORK))
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 
 async def _mk(client, title: str, **body) -> str:
@@ -30,7 +30,7 @@ async def test_tasks_aggregates_and_filters(client, ws_root):
                                kind="md", title="r", size=1000, mtime=1.0)
         db_mod.update_session(c, s1,
                               usage_json=json.dumps({"total": 123, "total_all": 456}),
-                              cost_usd=0.5, engine="loadn")
+                              cost_usd=0.5, engine="helmopc")
         t_running = db_mod.create_turn(c, session_id=s2, status="running")
         c.execute("INSERT INTO messages(session_id,turn_id,role,content,created_at)"
                   " VALUES(?,'user','u','z',datetime('now'))", (s2,))
@@ -41,7 +41,7 @@ async def test_tasks_aggregates_and_filters(client, ws_root):
     assert a["n_turns"] == 2 and a["n_messages"] == 2 and a["n_artifacts"] == 1
     assert a["tokens"] == 456                     # total_all 优先于 total
     assert a["cost_usd"] == 0.5
-    assert a["size_bytes"] >= 1000 and a["engine"] == "loadn"
+    assert a["size_bytes"] >= 1000 and a["engine"] == "helmopc"
     assert not a["running"]
     assert by_id[s2]["running"] and by_id[s2]["n_turns"] == 1
 
@@ -84,7 +84,7 @@ async def test_owner_scope_for_non_admin(client, monkeypatch):
     class _FakeUser(dict):
         pass
 
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "current_user",
                         lambda: {"id": 7, "role": "user", "username": "u"})
     with db_mod.conn() as c:

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import time
 
-from loadn_webui import db as db_mod
-from loadn_webui.org import bump_mention, mention_scores
+from helmopc_webui import db as db_mod
+from helmopc_webui.org import bump_mention, mention_scores
 
 
 def _seed_emp(c, name: str, dept: str = "研发部") -> None:

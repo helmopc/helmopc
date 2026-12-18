@@ -16,14 +16,14 @@ from pathlib import Path
 import pytest
 
 import tests.helpers as H
-from loadn.core import memory as mem
+from helmopc.core import memory as mem
 
 pytestmark = [pytest.mark.coverage("engine.memory")]
 
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     yield
 
 
@@ -88,7 +88,7 @@ def test_render_block_annotation(tmp_path):
 
 
 def test_context_build_includes_memory(tmp_path):
-    from loadn.core.context import ContextAssembler
+    from helmopc.core.context import ContextAssembler
     mem.remember(tmp_path, "回复要简短", "用户偏好简洁回复",
                  origin_session="sess-XYZ")
     asm = ContextAssembler(tmp_path, tools=["Bash"])
@@ -100,7 +100,7 @@ def test_context_build_includes_memory(tmp_path):
 
 
 def test_empty_memory_no_block(tmp_path):
-    from loadn.core.context import ContextAssembler
+    from helmopc.core.context import ContextAssembler
     out = ContextAssembler(tmp_path, tools=[]).build()
     assert "项目长期记忆" not in out
 
@@ -131,8 +131,8 @@ async def test_turn_triggers_extraction(tmp_path):
     """run_turn 成功 → 后台抽取任务跑完（await 收尾）→ 记忆库出现条目。"""
     import asyncio
 
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.providers import Chunk
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.providers import Chunk
     provider = H.ScriptedProvider([
         # 主轮（含丰富用户语料）→ 触发抽取
         [Chunk(kind="text_delta", text="好的，已完成"),
@@ -146,7 +146,7 @@ async def test_turn_triggers_extraction(tmp_path):
              kind="stop", usage={"input_tokens": 20, "output_tokens": 10},
              stop_reason="end_turn", model="fake")],
     ])
-    session = __import__("loadn.core.session", fromlist=["SessionManager"]).SessionManager.create(
+    session = __import__("helmopc.core.session", fromlist=["SessionManager"]).SessionManager.create(
         tmp_path, home=tmp_path / "home")
     core = AgentCore(provider=provider, tools={}, session=session,
                      cwd=tmp_path, settings=LoopSettings(max_turns=5))
@@ -163,8 +163,8 @@ async def test_turn_triggers_extraction(tmp_path):
 
 async def test_direct_write_channel(tmp_path):
     """「记住 X」直写入库；该轮不再自动抽取（无 small_model 调用）。"""
-    from loadn.core.memory import extract_and_store
-    session = __import__("loadn.core.session", fromlist=["SessionManager"]).SessionManager.create(
+    from helmopc.core.memory import extract_and_store
+    session = __import__("helmopc.core.session", fromlist=["SessionManager"]).SessionManager.create(
         tmp_path, home=tmp_path / "home")
     session.append_user("记住：这个仓库构建用 uv 而不是 pip")
     provider = H.ScriptedProvider([[]])   # 不应被调用（直写短路）
@@ -175,9 +175,9 @@ async def test_direct_write_channel(tmp_path):
 
 
 async def test_forget_channel(tmp_path):
-    from loadn.core.memory import extract_and_store
+    from helmopc.core.memory import extract_and_store
     mem.remember(tmp_path, "偏好 pytest", "测试框架 pytest", origin_session="s")
-    session = __import__("loadn.core.session", fromlist=["SessionManager"]).SessionManager.create(
+    session = __import__("helmopc.core.session", fromlist=["SessionManager"]).SessionManager.create(
         tmp_path, home=tmp_path / "home")
     session.append_user("忘掉 pytest 偏好")
     await extract_and_store(H.ScriptedProvider([[]]), tmp_path, session)
@@ -192,12 +192,12 @@ def test_p4_classification_deterministic(tmp_path, monkeypatch):
     assert mem.classify_domain("入口在 src/gateway/main.py 里") == mem.PROJECT_DOMAIN
     assert mem.classify_domain("依赖用 pip install fastapi") == mem.PROJECT_DOMAIN
     assert mem.classify_domain("服务跑在 8080 端口") == mem.PROJECT_DOMAIN
-    monkeypatch.setenv("LOADN_USER_MEMORY", "off")
+    monkeypatch.setenv("HELMOPC_USER_MEMORY", "off")
     assert mem.classify_domain("我喜欢用暗色主题") == mem.PROJECT_DOMAIN
 
 
 def test_p4_word_file_extends(tmp_path):
-    from loadn import loadn_home
+    from helmopc import loadn_home
     f = loadn_home() / "memory" / "user-domain-words.txt"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text("# 扩充词表（一行一正则字面）\n本座\n", encoding="utf-8")
@@ -215,7 +215,7 @@ def test_p4_user_storage_and_two_block_injection(tmp_path):
     assert f"[user-memory:{eu['id']}|su]" in out
     assert f"[memory:{ep['id']}|sp]" in out
     assert out.index("### 用户长期记忆") < out.index("### 项目长期记忆")
-    from loadn.core.context import ContextAssembler
+    from helmopc.core.context import ContextAssembler
     assert "[user-memory:" in ContextAssembler(tmp_path, tools=[]).build()
 
 
@@ -228,7 +228,7 @@ def test_p4_guard_same_for_user_domain(tmp_path):
 
 def test_p4_off_zero_touch(tmp_path, monkeypatch):
     """off：显式 user 域写入/删除拒绝、目录零创建、注入面零读。"""
-    monkeypatch.setenv("LOADN_USER_MEMORY", "off")
+    monkeypatch.setenv("HELMOPC_USER_MEMORY", "off")
     assert mem.remember(tmp_path, "s", "我喜欢 X", origin_session="s",
                         domain="user") is None
     assert not mem.memory_dir(tmp_path, "user").exists()
@@ -236,9 +236,9 @@ def test_p4_off_zero_touch(tmp_path, monkeypatch):
     mem.remember(tmp_path, "偏好 X", "我喜欢 X", origin_session="s")
     assert "用户长期记忆" not in mem.render_block(tmp_path)
     # 预置 user 条目后关 off → 注入面不出现（零读）
-    monkeypatch.setenv("LOADN_USER_MEMORY", "on")
+    monkeypatch.setenv("HELMOPC_USER_MEMORY", "on")
     mem.remember(tmp_path, "偏好 Y", "我喜欢 Y", origin_session="s", domain="user")
-    monkeypatch.setenv("LOADN_USER_MEMORY", "off")
+    monkeypatch.setenv("HELMOPC_USER_MEMORY", "off")
     out = mem.render_block(tmp_path)
     assert "用户长期记忆" not in out and "项目长期记忆" in out
 
@@ -254,9 +254,9 @@ def test_p4_forget_cross_domain(tmp_path):
 
 async def test_p4_extraction_routes_by_domain(tmp_path):
     """验收①②：抽取通道分域——偏好样例→_user/、项目事实→项目域、不串。"""
-    from loadn.core.memory import extract_and_store
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
+    from helmopc.core.memory import extract_and_store
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
     provider = H.ScriptedProvider([
         [Chunk(kind="text_delta",
                text='[{"summary": "偏好暗色", "content": "我喜欢暗色主题，看久不累"},'
@@ -278,8 +278,8 @@ async def test_p4_extraction_routes_by_domain(tmp_path):
 
 async def test_p4_direct_write_user(tmp_path):
     """直写通道同分类：「记住：我喜欢深色主题」→ user 域、项目域零写入。"""
-    from loadn.core.memory import extract_and_store
-    from loadn.core.session import SessionManager
+    from helmopc.core.memory import extract_and_store
+    from helmopc.core.session import SessionManager
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
     session.append_user("记住：我喜欢深色主题")
     n = await extract_and_store(H.ScriptedProvider([[]]), tmp_path, session)
@@ -291,7 +291,7 @@ async def test_p4_direct_write_user(tmp_path):
 
 def test_p4_promote_cli(tmp_path, monkeypatch, capsys):
     """CLI 手动提升：项目→用户（原域删除、溯源保留）；未知 id/off 拒绝。"""
-    from loadn.cli.memory_cli import main
+    from helmopc.cli.memory_cli import main
     monkeypatch.chdir(tmp_path)          # promote 按 cwd 定项目域
     e = mem.remember(tmp_path, "通用偏好", "回复要简短", origin_session="orig")
     assert main(["promote", e["id"]]) == 0
@@ -299,13 +299,13 @@ def test_p4_promote_cli(tmp_path, monkeypatch, capsys):
     u = mem.load_entries(tmp_path, "user")
     assert u and u[0]["origin_session"] == "orig" and u[0]["summary"] == "通用偏好"
     assert main(["promote", "no-such-id"]) == 1
-    monkeypatch.setenv("LOADN_USER_MEMORY", "off")
+    monkeypatch.setenv("HELMOPC_USER_MEMORY", "off")
     assert main(["promote", u[0]["id"]]) == 1
 
 
 def test_p4_word_file_malformed_lines(tmp_path):
     """词表文件空行/注释不产生空正则（空交替=一切文本命中 user 的 fail-open）。"""
-    from loadn import loadn_home
+    from helmopc import loadn_home
     f = loadn_home() / "memory" / "user-domain-words.txt"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text("\n\n# 注释行\n\n有效词\n\n", encoding="utf-8")
@@ -334,7 +334,7 @@ def test_p5_commit_message_has_session(tmp_path):
 
 def test_p5_lru_and_forget_recoverable(tmp_path, monkeypatch):
     """验收②：LRU 淘汰与忘掉都可通过历史找回（父提交仍在）。"""
-    import loadn.memorystore as mstore
+    import helmopc.memorystore as mstore
     monkeypatch.setattr(mstore, "MAX_ENTRIES", 2)
     e1 = mem.remember(tmp_path, "淘汰候选", "被 LRU 淘汰的内容 X", origin_session="s")
     mem.remember(tmp_path, "留下甲", "内容甲", origin_session="s")
@@ -386,7 +386,7 @@ def test_p5_reject_leaves_empty_commit(tmp_path):
 
 def test_p5_git_absent_degrades(tmp_path, monkeypatch):
     """git 不可用：写入不受影响（降级为无版本记忆），开关短路。"""
-    import loadn.memorystore as mstore
+    import helmopc.memorystore as mstore
     monkeypatch.setattr(mstore, "_GIT_DISABLED", True)
     e = mem.remember(tmp_path, "无 git", "仍然能写", origin_session="s")
     assert e is not None
@@ -396,7 +396,7 @@ def test_p5_git_absent_degrades(tmp_path, monkeypatch):
 
 def test_p5_cli_log_and_restore(tmp_path, monkeypatch, capsys):
     """CLI 面：log 列史；restore 恢复单条（禁整仓 reset——历史原样追加）。"""
-    from loadn.cli.memory_cli import main
+    from helmopc.cli.memory_cli import main
     monkeypatch.chdir(tmp_path)
     e = mem.remember(tmp_path, "可恢复条目", "恢复内容 Z", origin_session="s9")
     assert main(["log"]) == 0
@@ -422,8 +422,8 @@ def test_p5_cli_log_and_restore(tmp_path, monkeypatch, capsys):
 async def test_p7_memory_hits_exact_and_stable_id(tmp_path):
     """验收①：注入 N 条后 assistant 消息 memory_hits 恰为注入清单（id/域/
     reason/哈希全等，transcript 与 stdout 事件双落）；稳定 id 同内容幂等。"""
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
     eu = mem.remember(tmp_path, "偏好 A", "我喜欢 A", origin_session="su",
                       domain="user", reason="explicit")
     ep = mem.remember(tmp_path, "事实 B", "入口在 src/b.py", origin_session="sp")
@@ -462,8 +462,8 @@ async def test_p7_memory_hits_exact_and_stable_id(tmp_path):
 async def test_p7_hits_empty_when_no_memory(tmp_path):
     """无记忆会话：assistant 消息不带 memory_hits 字段（旧格式逐字节一致，
     向后兼容——旧记录无此字段读取不报错）。"""
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
     core = AgentCore(provider=H.ScriptedProvider([H.text_round("好")]),
                      tools={}, session=session, cwd=tmp_path,
@@ -480,8 +480,8 @@ async def test_r2_single_read_hits_match_render(tmp_path, monkeypatch):
     """二轮修#8 对赌：memory_project 单读共享——select_injected 每 turn
     只调一次，last_memory_hits 与 render_block 渲染的是同一份 picked
     （原两次独立选采在边界处 ids 不一致=命中清单与实际注入脱节）。"""
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
     mem.remember(tmp_path, "事实 X", "X 在 a.py", origin_session="s1")
     calls = []
     orig = mem.select_injected
@@ -536,11 +536,11 @@ def test_r3_edit_entry_flattens_newlines(tmp_path):
     edit 漏——多行 summary 使 frontmatter 在首个 \\n--- 提前闭合=元数据
     全灭/伪键注入）。"""
     e = mem.remember(tmp_path, "原摘要", "原内容", origin_session="s1")
-    from loadn import memorystore as ms
+    from helmopc import memorystore as ms
     out = ms.edit_entry(ms.memory_dir(tmp_path), e["id"],
                         summary="行1\n---\nid: fake\nsource: evil")
     assert "\n" not in out["summary"]          # 写入前单行化
-    from loadn.util import parse_frontmatter
+    from helmopc.util import parse_frontmatter
     text = ms.entry_file_text(ms.memory_dir(tmp_path), out)
     meta, _ = parse_frontmatter(text)
     assert meta.get("id") == e["id"]           # 元数据未被注入挤掉
@@ -554,7 +554,7 @@ def test_r3_edit_lock_busy_fail_closed(tmp_path, monkeypatch):
     条目（remember/forget 四轮已修，edit/promote 本批补齐）。"""
     import fcntl
 
-    from loadn import memorystore as ms
+    from helmopc import memorystore as ms
     e = ms.remember(tmp_path, "条目", "内容", origin_session="s1")
     dir_ = ms.memory_dir(tmp_path)
     lock = dir_ / ".loadn-memory.lock"
@@ -579,9 +579,9 @@ def test_r3_edit_lock_busy_fail_closed(tmp_path, monkeypatch):
 
 async def test_boundary_cross_session_fallback(tmp_path):
     """锚来自其他会话（不在当前 transcript）→ 回落全量抽取+推进+留痕。"""
-    from loadn.core.memory import extract_and_store
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
+    from helmopc.core.memory import extract_and_store
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
     mem.advance_boundary(tmp_path, "uuid-from-other-session")
     provider = H.ScriptedProvider([
         [Chunk(kind="text_delta",
@@ -601,8 +601,8 @@ async def test_boundary_cross_session_fallback(tmp_path):
 
 async def test_direct_write_survives_stale_boundary(tmp_path):
     """锚失效状态下「记住 X」直写不再被静默吞（分流提前到判空前）。"""
-    from loadn.core.memory import extract_and_store
-    from loadn.core.session import SessionManager
+    from helmopc.core.memory import extract_and_store
+    from helmopc.core.session import SessionManager
     mem.advance_boundary(tmp_path, "uuid-from-other-session")
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
     session.append_user("记住：这个仓库构建用 uv 而不是 pip")
@@ -615,8 +615,8 @@ async def test_direct_write_survives_stale_boundary(tmp_path):
 
 async def test_forget_survives_stale_boundary(tmp_path):
     """锚失效状态下「忘掉 X」可达（忘掉不受词数资格限制）。"""
-    from loadn.core.memory import extract_and_store
-    from loadn.core.session import SessionManager
+    from helmopc.core.memory import extract_and_store
+    from helmopc.core.session import SessionManager
     mem.remember(tmp_path, "偏好 pytest", "测试框架 pytest", origin_session="s")
     mem.advance_boundary(tmp_path, "uuid-from-other-session")
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
@@ -627,8 +627,8 @@ async def test_forget_survives_stale_boundary(tmp_path):
 
 async def test_injected_platform_noise_filtered(tmp_path):
     """引擎注入/【定时唤醒】头不进抽取段：全噪声 → noop 留痕不推进（负路径）。"""
-    from loadn.core.memory import extract_and_store
-    from loadn.core.session import SessionManager
+    from helmopc.core.memory import extract_and_store
+    from helmopc.core.session import SessionManager
     mem.advance_boundary(tmp_path, "uuid-x")
     session = SessionManager.create(tmp_path, home=tmp_path / "home")
     session.transcript.append("user", {"role": "user", "engine": "nudge",
@@ -644,9 +644,9 @@ async def test_injected_platform_noise_filtered(tmp_path):
 
 async def test_engine_injection_not_anchor_after_real_user(tmp_path):
     """真人消息之后的引擎注入不成为新锚（锚=最后一条真人话语）。"""
-    from loadn.core.memory import extract_and_store
-    from loadn.core.session import SessionManager
-    from loadn.providers import Chunk
+    from helmopc.core.memory import extract_and_store
+    from helmopc.core.session import SessionManager
+    from helmopc.providers import Chunk
     provider = H.ScriptedProvider([
         [Chunk(kind="text_delta", text="[]"),
          Chunk(kind="stop", usage={"input_tokens": 20, "output_tokens": 10},

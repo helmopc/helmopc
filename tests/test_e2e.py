@@ -72,7 +72,7 @@ async def test_sse_event_stream(client, ws_root):
     from pathlib import Path as _P
     _bin = _sh.which("loadn") or str(_P(_sys.executable).parent / "loadn")
     if _P(_bin).resolve().parent.parent.parent != \
-            _P(__import__("loadn_webui").__file__).resolve().parent.parent:
+            _P(__import__("helmopc_webui").__file__).resolve().parent.parent:
         pytest.skip("引擎 venv 不在仓库内（spawn bind/import 面外）")
     sess = await _create(client, title="SSE测试", profile="researcher")
     sid = sess["id"]
@@ -339,8 +339,8 @@ async def test_live_endpoint_rebuild(client, ws_root):
 
 async def test_reap_orphans_stale_pid_file():
     """崩溃遗留的死进程 pid 登记不再炸启动（NameError 回归：误调 _unregister）。"""
-    from loadn_webui.claude_runner import reap_orphans
-    from loadn_webui.config import PATHS
+    from helmopc_webui.claude_runner import reap_orphans
+    from helmopc_webui.config import PATHS
     PATHS["pid_dir"].mkdir(parents=True, exist_ok=True)
     stale = PATHS["pid_dir"] / "9999999"          # 不存在的 pid
     stale.write_text("")
@@ -364,7 +364,7 @@ async def test_file_tree_and_read(client, ws_root):
 
 async def test_max_turns_reaches_cli(client, fake_calls):
     """收敛度轮次上限贯通到 claude CLI argv（--max-turns）。"""
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
     prof = profile_mod.get("researcher")
     assert prof.max_turns is None            # 默认不限制 → argv 不带 --max-turns
     sess = await _create(client, title="收敛默认", profile="researcher")
@@ -417,8 +417,8 @@ async def _collect_sse(client, sid, seconds=1.5, params=None):
 async def test_precise_replay_fresh_connect(client, monkeypatch):
     """精准回放：终态会话 fresh connect 零回放；活跃 turn 只回放尾部 N 条；
     Last-Event-ID 断线补发语义不变。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.config import CONFIG
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.config import CONFIG
     sess = await _create(client, title="精准回放", first_message="你好")
     sid = sess["id"]
     tid = (await client.get(f"/api/sessions/{sid}")).json()["turns"][0]["id"]
@@ -455,7 +455,7 @@ async def test_prune_events_terminal_aware(client):
     """终态感知清理：未超期不删；终态超 retain 天删光；活跃 turn 永不清。"""
     import datetime as dt
 
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     sess = await _create(client, title="事件清理", first_message="你好")
     sid = sess["id"]
     tid = (await client.get(f"/api/sessions/{sid}")).json()["turns"][0]["id"]
@@ -521,7 +521,7 @@ async def test_star_archive_purge_lifecycle(client, ws_root):
     assert d["status"] == "active" and d["starred"] == 1
 
     # 彻底删除：DB 行 + workspace 一并清掉，kv 残留也清
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         db_mod.kv_set(c, f"title_auto:{sid}", "1")
     r = await client.delete(f"/api/sessions/{sid}?purge=true")
@@ -595,7 +595,7 @@ async def test_tree_skips_heavy_dirs_and_caches(client, ws_root):
     """tree() 不进 chrome*/node_modules 重目录（防 AnyIO 线程池被 rglob 占满）且有 TTL 缓存。"""
     import time as _time
 
-    from loadn_webui import artifacts as art
+    from helmopc_webui import artifacts as art
     sess = await _create(client, title="树过滤")
     sid = sess["id"]
     ws = ws_root / sid

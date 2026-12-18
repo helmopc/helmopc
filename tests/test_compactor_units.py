@@ -8,15 +8,15 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from loadn.constants import PRUNE_KEEP_CHARS
-from loadn.core.compactor import (
+from helmopc.constants import PRUNE_KEEP_CHARS
+from helmopc.core.compactor import (
     Compactor,
     _file_ledger,
     _keep_from,
     _render_history,
     _split_rounds,
 )
-from loadn.types import Message, TextBlock, ToolResultBlock, ToolUseBlock
+from helmopc.types import Message, TextBlock, ToolResultBlock, ToolUseBlock
 
 
 def _u(text: str) -> Message:

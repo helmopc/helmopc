@@ -16,8 +16,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from loadn.mcp.client import HTTPMCPConnection
-from loadn.mcp.oauth import FileTokenStore, parse_www_authenticate
+from helmopc.mcp.client import HTTPMCPConnection
+from helmopc.mcp.oauth import FileTokenStore, parse_www_authenticate
 
 MCP_URL = "https://mcp.example/mcp"
 CHALLENGE = ('Bearer realm="mcp", resource_metadata='
@@ -40,7 +40,7 @@ def test_parse_www_authenticate():
 
 # ---------------------------------------------------------------- 全流
 async def test_full_oauth_flow_and_bearer_retry(tmp_path, monkeypatch):
-    import loadn.mcp.oauth as oauth_mod
+    import helmopc.mcp.oauth as oauth_mod
     store = FileTokenStore(tmp_path / "tokens.json")
     monkeypatch.setattr(oauth_mod, "FileTokenStore",
                         lambda path=None: store)
@@ -114,7 +114,7 @@ async def test_full_oauth_flow_and_bearer_retry(tmp_path, monkeypatch):
 
 
 async def test_cached_token_skips_flow(tmp_path, monkeypatch):
-    import loadn.mcp.oauth as oauth_mod
+    import helmopc.mcp.oauth as oauth_mod
     store = FileTokenStore(tmp_path / "tokens.json")
     store.put(MCP_URL, "tok-CACHED")
     monkeypatch.setattr(oauth_mod, "FileTokenStore", lambda path=None: store)
@@ -131,7 +131,7 @@ async def test_cached_token_skips_flow(tmp_path, monkeypatch):
 
 
 async def test_not_preapproved_fail_closed(tmp_path, monkeypatch):
-    import loadn.mcp.oauth as oauth_mod
+    import helmopc.mcp.oauth as oauth_mod
     store = FileTokenStore(tmp_path / "tokens.json")
     monkeypatch.setattr(oauth_mod, "FileTokenStore", lambda path=None: store)
     flow_attempts = {"n": 0}

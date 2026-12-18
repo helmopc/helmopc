@@ -73,9 +73,9 @@ async def test_pricing_block_in_stats(client):
 
 async def test_backfill_restores_and_idempotent(client, ws_root):
     """engine 落的 models_json 清空后（模拟旧数据）能从 .out 日志恢复；重跑幂等。"""
-    from loadn_webui import backfill
-    from loadn_webui import db as db_mod
-    from loadn_webui.config import PATHS
+    from helmopc_webui import backfill
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.config import PATHS
 
     sid, _tid = await _run_one_turn(client, ws_root, "回填测试")
 

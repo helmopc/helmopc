@@ -11,7 +11,7 @@ git clone <repo> && cd helmopc
 pip install -e ".[dev]"          # 引擎 + 测试工具
 pytest                           # 全绿再提 PR（fake provider，零 token）
 
-# 平台侧（改 loadn_webui / ui 才需要）
+# 平台侧（改 helmopc_webui / ui 才需要）
 pip install -e ".[webui,dev]"
 pytest -q                        # webui 测试自动包含
 cd ui && npm install && npm run build   # 改前端必跑（dist 随 release 发布）
@@ -30,14 +30,14 @@ evals 场景门（定时，每周一）+ 突变杀伤率门（weekly，8 文件�
 
 | 要加什么 | 动哪里 |
 |---|---|
-| 新工具 | `loadn/tools/<name>.py` 实现 `Tool` 基类（自动注册） |
-| 新 provider | `loadn/providers/<name>.py` 实现 `chat()` chunk 流 |
-| 新钩子事件 | `loadn/core/hooks.py`（Pre/PostToolUse/Stop 有触发点；Session* 可声明但尚无触发点） |
-| 新引擎 | `loadn_webui/engines/` EngineSpec（外部包走 entry point，见 EXTENDING §1） |
+| 新工具 | `helmopc/tools/<name>.py` 实现 `Tool` 基类（自动注册） |
+| 新 provider | `helmopc/providers/<name>.py` 实现 `chat()` chunk 流 |
+| 新钩子事件 | `helmopc/core/hooks.py`（Pre/PostToolUse/Stop 有触发点；Session* 可声明但尚无触发点） |
+| 新引擎 | `helmopc_webui/engines/` EngineSpec（外部包走 entry point，见 EXTENDING §1） |
 | 新 skill | SKILL.md 目录，不进仓库：数据根 `skills/` 或 `$LOADN_HOME/skills/`（管理中心可安装/上传）；私有整目录走 `$LOADN_SKILLS_EXTRA`（EXTENDING §3） |
 | 角色档案 | `profiles/registry.yaml` 一条 + `profiles/<name>.md` 一份 |
 | 工作区模板 | `prompts/` |
-| 新 API 端点 | `loadn_webui/api/routes/<域>.py`（22 个域文件，__init__ 自动聚合）+ 快照 regen：`.venv/bin/python tests/contract/test_api_surface.py` |
+| 新 API 端点 | `helmopc_webui/api/routes/<域>.py`（22 个域文件，__init__ 自动聚合）+ 快照 regen：`.venv/bin/python tests/contract/test_api_surface.py` |
 
 ## 代码约定
 
@@ -83,7 +83,7 @@ evals 场景门（定时，每周一）+ 突变杀伤率门（weekly，8 文件�
 
 ## 发布
 
-维护者流程：bump 版本（`pyproject.toml` + `loadn/__init__.py`）→ commit →
+维护者流程：bump 版本（`pyproject.toml` + `helmopc/__init__.py`）→ commit →
 `pytest` 全绿 → tag `vX.Y.Z` → `helmopc-web release build --tag vX.Y.Z` →
 `helmopc-web upgrade` → push（详见 docs/RELEASE.md，含脏树门禁与自动回滚）。
 

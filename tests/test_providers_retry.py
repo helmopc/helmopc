@@ -6,8 +6,8 @@ import asyncio
 import httpx
 import pytest
 
-from loadn.providers import Chunk
-from loadn.providers.retry import (
+from helmopc.providers import Chunk
+from helmopc.providers.retry import (
     StreamInterrupted,
     is_retriable_exc,
     is_retriable_status,
@@ -42,7 +42,7 @@ def sleeps(monkeypatch):
 
     # 只换 retry 的单点别名，不动全局 asyncio.sleep——改全局会让同事件循环上的遗留
     # 任务空转饿死循环（CI(615de48) 两个 test job 各挂 >300s 的根因）
-    from loadn.providers import retry as retry_mod
+    from helmopc.providers import retry as retry_mod
     monkeypatch.setattr(retry_mod, "patchable_sleep", fake_sleep)
     return recorded
 
@@ -109,7 +109,7 @@ async def test_no_retry_after_chunk_produced(sleeps):
 # fixture sleeps 把 asyncio.sleep 打成即时——挂死场景需要真 sleep（由
 # wait_for/cancel 砍掉，不会真等满），module 级保存原函数
 REAL_SLEEP = asyncio.sleep
-from loadn.providers import retry as retry_mod  # noqa: E402 — 夹具与新用例共用
+from helmopc.providers import retry as retry_mod  # noqa: E402 — 夹具与新用例共用
 
 _ORIG_PS = retry_mod.patchable_sleep
 

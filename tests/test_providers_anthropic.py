@@ -11,11 +11,11 @@ import json
 import httpx
 import pytest
 
-from loadn.providers import Chunk
-from loadn.providers import retry as retry_mod
-from loadn.providers.anthropic import AnthropicProvider, JsonAccumulator
-from loadn.providers.retry import StreamInterrupted
-from loadn.types import Message, TextBlock, ToolDef
+from helmopc.providers import Chunk
+from helmopc.providers import retry as retry_mod
+from helmopc.providers.anthropic import AnthropicProvider, JsonAccumulator
+from helmopc.providers.retry import StreamInterrupted
+from helmopc.types import Message, TextBlock, ToolDef
 
 SSE_HEADERS = {"content-type": "text/event-stream"}
 
@@ -322,8 +322,8 @@ async def test_nonstream_full_message():
 # ---------------------------------------------------------------- per-call model
 async def test_chat_model_override_strips_variant():
     """per-call model 覆盖：剥 [1m] 后缀（Z.AI 网关只认裸名）。"""
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     stream = sse("message_start", {"type": "message_start", "message": {
         "id": "msg_m", "model": "glm-5.3-flash",
         "usage": {"input_tokens": 3, "output_tokens": 1}}}) + \
@@ -342,8 +342,8 @@ async def test_chat_model_override_strips_variant():
 
 
 async def test_chat_no_model_uses_default():
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     prov, captured = make_provider(lambda r: httpx.Response(
         200, headers=SSE_HEADERS, content=sse("message_stop", {"type": "message_stop"})))
     chunks = await collect(prov.chat([_M(role="user", content=[_TB(text="x")])],
@@ -354,8 +354,8 @@ async def test_chat_no_model_uses_default():
 
 # ---------------------------------------------------------------- thinking 预算
 async def test_thinking_budget_set():
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     prov, captured = make_provider(lambda r: httpx.Response(
         200, headers=SSE_HEADERS, content=sse("message_stop", {"type": "message_stop"})))
     prov.extra["thinking_budget"] = 4096
@@ -365,8 +365,8 @@ async def test_thinking_budget_set():
 
 
 async def test_thinking_budget_clamped_to_min():
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     prov, captured = make_provider(lambda r: httpx.Response(
         200, headers=SSE_HEADERS, content=sse("message_stop", {"type": "message_stop"})))
     prov.extra["thinking_budget"] = 100        # 低于 1024 → 抬到下限
@@ -375,8 +375,8 @@ async def test_thinking_budget_clamped_to_min():
 
 
 async def test_thinking_budget_absent_when_default_or_too_big():
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     prov, captured = make_provider(lambda r: httpx.Response(
         200, headers=SSE_HEADERS, content=sse("message_stop", {"type": "message_stop"})))
     await collect(prov.chat([_M(role="user", content=[_TB(text="x")])], [], "s"))
@@ -389,11 +389,11 @@ async def test_thinking_budget_absent_when_default_or_too_big():
 
 
 def test_provider_config_env_thinking_budget(monkeypatch):
-    from loadn.providers import provider_config
-    monkeypatch.setenv("LOADN_THINKING_BUDGET", "2048")
+    from helmopc.providers import provider_config
+    monkeypatch.setenv("HELMOPC_THINKING_BUDGET", "2048")
     cfg = provider_config()
     assert cfg["extra"]["thinking_budget"] == 2048
-    monkeypatch.setenv("LOADN_THINKING_BUDGET", "not-a-number")
+    monkeypatch.setenv("HELMOPC_THINKING_BUDGET", "not-a-number")
     cfg2 = provider_config()
     assert "thinking_budget" not in cfg2["extra"]
 
@@ -402,8 +402,8 @@ def test_provider_config_env_thinking_budget(monkeypatch):
 async def test_thinking_signature_roundtrip():
     """signature_delta → Chunk 流 → ChunkAssembler → ThinkingBlock.signature →
     历史 thinking 带签名回传网关（严格端点凭签名验证思维链续传）。"""
-    from loadn.core.loop import ChunkAssembler
-    from loadn.types import ThinkingBlock
+    from helmopc.core.loop import ChunkAssembler
+    from helmopc.types import ThinkingBlock
     stream = b"".join([
         sse("message_start", {"message": {"id": "m", "usage": {"input_tokens": 3}}}),
         sse("content_block_start", {"index": 0, "content_block": {"type": "thinking"}}),
@@ -443,8 +443,8 @@ async def test_thinking_signature_roundtrip():
 
 async def test_nonstream_signature_piggyback():
     """非流式：thinking 块的 signature 搭 thinking_delta chunk 下发并装配。"""
-    from loadn.core.loop import ChunkAssembler
-    from loadn.types import ThinkingBlock
+    from helmopc.core.loop import ChunkAssembler
+    from helmopc.types import ThinkingBlock
     payload = {
         "id": "msg_s", "model": "glm-5.3", "stop_reason": "end_turn",
         "content": [{"type": "thinking", "thinking": "想想",
@@ -470,8 +470,8 @@ def _ok_stream():
 
 
 async def test_cache_off_no_markers():
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     prov, captured = make_provider(lambda r: httpx.Response(
         200, headers=SSE_HEADERS, content=_ok_stream()))
     chunks = await collect(prov.chat([_M(role="user", content=[_TB(text="x")])],
@@ -483,8 +483,8 @@ async def test_cache_off_no_markers():
 
 
 async def test_cache_kill_switch():
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     cfg = {"provider": "anthropic", "base_url": "http://mock.test",
            "api_key": "k", "model": "glm-5.3",
            "extra": {"disable_prompt_cache": True}}
@@ -501,7 +501,7 @@ async def test_cache_kill_switch():
 
 async def test_cache_empty_guards():
     """空 tools / 空 system / 空末消息 content 不炸。"""
-    from loadn.types import Message as _M
+    from helmopc.types import Message as _M
     prov, captured = make_provider(lambda r: httpx.Response(
         200, headers=SSE_HEADERS, content=_ok_stream()))
     chunks = await collect(prov.chat([_M(role="user", content=[])], [], ""))
@@ -511,8 +511,8 @@ async def test_cache_empty_guards():
 
 async def test_cache_downgrade_on_400_named_system():
     """网关 400 点名 system → 降级字符串 system 重发一次成功。"""
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     bodies: list[dict] = []
     state = {"n": 0}
 
@@ -536,8 +536,8 @@ async def test_cache_downgrade_on_400_named_system():
 
 
 async def test_cache_downgrade_on_400_named_cache_control():
-    from loadn.types import Message as _M
-    from loadn.types import TextBlock as _TB
+    from helmopc.types import Message as _M
+    from helmopc.types import TextBlock as _TB
     state = {"n": 0}
 
     def wrap(request):

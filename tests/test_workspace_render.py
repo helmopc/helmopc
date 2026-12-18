@@ -3,7 +3,7 @@ def test_skills_unmounted_hint():
     """v0.7.57：库内未挂载 skill 名单注入 constitution——agent 可主动提示
     补挂（生产实证：20261027_1450 会话 deep-person-recon 在库未挂载，
     agent 如实说「没有」）。"""
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
 
     fake = [{"name": "deep-person-recon", "disabled": False},
             {"name": "deep-research", "disabled": False},
@@ -25,7 +25,7 @@ def test_render_claude_md_carries_unmounted(tmp_path, monkeypatch):
     """渲染端到端：模板占位符被替换（不残留 {{SKILLS_UNMOUNTED}}）。"""
     from types import SimpleNamespace
 
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     monkeypatch.setattr(ws_mod.skills_mod, "available",
                         lambda: [{"name": "deep-person-recon",
                                   "disabled": False}])
@@ -43,7 +43,7 @@ def test_constitution_has_planning_discipline():
     齐备；新增文案不得引入渲染占位符（渲染用字符串替换）。"""
     import re
 
-    from loadn_webui.config import behavior_file
+    from helmopc_webui.config import behavior_file
     tmpl = behavior_file("prompts", "workspace.md.tmpl").read_text()
     for must in ("复杂任务先规划再动手", "拿不准就规划", "该规划", "直接做",
                  "做什么 + 改哪里 + 怎么验证", "正例（先规划）", "反例（直接做）",

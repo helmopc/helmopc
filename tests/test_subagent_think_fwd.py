@@ -13,10 +13,10 @@ import asyncio
 import json
 
 import tests.helpers as H
-from loadn.core.session import SessionManager
-from loadn.core.subagent import SubagentManager, TaskTool
-from loadn.providers import Chunk
-from loadn.tools.base import ToolContext
+from helmopc.core.session import SessionManager
+from helmopc.core.subagent import SubagentManager, TaskTool
+from helmopc.providers import Chunk
+from helmopc.tools.base import ToolContext
 
 
 # ---------------------------------------------------------------- 构造件
@@ -58,7 +58,7 @@ def _mgr(tmp_path, rounds):
 
 # ---------------------------------------------------------------- 转发聚合
 async def test_fwd_aggregates_and_flushes_by_chars(tmp_path, monkeypatch):
-    import loadn.core.subagent as sub_mod
+    import helmopc.core.subagent as sub_mod
     monkeypatch.setattr(sub_mod, "SUB_THINK_FLUSH_CHARS", 10)
     monkeypatch.setattr(sub_mod, "SUB_THINK_FLUSH_S", 9999.0)
     a, b = "思考甲" * 8, "思考乙" * 8          # 各 24 字 > 阈值 10
@@ -85,7 +85,7 @@ async def test_fwd_aggregates_and_flushes_by_chars(tmp_path, monkeypatch):
 
 async def test_fwd_tail_flush_on_finish(tmp_path, monkeypatch):
     """短思考（低于双阈值）→ 收尾兜底冲刷一条，不静默丢失。"""
-    import loadn.core.subagent as sub_mod
+    import helmopc.core.subagent as sub_mod
     monkeypatch.setattr(sub_mod, "SUB_THINK_FLUSH_CHARS", 10_000)
     monkeypatch.setattr(sub_mod, "SUB_THINK_FLUSH_S", 9999.0)
     mgr = _mgr(tmp_path, [_think_tool_round("短", "t1"), H.text_round("好")])
@@ -102,7 +102,7 @@ async def test_fwd_tail_flush_on_finish(tmp_path, monkeypatch):
 
 async def test_fwd_block_cap_truncates_but_cum_counts_all(
         tmp_path, monkeypatch):
-    import loadn.core.subagent as sub_mod
+    import helmopc.core.subagent as sub_mod
     monkeypatch.setattr(sub_mod, "SUB_THINK_FLUSH_CHARS", 4)
     monkeypatch.setattr(sub_mod, "SUB_THINK_BLOCK_CAP", 6)
     big = "深" * 20
@@ -146,7 +146,7 @@ async def test_task_tool_wires_emit_via_ctx_extras(tmp_path):
 async def test_stream_json_passes_subagent_thinking(capsys):
     """async 同构（asyncio_mode=auto 每测试独立 loop）——此前同步版用
     get_event_loop().run_until_complete，全量跑时被先前的测试污染挂掉。"""
-    from loadn.cli.stream_json import StreamJsonEmitter
+    from helmopc.cli.stream_json import StreamJsonEmitter
     emitter = StreamJsonEmitter(model="fake", tools=[])
     emitter.session_id = "s-think"
     await emitter({
@@ -160,8 +160,8 @@ async def test_stream_json_passes_subagent_thinking(capsys):
 
 # ---------------------------------------------------------------- 宿主归属
 async def test_engine_consume_subagent_thinking():
-    from loadn_webui.claude_runner import StopHandle
-    from loadn_webui.engine import ENGINE, ActiveTurn
+    from helmopc_webui.claude_runner import StopHandle
+    from helmopc_webui.engine import ENGINE, ActiveTurn
     sid, tid = "think-fwd-sid", 99930
     q: asyncio.Queue = asyncio.Queue()
     ENGINE._subs[sid] = {q}
@@ -229,7 +229,7 @@ async def test_fwd_text_immediate_no_throttle(tmp_path):
 
 
 async def test_fwd_text_block_cap_truncates(tmp_path, monkeypatch):
-    import loadn.core.subagent as sub_mod
+    import helmopc.core.subagent as sub_mod
     monkeypatch.setattr(sub_mod, "SUB_TEXT_BLOCK_CAP", 10)
     long = "字" * 30
     mgr = _mgr(tmp_path, [H.text_round(long)])
@@ -246,7 +246,7 @@ async def test_fwd_text_block_cap_truncates(tmp_path, monkeypatch):
 async def test_stream_json_and_engine_pass_subagent_text(capsys):
     """输出层双通道：stream_json 透传 + 宿主归属派生（blocks+SSE text
     事件带 agent 扩展、不进 at.texts——主控正文不被子代理文字污染）。"""
-    from loadn.cli.stream_json import StreamJsonEmitter
+    from helmopc.cli.stream_json import StreamJsonEmitter
     emitter = StreamJsonEmitter(model="fake", tools=[])
     emitter.session_id = "s-subtext"
     await emitter({"type": "subagent_text", "n": 2, "text": "正文"})
@@ -255,8 +255,8 @@ async def test_stream_json_and_engine_pass_subagent_text(capsys):
     assert lines and lines[-1]["type"] == "subagent_text"
     assert lines[-1]["n"] == 2 and lines[-1]["text"] == "正文"
 
-    from loadn_webui.claude_runner import StopHandle
-    from loadn_webui.engine import ENGINE, ActiveTurn
+    from helmopc_webui.claude_runner import StopHandle
+    from helmopc_webui.engine import ENGINE, ActiveTurn
     sid, tid = "subtext-sid", 99931
     q: asyncio.Queue = asyncio.Queue()
     ENGINE._subs[sid] = {q}

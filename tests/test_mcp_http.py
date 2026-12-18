@@ -12,7 +12,7 @@ import json
 import httpx
 import pytest
 
-from loadn.mcp.client import HTTPMCPConnection, discover
+from helmopc.mcp.client import HTTPMCPConnection, discover
 
 
 def _mock(handler, session_id="sess-1"):
@@ -150,7 +150,7 @@ async def test_discover_http_config(tmp_path, monkeypatch):
 
     monkeypatch.setattr(HTTPMCPConnection, "start", patched_start)
     # broken 走 MockTransport 拦不住（URL 不同）——改为直接注 fake client
-    import loadn.mcp.client as mc
+    import helmopc.mcp.client as mc
 
     def factory(name, url, headers=None, client=None, sleep=None,
                 oauth_conf=None):

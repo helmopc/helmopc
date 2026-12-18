@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.integrations import lsp_host as lh
+from helmopc_webui.integrations import lsp_host as lh
 
 _ECHO_LSP = r'''
 import json, sys
@@ -126,14 +126,14 @@ def test_session_for_not_installed_none(tmp_path, monkeypatch):
 
 
 def test_load_servers_env_override(monkeypatch):
-    """LOADN_LSP_SERVERS env 覆盖默认映射（部署/测试同通道）。"""
-    monkeypatch.setenv("LOADN_LSP_SERVERS",
+    """HELMOPC_LSP_SERVERS env 覆盖默认映射（部署/测试同通道）。"""
+    monkeypatch.setenv("HELMOPC_LSP_SERVERS",
                        json.dumps({".py": ["pylsp-custom", "--flag"]}))
     m = lh.load_servers()
     assert m[".py"] == ("python", ["pylsp-custom", "--flag"])
     # 未覆盖后缀保留默认
     assert m[".ts"][1][0] == "typescript-language-server"
     # 坏 env 静默回默认
-    monkeypatch.setenv("LOADN_LSP_SERVERS", "{broken")
+    monkeypatch.setenv("HELMOPC_LSP_SERVERS", "{broken")
     assert lh.load_servers()[".py"][1] == ["pylask"] or \
         lh.load_servers()[".py"][1] == ["pylsp"]

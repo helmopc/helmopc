@@ -14,8 +14,8 @@ import time
 import httpx
 import pytest
 
-from loadn_webui import db as db_mod
-from loadn_webui.security import userauth as ua
+from helmopc_webui import db as db_mod
+from helmopc_webui.security import userauth as ua
 
 pytestmark = [pytest.mark.coverage("perf.sessions")]
 

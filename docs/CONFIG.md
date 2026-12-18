@@ -1,10 +1,10 @@
 # 配置参考（config.yaml）
 
-> 数据根：`$LOADN_WEBUI_HOME/config.yaml`（默认 `~/.loadn-data/`；v0.8.0 起新装默认 `~/.helmopc-data`，老装不动）。
-> **改名过渡（v0.8.0 起）**：项目由 loadn 更名 **HelmOPC**。下文所有 `LOADN_*` 环境变量均可写 `HELMOPC_*`（别名层在进程启动时同步，显式设置的 `LOADN_X` 不被覆盖）；命令 `helmopc` / `helmopc-web`，旧名 `loadn` / `loadn-web` 保留为 alias 至 v1.0。
+> 数据根：`$HELMOPC_WEBUI_HOME/config.yaml`（默认 `~/.loadn-data/`；v0.8.0 起新装默认 `~/.helmopc-data`，老装不动）。
+> **改名过渡（v0.8.0 起）**：项目由 loadn 更名 **HelmOPC**。下文所有 `HELMOPC_*` 环境变量均可写 `HELMOPC_*`（别名层在进程启动时同步，显式设置的 `HELMOPC_X` 不被覆盖）；命令 `helmopc` / `helmopc-web`，旧名 `loadn` / `loadn-web` 保留为 alias 至 v1.0。
 > 原则：**不存在的键用代码默认值**——升级不破坏既有配置；完整可运行样例见
 > 仓库根 `config.yaml.example`。安全段全部 fail-closed：枚举笔误/非法值
-> **拒绝启动**而非静默降级（`loadn_webui/config.py` 加载期校验）。
+> **拒绝启动**而非静默降级（`helmopc_webui/config.py` 加载期校验）。
 
 ## 顶层段一览
 
@@ -13,7 +13,7 @@
 | `engines` | 可插拔执行引擎 | `default`（claude/loadn/opencode）、`no_compact`、`loadn.task_timeout_s`（Task 子代理单次超时的部署级缺省，秒；留空=引擎缺省 3600） |
 | `claude` | claude 引擎参数 | `effort`/`model`/`claude_bin` |
 | `run` | 并发与事件 | `max_concurrent_turns`、`replay_max_events`、`events_retain_days`、`done_job_retain_days`（已完成的定时任务保留天数，默认 90；超期由调度扫描自动清理，`0`=不清理——已完成的任务可查看/编辑/再次启用，别设太短） |
-| `server` | 监听与认证 | `host`/`port`/`token`/`admin_token`/`extra_hosts`（非 127.0.0.1 强制 token）。**`token` 留空 ≠ 免认证**：`serve` 启动时机生 token 写 `var/server_token`（0600）并给 14 天宽限——宽限内未认证请求放行+限流告警，到期 401；**宽限只在尚未建账号时有效**：首个管理员账号一建（安装向导 / 存量 setup）匿名请求即 401——判定无状态（`security/userauth.py` token_grace_active：时间窗未到**且** users 表为空），token 文件重新生成重开的时间窗也不会让已建账号的实例再放匿名。人配 `token` 则立即强制认证。查看/轮换：`helmopc-web token show`（如实显示宽限剩几天 / 已结束）/ `token rotate`（重启生效）。管理面写操作始终要求 admin 头（`admin_token` 留空=复用 `token`），**无宽限**；`extra_hosts` 为 Host 白名单追加（反代域名）；`frontend_dist`：前端构建产物目录覆盖（白标发行版换 UI，**绝对路径**，相对路径拒绝启动；env `LOADN_WEBUI_FRONTEND_DIST` 同义且优先）——显式指定后**不回落上游 UI**，目录缺 `index.html` 即 api-only；留空=代码根 `ui/dist` → 包内 `frontend/dist` 回落（见 [EXTENDING §1c](EXTENDING.md)） |
+| `server` | 监听与认证 | `host`/`port`/`token`/`admin_token`/`extra_hosts`（非 127.0.0.1 强制 token）。**`token` 留空 ≠ 免认证**：`serve` 启动时机生 token 写 `var/server_token`（0600）并给 14 天宽限——宽限内未认证请求放行+限流告警，到期 401；**宽限只在尚未建账号时有效**：首个管理员账号一建（安装向导 / 存量 setup）匿名请求即 401——判定无状态（`security/userauth.py` token_grace_active：时间窗未到**且** users 表为空），token 文件重新生成重开的时间窗也不会让已建账号的实例再放匿名。人配 `token` 则立即强制认证。查看/轮换：`helmopc-web token show`（如实显示宽限剩几天 / 已结束）/ `token rotate`（重启生效）。管理面写操作始终要求 admin 头（`admin_token` 留空=复用 `token`），**无宽限**；`extra_hosts` 为 Host 白名单追加（反代域名）；`frontend_dist`：前端构建产物目录覆盖（白标发行版换 UI，**绝对路径**，相对路径拒绝启动；env `HELMOPC_WEBUI_FRONTEND_DIST` 同义且优先）——显式指定后**不回落上游 UI**，目录缺 `index.html` 即 api-only；留空=代码根 `ui/dist` → 包内 `frontend/dist` 回落（见 [EXTENDING §1c](EXTENDING.md)） |
 | `mcp` | 全局 MCP servers | `servers`（.mcp.json 的 mcpServers 格式） |
 | `titlegen` | 轻量模型通道（自动标题/自动续跑判定/子任务打标/技能简介/经验固化精判/产物摘要） | `enabled`（默认 true）/`api_base`/`api_key`/`model`/`protocol`。`model` 填**具体模型名**=用 `api_base`+`api_key`（默认火山方舟，`api_key` 空=未配置静默跳过）；填 **Claude Code 档位别名**（`haiku` 等）=模型+端点+密钥都跟该档（见「模型档位」节）。手动改名不被覆盖；`resources.vlm_*` 留空时继承此处的 `api_base`/`api_key` |
 | `resources` | 外部资源接入 | OCR/沙箱/CDP/代理/搜索/邮箱等端点与**非密**配置；密钥走保险库（内建资源键与自定义服务 `svc:<name>`，不落 yaml——启动时明文一次性迁入 vault 并清空 yaml 字段） |
@@ -52,7 +52,7 @@ Claude Code 用四个**档位别名**描述模型，每个别名经环境变量�
 | `fable` | `flagship` 旗舰 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | 仅解析，HelmOPC 不主动使用 |
 | `inherit` / `CLAUDE_CODE_SUBAGENT_MODEL` | `subagent` 子代理 | `CLAUDE_CODE_SUBAGENT_MODEL`（`inherit`=跟随主） | 子代理/数字员工 frontmatter `model:` 缺省 |
 
-- **解析序**：`$LOADN_HOME/config.json` 的 `tiers` 段 > 进程环境变量 > `~/.claude/settings.json` 的 `env` 块。未映射别名 → 不可用/回落（不臆造内置模型 ID，也不把 `"haiku"` 原样发给网关）。
+- **解析序**：`$HELMOPC_HOME/config.json` 的 `tiers` 段 > 进程环境变量 > `~/.claude/settings.json` 的 `env` 块。未映射别名 → 不可用/回落（不臆造内置模型 ID，也不把 `"haiku"` 原样发给网关）。
 - **实测口径（2026-12-11，本机 claude CLI）**：档位变量 > `ANTHROPIC_MODEL` > 内置默认；`--model default` ≡ sonnet 档。settings 顶层 `"model"`（/model 选的档）是 Claude Code「不带 --model」时的主模型——若它是未映射别名（如 `fable`），Claude Code 会用其内置模型，**HelmOPC 引擎不跟随**（仍取 sonnet 档）；诊断命令会如实提示。
 - **`[1m]` 后缀**是客户端窗口变体标记（1M 上下文）：解析时保留（HelmOPC 引擎按它取窗口），发请求前剥掉（`providers.api_model_name` / 轻量通道同）。
 
@@ -64,8 +64,8 @@ Claude Code 用四个**档位别名**描述模型，每个别名经环境变量�
 | `titlegen.model` | 别名（如 `haiku`） | 轻量通道的模型+端点+密钥都跟该档；协议按端点形态自动（`…/api/anthropic` → Anthropic Messages，否则 OpenAI 兼容）；管理面有「跟 Claude Code 的 haiku 档」一键按钮，改回具体模型名即回退 |
 | `plan.model_tier` | `strong`/`main`/`fast`/`flagship` | 规划轮模型档（见 plan 段） |
 | 子代理/数字员工 `model:` | 别名或 `inherit` | HelmOPC 引擎解析；claude 引擎由 CLI 自己解析 |
-| `helmopc --model` / `LOADN_MODEL` | 别名 | HelmOPC 引擎：`--model sonnet` 认别名；未映射别名当场报错 |
-| HelmOPC 引擎小模型 | （无需配置） | `small_model` 未显式配置时自动取 haiku 档；`$LOADN_HOME/config.json` 的 `small_model` 仍最高优先 |
+| `helmopc --model` / `HELMOPC_MODEL` | 别名 | HelmOPC 引擎：`--model sonnet` 认别名；未映射别名当场报错 |
+| HelmOPC 引擎小模型 | （无需配置） | `small_model` 未显式配置时自动取 haiku 档；`$HELMOPC_HOME/config.json` 的 `small_model` 仍最高优先 |
 
 **诊断**：`helmopc-web models tiers` 打印档位表（来源与解析链）、轻量通道与规划轮档位的解析结果；`GET /api/models/tiers` 同内容（不含密钥）；管理面「设置 → 基础」的轻量模型卡内嵌档位表与解析结果。
 
@@ -76,7 +76,7 @@ Claude Code 用四个**档位别名**描述模型，每个别名经环境变量�
 - 会话级开关 `sessions.auto_continue`（会话头 ⟳ 按钮 / `PATCH /api/sessions/{sid} {"auto_continue": 1}`），默认关；手动发消息即清零连续计数。
 - **判定主体=轻量模型**（2026-12-07，v0.7.88 未发版，main）：每轮回复结束后，`integrations/autocont.py` 读「用户任务 + 本轮回复尾部 + 上一轮续跑后的回复 + 清单未完成项 + 平台验收结果 + 已续次数」输出 `{continue, reason, next}`——判继续才投续跑消息（带判定理由与 next 指令）。模型通道复用 `titlegen`（火山方舟 OpenAI 兼容，同一个 `model` / `api_key`）；实测 1.4–4.8s/轮（doubao-seed mini，2026-12-07）。替换的是 rev18 的清单规则循环（todos 未完成就续 / 用户连催「继续」≥2 次接管）。
 - 硬护栏只有**否决权**：连续上限 25（`engine.AUTO_CONT_MAX`）、空回复不判、判定期间用户发消息即接管、模型未配置/超时/输出不合规即停（宁可让用户说「继续」）。
-- 环境变量 `LOADN_PROVIDER=fake` 的测试树不访问网络：判定器一律打桩（`monkeypatch autocont.judge`）。
+- 环境变量 `HELMOPC_PROVIDER=fake` 的测试树不访问网络：判定器一律打桩（`monkeypatch autocont.judge`）。
 
 ## security 段（安全平面全量键）
 
@@ -96,7 +96,7 @@ yaml** 则需重启服务（`egress_allow` 白名单除外，支持热重载）�
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `sandbox` | `off` | 档位枚举（非法值拒启）：`off` 直跑（诚实标注未隔离）/ `bwrap` Linux 原生档（探测 bwrap+user namespace，不可用 fail-closed 降 off+审计）/ `vm-bwrap` 桌面 VM 执行域（执行语义=bwrap）/ `seatbelt`·`appcontainer`·`remote` 占位档（降 off+审计） |
-| `shared_readonly` | `[]` | 跨项目只读共享根（绝对路径列表）：ro-bind 同路径进沙箱 + `$LOADN_SHARED_RO` 指路；写权限永不开放 |
+| `shared_readonly` | `[]` | 跨项目只读共享根（绝对路径列表）：ro-bind 同路径进沙箱 + `$HELMOPC_SHARED_RO` 指路；写权限永不开放 |
 | `resource_bridges` | `[]` | 宿主机资源桥接（显式授权面）：每项 `{path: 绝对路径, mode: ro\|rw\|dev}`——ro/rw=目录或文件 bind，dev=设备节点（GPU render node 等）；rw=任务可写宿主该路径 |
 | `off_tier_mcp_disallow` | `mcp__sandbox__sandbox_execute_*` 等三条 | 直跑档（`sandbox: off`）下禁用的 MCP 工具通配（写进会话 settings 的 deny——调用即权限拒绝回填改道，非面级隐藏）：容器执行 `execute_*` 与容器文件写两族在 off 档无合规用途（宿主有受权限引擎管辖的内建 Bash/Read/Write）。须为非空字符串列表，非法值拒绝启动；隔离档（bwrap）不受影响 |
 
@@ -144,30 +144,30 @@ github.com / arxiv.org / 2captcha.com / opencode.ai / llm-gw.internal 等
 
 | 变量 | 作用 |
 |---|---|
-| `LOADN_WEBUI_HOME` | 平台数据根（config.yaml/db/vault/audit/workspace） |
-| `LOADN_WEBUI_FRONTEND_DIST` | 前端构建产物目录覆盖（= `server.frontend_dist`，**优先于** yaml；须绝对路径，空白=未设置）。显式指定后不回落上游 UI——目录缺 `index.html` 即 api-only；改后重启生效 |
-| `LOADN_HOME` | 引擎数据根（sessions/transcript/memory） |
-| `LOADN_SKILLS_EXTRA` | skill overlay 目录（私有 skill） |
-| `LOADN_PROVIDER` | 引擎侧 provider 选择（`fake`=零 token 测试） |
-| `LOADN_TASK_TIMEOUT_S` | Task 子代理单次超时的进程级缺省（秒；控制面经 `engines.loadn.task_timeout_s` 注入，或部署环境自带）——优先级低于档案 / 会话参数的 `--task-timeout`，坏值告警后回引擎缺省 |
-| `LOADN_CLAUDE_BIN` | claude CLI 路径覆盖 |
-| `LOADN_STEER_FILE` | 运行中插话队列文件（宿主写入，引擎轮询） |
-| `LOADN_API_BASE` | `helmopc-web` CLI 访问本机 API 的基址（缺省 `http://127.0.0.1:<server.port>`；CLI 侧审批/kill-all 等命令用） |
-| `LOADN_MERMAID_CHROME` | mermaid 服务端预渲染用的浏览器可执行文件（未发版，main）；缺省在 PATH 与常见安装路径找 Chrome/Chromium/Edge，找不到即回退客户端脚本路线 |
-| `LOADN_MERMAID_PRERENDER` | `0`/`off` 关闭 mermaid 服务端预渲染（测试树默认关）；缺省开 |
-| `LOADN_LANG` | 引擎通知文案语言：`zh`/`en`（取前两位，缺省 `zh`） |
-| `LOADN_SEARCH_PROVIDER` / `LOADN_SEARCH_KEY` | 引擎 WebSearch 工具的后端（`bocha` 等）与密钥；两者缺一即报「搜索后端未配置」。平台会话的搜索走 CLI 资源通道（`helmopc-web r search`），不受此影响 |
-| `LOADN_VAULT_KEY` | 保险库主密钥的 env 覆盖（优先级 env > 系统密钥环 > 自动生成密钥文件）：以其 SHA-256 为密钥，**换值后旧条目无法解密**；仅适合容器/无密钥环环境显式注入 |
-| `LOADN_DEPLOY_ROOT` | `helmopc-web release/upgrade/rollback` 的部署根（缺省 `/opt/loadn`；`releases/`、`wheelhouse/`、`build/` 都在其下） |
-| `LOADN_OPENCODE_BIN` | opencode 引擎可执行文件的 env 覆盖（优先级低于 `engines.opencode.bin`） |
-| `LOADN_LSP_SERVERS` | LSP 宿主的「文件后缀 → argv 列表」JSON 映射，覆盖内建表（内建：`.py`→`pylsp`、`.ts/.tsx/.js/.jsx`→`typescript-language-server --stdio`） |
-| `LOADN_CACHE_WARM` / `LOADN_CACHE_WARM_MIN_SAVINGS` | 空闲期缓存保温：总开关（缺省开，`0` 关）/ 触发门槛「预期节省美元」（缺省 `0.05`） |
-| `LOADN_BROWSER_SID` | 浏览器 MCP 进程所属会话 id（宿主注入；敏感页冻结时据此向该会话发审批请求） |
+| `HELMOPC_WEBUI_HOME` | 平台数据根（config.yaml/db/vault/audit/workspace） |
+| `HELMOPC_WEBUI_FRONTEND_DIST` | 前端构建产物目录覆盖（= `server.frontend_dist`，**优先于** yaml；须绝对路径，空白=未设置）。显式指定后不回落上游 UI——目录缺 `index.html` 即 api-only；改后重启生效 |
+| `HELMOPC_HOME` | 引擎数据根（sessions/transcript/memory） |
+| `HELMOPC_SKILLS_EXTRA` | skill overlay 目录（私有 skill） |
+| `HELMOPC_PROVIDER` | 引擎侧 provider 选择（`fake`=零 token 测试） |
+| `HELMOPC_TASK_TIMEOUT_S` | Task 子代理单次超时的进程级缺省（秒；控制面经 `engines.helmopc.task_timeout_s` 注入，或部署环境自带）——优先级低于档案 / 会话参数的 `--task-timeout`，坏值告警后回引擎缺省 |
+| `HELMOPC_CLAUDE_BIN` | claude CLI 路径覆盖 |
+| `HELMOPC_STEER_FILE` | 运行中插话队列文件（宿主写入，引擎轮询） |
+| `HELMOPC_API_BASE` | `helmopc-web` CLI 访问本机 API 的基址（缺省 `http://127.0.0.1:<server.port>`；CLI 侧审批/kill-all 等命令用） |
+| `HELMOPC_MERMAID_CHROME` | mermaid 服务端预渲染用的浏览器可执行文件（未发版，main）；缺省在 PATH 与常见安装路径找 Chrome/Chromium/Edge，找不到即回退客户端脚本路线 |
+| `HELMOPC_MERMAID_PRERENDER` | `0`/`off` 关闭 mermaid 服务端预渲染（测试树默认关）；缺省开 |
+| `HELMOPC_LANG` | 引擎通知文案语言：`zh`/`en`（取前两位，缺省 `zh`） |
+| `HELMOPC_SEARCH_PROVIDER` / `HELMOPC_SEARCH_KEY` | 引擎 WebSearch 工具的后端（`bocha` 等）与密钥；两者缺一即报「搜索后端未配置」。平台会话的搜索走 CLI 资源通道（`helmopc-web r search`），不受此影响 |
+| `HELMOPC_VAULT_KEY` | 保险库主密钥的 env 覆盖（优先级 env > 系统密钥环 > 自动生成密钥文件）：以其 SHA-256 为密钥，**换值后旧条目无法解密**；仅适合容器/无密钥环环境显式注入 |
+| `HELMOPC_DEPLOY_ROOT` | `helmopc-web release/upgrade/rollback` 的部署根（缺省 `/opt/loadn`；`releases/`、`wheelhouse/`、`build/` 都在其下） |
+| `HELMOPC_OPENCODE_BIN` | opencode 引擎可执行文件的 env 覆盖（优先级低于 `engines.opencode.bin`） |
+| `HELMOPC_LSP_SERVERS` | LSP 宿主的「文件后缀 → argv 列表」JSON 映射，覆盖内建表（内建：`.py`→`pylsp`、`.ts/.tsx/.js/.jsx`→`typescript-language-server --stdio`） |
+| `HELMOPC_CACHE_WARM` / `HELMOPC_CACHE_WARM_MIN_SAVINGS` | 空闲期缓存保温：总开关（缺省开，`0` 关）/ 触发门槛「预期节省美元」（缺省 `0.05`） |
+| `HELMOPC_BROWSER_SID` | 浏览器 MCP 进程所属会话 id（宿主注入；敏感页冻结时据此向该会话发审批请求） |
 | `ANTHROPIC_API_KEY` | HelmOPC 引擎 provider 的密钥覆盖（与 `ANTHROPIC_AUTH_TOKEN` 同义，同时存在时以它为准；`ANTHROPIC_BASE_URL`/`ANTHROPIC_MODEL` 同组，见 [compat](compat.md)） |
-| `LOADN_CASSETTE_DIR` / `LOADN_CASSETTE_MODE` | 开发用：provider 录制回放（`record`/`replay`，缺省 `replay`；目录空=关闭） |
-| `LOADN_FAKE_DIR` / `LOADN_FAKE_MODEL` | 开发用：`LOADN_PROVIDER=fake` 的控制文件目录（缺省 `./.fake`）与模型名（缺省 `fake`） |
-| `LOADN_TEST_NO_SCHEDULER` | 测试用：置位则 `serve` 不启动调度器线程（测试进程自己 tick） |
-| `LOADN_REPOMAP_TOKENS` / `LOADN_TOOL_REPAIR` | 评测用（`evals/run.py`）：repomap 预算与工具修复开关 |
+| `HELMOPC_CASSETTE_DIR` / `HELMOPC_CASSETTE_MODE` | 开发用：provider 录制回放（`record`/`replay`，缺省 `replay`；目录空=关闭） |
+| `HELMOPC_FAKE_DIR` / `HELMOPC_FAKE_MODEL` | 开发用：`HELMOPC_PROVIDER=fake` 的控制文件目录（缺省 `./.fake`）与模型名（缺省 `fake`） |
+| `HELMOPC_TEST_NO_SCHEDULER` | 测试用：置位则 `serve` 不启动调度器线程（测试进程自己 tick） |
+| `HELMOPC_REPOMAP_TOKENS` / `HELMOPC_TOOL_REPAIR` | 评测用（`evals/run.py`）：repomap 预算与工具修复开关 |
 
 ## 会话级参数覆盖（params）
 
@@ -181,9 +181,9 @@ profile/全局），优先级高于 `config.yaml` 全局值——用于单任务
 `task_timeout_s`（Task 子代理单次超时，秒，30-86400）的整条取值链，高→低：
 Task 调用的 `timeout_s` 入参（只能调小）> 会话 `params.task_timeout_s` >
 档案 `task_timeout_s`（管理面「收敛度」第四键）> 环境变量
-`LOADN_TASK_TIMEOUT_S`（进程级缺省；控制面环境白名单放行 `LOADN_` 前缀）
+`HELMOPC_TASK_TIMEOUT_S`（进程级缺省；控制面环境白名单放行 `HELMOPC_` 前缀）
 > 引擎缺省 3600。写死的 300s 把长审稿/调研类子代理掐掉且成果不回传——
-这是把它做成可配的那一处（引擎真源 `loadn/core/subagent.py`
+这是把它做成可配的那一处（引擎真源 `helmopc/core/subagent.py`
 `resolve_task_timeout`）。
 
 **团队预算熔断**（`profiles.<角色>.team_budget`，缺省只有 `team` 角色有；引擎 `TeamBudget`）：

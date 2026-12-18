@@ -11,8 +11,8 @@ import pytest
 
 @pytest.fixture()
 def sa(tmp_path, monkeypatch):
-    import loadn_webui.settings_admin as sa_mod
-    from loadn_webui.config import Config
+    import helmopc_webui.settings_admin as sa_mod
+    from helmopc_webui.config import Config
     cfg = Config()
     monkeypatch.setattr(sa_mod, "CONFIG", cfg)
     monkeypatch.setattr(sa_mod, "PATHS", {"root": tmp_path, "var": tmp_path / "var"})
@@ -30,22 +30,22 @@ def _yaml(tmp_path):
 def test_put_engines_roundtrip(sa):
     mod, cfg, tmp = sa
     out = mod.put_engines({
-        "default": "loadn",
+        "default": "helmopc",
         "no_compact": True,
         "opencode_provider": "zai",
         "engines": {"claude": {"model": "glm-5.3", "extra_args": ["--strict", ""]},
-                    "loadn": {"enabled": False, "bin": "/usr/local/bin/loadn"}},
+                    "helmopc": {"enabled": False, "bin": "/usr/local/bin/loadn"}},
     })
-    assert out["engines"]["default"] == "loadn"
-    assert cfg.engines.default == "loadn"                 # 内存热更（下一 turn 生效）
+    assert out["engines"]["default"] == "helmopc"
+    assert cfg.engines.default == "helmopc"                 # 内存热更（下一 turn 生效）
     assert cfg.engines.no_compact is True
     assert cfg.engines.claude.model == "glm-5.3"
     assert cfg.engines.claude.extra_args == ["--strict"]  # 空白项剔除
-    assert cfg.engines.loadn.enabled is False
+    assert cfg.engines.helmopc.enabled is False
     y = _yaml(tmp)
-    assert y["engines"]["default"] == "loadn"             # yaml 落盘（嵌套段合并）
+    assert y["engines"]["default"] == "helmopc"             # yaml 落盘（嵌套段合并）
     assert y["engines"]["claude"]["model"] == "glm-5.3"
-    assert y["engines"]["loadn"]["enabled"] is False
+    assert y["engines"]["helmopc"]["enabled"] is False
     # 二次写入只动给的子段，不动其他引擎
     mod.put_engines({"engines": {"opencode": {"provider": "zai"}}})
     assert _yaml(tmp)["engines"]["claude"]["model"] == "glm-5.3"
@@ -110,9 +110,9 @@ def test_put_pricing(sa, monkeypatch):
     assert _yaml(tmp)["pricing"]["api"] == {"glm-5.3": {"input": 0.5}}
     # 空表 = 整表恢复内置。pricing._tables 调用时才 import CONFIG——
     # 把全局 config.CONFIG 也指到本测试实例，回退路径才算真被验证
-    import loadn_webui.config as config_mod
+    import helmopc_webui.config as config_mod
     monkeypatch.setattr(config_mod, "CONFIG", cfg)
-    from loadn_webui.integrations import pricing
+    from helmopc_webui.integrations import pricing
     mod.put_pricing({"api": {}})
     api, _, _ = pricing._tables()
     assert api == pricing.API_PRICING
@@ -141,14 +141,14 @@ def test_get_settings_no_secret_leak(sa):
     assert "…" in s["titlegen"]["api_key_hint"]          # 只回末 5 位 hint
     # engines/claude/share/pricing 新分节形状
     assert s["engines"]["available"]                     # 至少注册表内置引擎
-    assert set(s["engines"]["per"]) >= {"claude", "loadn", "opencode"}
+    assert set(s["engines"]["per"]) >= {"claude", "helmopc", "opencode"}
     assert s["claude"]["effort"] in ("low", "medium", "high")
 
 
 # ---------------- resources 扩展（textr：明文 yaml / 密钥 vault） ----------------
 
 def test_put_resources_textr(sa, monkeypatch):
-    import loadn_webui.security.vault as vault
+    import helmopc_webui.security.vault as vault
     mod, cfg, tmp = sa
     monkeypatch.setattr(vault, "PATHS", {"root": tmp, "var": tmp / "var"})
     out = mod.put_resources({"textr_email": "u@example.com",
@@ -169,13 +169,13 @@ def test_put_engines_null_deletes_section(sa):
     mod, cfg, tmp = sa
     mod.put_engines({"engines": {"claude": {"model": "glm-5.3", "extra_args": ["--x"]}}})
     assert _yaml(tmp)["engines"]["claude"]["model"] == "glm-5.3"
-    out = mod.put_engines({"engines": {"claude": None, "loadn": {"model": "glm-5.3-flash"}}})
+    out = mod.put_engines({"engines": {"claude": None, "helmopc": {"model": "glm-5.3-flash"}}})
     y = _yaml(tmp)["engines"]
     assert "claude" not in y                          # 整段删除（非 null 键残留）
-    assert y["loadn"]["model"] == "glm-5.3-flash"     # 同请求混用：删与写并存
+    assert y["helmopc"]["model"] == "glm-5.3-flash"     # 同请求混用：删与写并存
     assert cfg.engines.claude.model is None           # CONFIG 重置（干净实例非逐键）
     assert cfg.engines.claude.extra_args == []
-    assert cfg.engines.loadn.model == "glm-5.3-flash"
+    assert cfg.engines.helmopc.model == "glm-5.3-flash"
     with pytest.raises(ValueError, match="未知引擎段"):
         mod.put_engines({"engines": {"gemini": None}})   # null 不绕白名单
 
@@ -185,11 +185,11 @@ def test_get_settings_engine_override_flag(sa):
     mod, _, tmp = sa
     s = mod.get_settings()
     assert all(s["engines"]["per"][n]["override"] is False
-               for n in ("claude", "loadn", "opencode", "loadn"))  # 无段=假
+               for n in ("claude", "helmopc", "opencode", "helmopc"))  # 无段=假
     mod.put_engines({"engines": {"claude": {"model": "glm-5.3"}}})
     per = mod.get_settings()["engines"]["per"]
     assert per["claude"]["override"] is True          # 有段=真（CONFIG 值无法区分，靠 yaml）
-    assert per["loadn"]["override"] is False
+    assert per["helmopc"]["override"] is False
     mod.put_engines({"engines": {"claude": None}})
     assert mod.get_settings()["engines"]["per"]["claude"]["override"] is False
 
@@ -210,8 +210,8 @@ def test_get_settings_new_sections(sa):
 # ---------------- convergence 恢复默认（reset=pop 三键，条目必须保留） ----------------
 
 def _setup_registry(tmp, body: str):
-    import loadn_webui.config as config_mod
-    import loadn_webui.profile as profile_mod
+    import helmopc_webui.config as config_mod
+    import helmopc_webui.profile as profile_mod
     # ROOT 双消费点（put_convergence 写路径 + behavior_file 读路径）都指 tmp；
     # registry 缓存清空防跨用例污染
     orig = config_mod.ROOT
@@ -282,7 +282,7 @@ def test_put_convergence_team_budget(sa):
             mod.put_convergence({"profiles": {"team": {"team_budget": 5}}})
         out = mod.put_convergence({"reset": ["team", "coder"]})
         snap = {p["name"]: p for p in out["profiles"]}
-        from loadn_webui.profile import TEAM_BUDGET_DEFAULT
+        from helmopc_webui.profile import TEAM_BUDGET_DEFAULT
         assert snap["team"]["team_budget"] == TEAM_BUDGET_DEFAULT
         raw = _y.safe_load((tmp / "profiles" / "registry.yaml").read_text())
         assert "team_budget" not in raw["profiles"]["coder"] and raw["profiles"]["coder"] == {"description": "c"}
@@ -334,7 +334,7 @@ def test_put_convergence_reset_fallback_keeps_role(sa):
 
 def test_custom_service_crud_and_guards(sa, monkeypatch):
     """upsert/delete 写 yaml+CONFIG；名字 slug/url http(s) 守卫；删不存在拒。"""
-    import loadn_webui.config as config_mod
+    import helmopc_webui.config as config_mod
     mod, cfg, tmp = sa
     monkeypatch.setattr(config_mod, "CONFIG", cfg)   # vault._valid_secret_key 用全局
     with pytest.raises(ValueError, match="slug"):
@@ -350,7 +350,7 @@ def test_custom_service_crud_and_guards(sa, monkeypatch):
     assert e["note"] == "搜索" and e["desc"] == "搜索"
     assert e["config"] == [{"key": "endpoint", "label": "端点",
                              "value": "https://api.jina.test/v1",
-                             "env": "LOADN_SVC_JINA_API_URL"}]
+                             "env": "HELMOPC_SVC_JINA_API_URL"}]
     assert e["secrets"] == [] and e["enabled"] is True
     assert _yaml(tmp)["resources"]["custom_services"][0]["name"] == "jina-api"
     mod.put_custom_service({"name": "jina-api", "url": "https://api2.jina.test"})
@@ -366,7 +366,7 @@ def test_custom_service_crud_and_guards(sa, monkeypatch):
 def test_custom_service_v2_structured(sa, monkeypatch):
     """>>> v2 对赌：多 config 自定义 env+secrets vault_ref 绑定落库；
     非法 env 名/空 vault_ref 拒；纯凭证驱动（无 url）合法。"""
-    import loadn_webui.config as config_mod
+    import helmopc_webui.config as config_mod
     mod, cfg, tmp = sa
     monkeypatch.setattr(config_mod, "CONFIG", cfg)
     out = mod.put_custom_service({
@@ -374,14 +374,14 @@ def test_custom_service_v2_structured(sa, monkeypatch):
         "desc": "无头 Chrome 集群", "enabled": True,
         "config": [
             {"key": "endpoint", "label": "端点", "value": "http://127.0.0.1:3000",
-             "env": "LOADN_SVC_BROWSERLESS_URL"},
+             "env": "HELMOPC_SVC_BROWSERLESS_URL"},
             {"key": "concurrency", "label": "并发", "value": "4",
-             "env": "LOADN_SVC_BROWSERLESS_N"}],
-        "secrets": [{"label": "API Key", "env_key": "LOADN_SVC_BROWSERLESS_KEY",
+             "env": "HELMOPC_SVC_BROWSERLESS_N"}],
+        "secrets": [{"label": "API Key", "env_key": "HELMOPC_SVC_BROWSERLESS_KEY",
                       "vault_ref": "svc:browserless"}],
         "prompt": "## 无头浏览器集群\n用于批量渲染。"})
     e = out["custom_services"][0]
-    assert len(e["config"]) == 2 and e["config"][1]["env"] == "LOADN_SVC_BROWSERLESS_N"
+    assert len(e["config"]) == 2 and e["config"][1]["env"] == "HELMOPC_SVC_BROWSERLESS_N"
     assert e["secrets"][0]["vault_ref"] == "svc:browserless"
     assert e["prompt"].startswith("## 无头浏览器集群")
     # 非法 env 名拒绝
@@ -391,20 +391,20 @@ def test_custom_service_v2_structured(sa, monkeypatch):
     # 空 vault_ref 拒绝
     with pytest.raises(ValueError, match="vault_ref"):
         mod.put_custom_service({"name": "bad-sec", "config": [
-            {"label": "端", "value": "http://x", "env": "LOADN_A_B"}],
-            "secrets": [{"label": "k", "env_key": "LOADN_K", "vault_ref": ""}]})
+            {"label": "端", "value": "http://x", "env": "HELMOPC_A_B"}],
+            "secrets": [{"label": "k", "env_key": "HELMOPC_K", "vault_ref": ""}]})
     # 纯凭证驱动（无 url，config 有非 http 值）合法
     ok = mod.put_custom_service({"name": "pure-cred",
                                  "config": [{"label": "区域", "value": "cn",
-                                             "env": "LOADN_REGION"}]})
+                                             "env": "HELMOPC_REGION"}]})
     assert ok["custom_services"][-1]["name"] == "pure-cred"
     assert _yaml(tmp)["resources"]["custom_services"][-1]["name"] == "pure-cred"
 
 
 def test_custom_service_vault_whitelist_and_cleanup(sa, monkeypatch):
     """>>> 守卫对赌：svc: 密钥只在服务已配置时放行（真值断言）；删服务连密钥清。"""
-    import loadn_webui.config as config_mod
-    import loadn_webui.security.vault as vault
+    import helmopc_webui.config as config_mod
+    import helmopc_webui.security.vault as vault
     mod, cfg, tmp = sa
     monkeypatch.setattr(config_mod, "CONFIG", cfg)
     monkeypatch.setattr(vault, "PATHS", {"root": tmp, "var": tmp / "var"})
@@ -422,8 +422,8 @@ def test_custom_service_vault_whitelist_and_cleanup(sa, monkeypatch):
 
 
 def test_custom_service_env_injection(sa, monkeypatch, tmp_path):
-    """session_env 注入 LOADN_SVC_<NAME>_URL（- 变 _）；密钥永不注入 env。"""
-    import loadn_webui.workspace as ws_mod
+    """session_env 注入 HELMOPC_SVC_<NAME>_URL（- 变 _）；密钥永不注入 env。"""
+    import helmopc_webui.workspace as ws_mod
     mod, cfg, _ = sa
     monkeypatch.setattr(ws_mod, "CONFIG", cfg)
     monkeypatch.setattr(ws_mod, "PATHS",
@@ -432,8 +432,8 @@ def test_custom_service_env_injection(sa, monkeypatch, tmp_path):
     cfg.resources.custom_services = [
         {"name": "jina-api", "url": "https://api.jina.test", "note": ""}]
     env = ws_mod.session_env(tmp_path / "ws", "s1")
-    assert env["LOADN_SVC_JINA_API_URL"] == "https://api.jina.test"
-    assert not any(k.startswith("LOADN_SVC_") and k.endswith("_KEY") for k in env)
+    assert env["HELMOPC_SVC_JINA_API_URL"] == "https://api.jina.test"
+    assert not any(k.startswith("HELMOPC_SVC_") and k.endswith("_KEY") for k in env)
 
 
 # ---------------- API 层接线（真 uvicorn，管理面双头由 client fixture 携带） ----------------
@@ -443,11 +443,11 @@ async def test_settings_api_wiring(client):
 
     注意服务线程与测试同进程共享全局 CONFIG——改完还原，防泄漏进后续用例。
     """
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     try:
-        r = await client.put('/api/settings/engines', json={"default": "loadn"})
-        assert r.status_code == 200 and r.json()["engines"]["default"] == "loadn"
-        assert CONFIG.engines.default == "loadn"         # 服务进程内热更可见
+        r = await client.put('/api/settings/engines', json={"default": "helmopc"})
+        assert r.status_code == 200 and r.json()["engines"]["default"] == "helmopc"
+        assert CONFIG.engines.default == "helmopc"         # 服务进程内热更可见
         r2 = await client.put('/api/settings/claude', json={"effort": "low"})
         assert r2.status_code == 200 and r2.json()["claude"]["effort"] == "low"
         r3 = await client.put('/api/settings/engines', json={"default": "cursor"})

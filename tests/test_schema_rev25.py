@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 
 def test_rev25_plan_mode_migration_is_one_shot(tmp_path):
@@ -38,15 +38,15 @@ def test_rev25_plan_mode_migration_is_one_shot(tmp_path):
 async def test_create_session_defaults_to_plan_default_mode(client, monkeypatch):
     """建会话汇聚点写 CONFIG.plan.default_mode：Web POST 与非 Web 入口（调度/
     webhook/渠道都走 ws_mod.create_session）同档；body.plan_mode 显式值仍优先。"""
-    from loadn_webui import workspace as ws_mod
-    from loadn_webui.config import CONFIG
+    from helmopc_webui import workspace as ws_mod
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.plan, "default_mode", 2)
     r = await client.post("/api/sessions", json={"title": "默认自动规划"})
     sid = r.json()["session"]["id"]
     assert r.json()["session"]["plan_mode"] == 2
     r = await client.post("/api/sessions", json={"title": "显式关", "plan_mode": 0})
     assert r.json()["session"]["plan_mode"] == 0                 # API/CLI 仍可显式设档
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
     prof = profile_mod.get("assistant")
     sid2, _ = ws_mod.create_session("非 Web 入口", prof, None, None)
     with db_mod.conn() as c:

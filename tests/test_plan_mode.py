@@ -13,8 +13,8 @@ import json
 
 import pytest_asyncio
 
-from loadn_webui import db as db_mod
-from loadn_webui.engine import (
+from helmopc_webui import db as db_mod
+from helmopc_webui.engine import (
     _PLAN_PROMPT_TMPL,
     Engine,
     _parse_plan_block,
@@ -115,7 +115,7 @@ def test_parse_plan_block_questions_plain_and_broken():
 
 def test_plan_prompt_mentions_options():
     """规划提示词要求 questions 给选项+标默认（选项批的提示侧纪律）。"""
-    from loadn_webui.engine import _PLAN_PROMPT_TMPL
+    from helmopc_webui.engine import _PLAN_PROMPT_TMPL
     assert '"questions"' in _PLAN_PROMPT_TMPL and '"options"' in _PLAN_PROMPT_TMPL
     assert '"default"' in _PLAN_PROMPT_TMPL and "下标" in _PLAN_PROMPT_TMPL
     assert "开放问题要给选项" in _PLAN_PROMPT_TMPL
@@ -140,7 +140,7 @@ def test_should_trigger_matrix(client):
         assert _plan_should_trigger(c, sid) is False
         db_mod.kv_del(c, f"todos:{sid}")
         # 30 分钟内有终态 turn → 不触发（续聊）
-        from loadn_webui.util import iso
+        from helmopc_webui.util import iso
         tid = db_mod.create_turn(c, session_id=sid, status="done",
                                  finished_at=iso())
         assert _plan_should_trigger(c, sid) is False
@@ -287,7 +287,7 @@ async def test_decide_invalidates_queued_plan_round(client, eng):
         db_mod.kv_set(c, f"planq:{sid}", json.dumps({"tid": qtid, "task": "贴的卡片文字"}))
         db_mod.kv_set(c, f"plan:{sid}", json.dumps(plan, ensure_ascii=False))
     stopped_evt = asyncio.Event()
-    from loadn_webui.engine import ENGINE  # 路由用的全局实例（eng fixture 是独立实例）
+    from helmopc_webui.engine import ENGINE  # 路由用的全局实例（eng fixture 是独立实例）
     unsub = ENGINE.subscribe(sid)
 
     async def _watch():
@@ -383,7 +383,7 @@ async def test_new_session_default_plan_mode(client, monkeypatch):
     """新会话规划档取 CONFIG.plan.default_mode（测试树 conftest 关=0；生产
     2=自动——2026-11-23 反转 rev22「默认关」：生产 99% 会话从未开启）。
     body.plan_mode 可显式指定（bool 兼容旧前端）；坏值 400 且不留半成品会话。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     sid0 = await _mk_session(client, "默认档=测试树关")
     with db_mod.conn() as c:
         assert db_mod.get_session(c, sid0)["plan_mode"] == 0
@@ -408,7 +408,7 @@ async def test_new_session_default_plan_mode(client, monkeypatch):
 async def test_auto_mode_first_message_plans_only_when_worth_it(client, monkeypatch):
     """默认档=自动 时首条消息即参与判定：复杂任务首轮进 plan 轮并出计划卡；
     轻量消息直接执行。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.plan, "default_mode", 2)
     r = await client.post("/api/sessions", json={
         "title": "自动档复杂首消息",
@@ -513,11 +513,11 @@ async def test_plan_round_enforces_readonly_end_to_end(client, eng):
     工具与子代理派发；普通轮不带；轮收尾后工作区只读标记已清。"""
     import os
 
-    from loadn_webui import workspace as ws_mod
-    from loadn_webui.engine import _PLAN_ROUND_DISALLOW, _plan_round_mark
+    from helmopc_webui import workspace as ws_mod
+    from helmopc_webui.engine import _PLAN_ROUND_DISALLOW, _plan_round_mark
     sid = await _mk_session(client)
     await client.patch(f"/api/sessions/{sid}", json={"plan_mode": 1})
-    log_path = os.environ["LOADN_FAKE_LOG"]
+    log_path = os.environ["HELMOPC_FAKE_LOG"]
 
     def _new_calls(start: int) -> list[list[str]]:
         """只读本用例开始后新增的引擎调用（fake 日志全局追加、跨用例共享——

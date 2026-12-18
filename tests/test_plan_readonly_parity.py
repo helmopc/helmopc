@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from loadn.core.permissions import PermissionEngine
+from helmopc.core.permissions import PermissionEngine
 
 pytestmark = [pytest.mark.coverage("engine.plan-readonly")]
 
@@ -51,7 +51,7 @@ def test_plan_bash_readonly_forms_allowed(cmd):
 
 def test_plan_bash_same_verdict_as_hook_layer():
     """逐条与 hook 层同尺：allow/deny 完全一致。"""
-    from loadn.bash_policy import readonly_verdict
+    from helmopc.bash_policy import readonly_verdict
     for cmd in _WRITE_FORMS + _READONLY_FORMS + ["", "   "]:
         expect = readonly_verdict(cmd).decision == "allow"
         got = PermissionEngine(mode="plan").check("Bash", {"command": cmd}).allowed
@@ -60,7 +60,7 @@ def test_plan_bash_same_verdict_as_hook_layer():
 
 def test_plan_bash_without_bashlex_fail_closed(monkeypatch):
     """无 bashlex：split_subcommands=None → 全拒（此前降级为首词白名单会放 ls）。"""
-    from loadn import bash_policy as bp
+    from helmopc import bash_policy as bp
     monkeypatch.setattr(bp, "HAVE_BASHLEX", False)
     assert not PermissionEngine(mode="plan").check("Bash", {"command": "ls"}).allowed
 

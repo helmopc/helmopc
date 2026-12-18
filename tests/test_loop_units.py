@@ -11,9 +11,9 @@ import pytest
 pytestmark = [pytest.mark.coverage("engine.compact")]
 
 import tests.helpers as H
-from loadn.constants import LOOP_REMIND_AT, LOOP_REPEAT_LIMIT
-from loadn.core.loop import AgentCore, LoopGuard, LoopSettings, TurnSummary
-from loadn.core.session import SessionManager
+from helmopc.constants import LOOP_REMIND_AT, LOOP_REPEAT_LIMIT
+from helmopc.core.loop import AgentCore, LoopGuard, LoopSettings, TurnSummary
+from helmopc.core.session import SessionManager
 
 
 # ---------------------------------------------------------------- LoopGuard
@@ -44,7 +44,7 @@ def test_loop_guard_name_fail_streak_breaks_arg_churning():
     """同名连败×参数搅动（2026-10-09 生产实证：browser_click 逐像素递增
     50 连败，指纹每轮都变=指纹段全程重置）。同名第 LOOP_NAME_FAIL_LIMIT
     次失败硬打断，文案带工具名/最近错误/环境缺失指引；此前静默。"""
-    from loadn.constants import LOOP_NAME_FAIL_LIMIT
+    from helmopc.constants import LOOP_NAME_FAIL_LIMIT
     g = LoopGuard()
     out = [g.record("mcp__browser__browser_click", {"x": i, "y": i},
                     "not_installed: 平台 venv 缺 playwright", is_error=True)
@@ -62,7 +62,7 @@ def test_loop_guard_name_streak_interleave_and_success_reset():
     """连败段两否定路径：①交错免疫——其他工具的成败不清本名计数（or 反转
     =交织重试的死人工具永远打不断）；②本名成功一次即清零（or 反转=误伤
     偶发失败后恢复的工具）。"""
-    from loadn.constants import LOOP_NAME_FAIL_LIMIT
+    from helmopc.constants import LOOP_NAME_FAIL_LIMIT
     g = LoopGuard()
     for i in range(LOOP_NAME_FAIL_LIMIT - 1):
         assert g.record("Bad", {"i": i}, "err", is_error=True) is None
@@ -84,7 +84,7 @@ def test_turn_summary_ok_gate():
 # ---------------------------------------------------------------- repomap
 async def test_repomap_due_cadence(tmp_path, monkeypatch):
     """首 3 轮刷新仓库地图，之后停（预算>0 且轮次<3 双门）。"""
-    from loadn.core import repomap as rm
+    from helmopc.core import repomap as rm
     monkeypatch.setattr(rm, "budget_tokens", lambda: 100)
     session = SessionManager.create(tmp_path)
     core = AgentCore(provider=H.ScriptedProvider([]), tools={},
@@ -155,7 +155,7 @@ def _grind_core(tmp_path):
 
 
 def _gate_summary():
-    from loadn.core.loop import TurnSummary as TS
+    from helmopc.core.loop import TurnSummary as TS
     s = TS()
     s.num_turns, s.duration_s = 8, 120.0
     return s
@@ -212,7 +212,7 @@ async def test_poll_steer_partial_and_malformed(tmp_path):
 
 # ---------------------------------------------------------------- warmer 门
 async def test_warmer_schedule_gates(tmp_path, monkeypatch):
-    from loadn.core import cache_warmer as cw
+    from helmopc.core import cache_warmer as cw
     monkeypatch.setattr(cw, "warm_enabled", lambda: True)
 
     async def _replay(_tokens):
@@ -247,7 +247,7 @@ def test_record_warm_usage_models_json(tmp_path):
     """保温用量按 provider 真模型名入账（or→and=models_json 键成空串）。"""
     import json as _json
 
-    from loadn.persistence import db as db_mod
+    from helmopc.persistence import db as db_mod
     s = SessionManager.create(tmp_path)
     core = AgentCore(provider=H.ScriptedProvider([]), tools={},
                      session=s, cwd=tmp_path, settings=LoopSettings())
@@ -270,7 +270,7 @@ class _TitleProv:
         self.calls += 1
 
         async def gen():
-            from loadn.providers import Chunk
+            from helmopc.providers import Chunk
             yield Chunk(kind="text_delta", text="自动标题")
 
         return gen()
@@ -280,8 +280,8 @@ async def test_titlegen_gate_and_existing_title(tmp_path, monkeypatch):
     """≥6 字才生成；空标题不算已有（可生成）；短文本不触发。"""
     import asyncio
 
-    from loadn.persistence import db as db_mod
-    monkeypatch.delenv("LOADN_SESSION_ID", raising=False)
+    from helmopc.persistence import db as db_mod
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
     set_calls: list[str] = []
     monkeypatch.setattr(db_mod, "set_title",
                         lambda c, sid, t: set_calls.append(t))

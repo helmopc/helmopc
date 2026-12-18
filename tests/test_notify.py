@@ -2,8 +2,8 @@
 
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations import notify as notify_mod
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations import notify as notify_mod
 
 
 @pytest.fixture()
@@ -21,7 +21,7 @@ def calls(monkeypatch):
                 return {"code": 0}
         return R()
 
-    import loadn_webui.integrations.resources as res
+    import helmopc_webui.integrations.resources as res
     monkeypatch.setattr(res, "_post", fake_post)
     return got
 
@@ -69,8 +69,8 @@ async def test_settings_roundtrip(tmp_path, monkeypatch):
     PATHS（不 reload config 模块——reload 会替换全局 CONFIG/PATHS 对象，
     污染同进程后续所有测试，曾导致 test_share/test_transfer 全挂）。
     """
-    import loadn_webui.settings_admin as sa
-    from loadn_webui.config import Config
+    import helmopc_webui.settings_admin as sa
+    from helmopc_webui.config import Config
     cfg = Config()
     monkeypatch.setattr(sa, "CONFIG", cfg)
     monkeypatch.setattr(sa, "PATHS", {"root": tmp_path})

@@ -17,9 +17,9 @@ import json
 
 import pytest
 
-from loadn_webui import params as params_mod
-from loadn_webui.config import CONFIG
-from loadn_webui.security import approve, egress_proxy
+from helmopc_webui import params as params_mod
+from helmopc_webui.config import CONFIG
+from helmopc_webui.security import approve, egress_proxy
 
 
 def _gate(px, *a, **k):
@@ -137,7 +137,7 @@ async def test_session_override_and_fail_open(client, monkeypatch):
     assert not ok and why == "ask-timeout"
 
     # 坏数据 fail-open：直接改库塞非法值 → 回全局档
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         c.execute("UPDATE sessions SET params_json=? WHERE id=?",
                   (json.dumps({"egress": "bogus"}), sid))
@@ -160,7 +160,7 @@ def test_params_validate_egress_key():
 
 def test_config_rejects_bad_egress_keys(tmp_path, monkeypatch):
     """启动通道 fail-closed：非法枚举/越界拒绝启动（同 sandbox 档位语义）。"""
-    from loadn_webui import config as config_mod
+    from helmopc_webui import config as config_mod
     for bad in ({"egress_mode": "open"},
                 {"egress_on_deny": "please"},
                 {"egress_ask_wait_s": 5},
@@ -192,7 +192,7 @@ async def test_admin_policy_put_and_hot_effect(client, monkeypatch):
     # yaml 持久化（round-trip 落盘）
     import yaml as _yaml
 
-    from loadn_webui.config import ROOT
+    from helmopc_webui.config import ROOT
     sec = _yaml.safe_load((ROOT / "config.yaml").read_text())["security"]
     assert sec["egress_mode"] == "warn" and sec["egress_ask_wait_s"] == 45
     # 非法值 400

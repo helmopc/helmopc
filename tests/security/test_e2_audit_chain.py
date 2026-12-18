@@ -18,7 +18,7 @@ from datetime import UTC
 
 import pytest
 
-from loadn_webui.security import audit as audit_mod
+from helmopc_webui.security import audit as audit_mod
 
 
 def _t() -> str:
@@ -30,10 +30,10 @@ def _t() -> str:
 @pytest.fixture()
 def fresh_audit(tmp_path, monkeypatch):
     """独立账本（临时 var）+ 重置模块级缓存态。"""
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(tmp_path))
     monkeypatch.setattr(audit_mod, "_initialized", False)
     monkeypatch.setattr(audit_mod, "_last_anchor_day", "")
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "var", tmp_path / "var")
     for i in range(5):
         audit_mod.audit("permission_decision",
@@ -94,10 +94,10 @@ def test_e2_cross_table_chain(tmp_path, monkeypatch):
     """跨表链：主表历史 + 月表新写——链尾必须取 ts 最新（分表初版生产 bug
     的回归锁：旧法逐表循环恒取主表旧尾，月表 prev 全错）。"""
     import sqlite3 as _sq
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(tmp_path))
     monkeypatch.setattr(audit_mod, "_initialized", False)
     monkeypatch.setattr(audit_mod, "_last_anchor_day", "")
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "var", tmp_path / "var")
 
     # 主表造 3 行历史（直写主表模拟 W6.1 前旧数据）
@@ -134,7 +134,7 @@ def test_r3_concurrent_audit_chain_intact(monkeypatch, tmp_path):
     import concurrent.futures
     import threading
 
-    from loadn_webui.security import audit as am
+    from helmopc_webui.security import audit as am
     barrier = threading.Barrier(8)
 
     def fire(i):
@@ -152,7 +152,7 @@ async def test_chain_tail_follows_insertion_order_and_ts_monotonic(monkeypatch):
     ts 锁内取且单调——时钟回拨/两进程乱序取 ts 时链不断。"""
     from datetime import UTC, datetime, timedelta
 
-    from loadn_webui.security import audit as A
+    from helmopc_webui.security import audit as A
 
     fixed = datetime(2026, 12, 16, 9, 0, 0, tzinfo=UTC)
     seq = iter([fixed, fixed - timedelta(seconds=5), fixed - timedelta(seconds=5), fixed])

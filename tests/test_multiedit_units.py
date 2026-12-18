@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from loadn.tools.base import ToolContext, ToolError
-from loadn.tools.multiedit import MultiEditTool
-from loadn.tools.read import ReadTool
+from helmopc.tools.base import ToolContext, ToolError
+from helmopc.tools.multiedit import MultiEditTool
+from helmopc.tools.read import ReadTool
 
 
 async def _ready(tmp_path: Path, name: str, body: str) -> tuple[Path, ToolContext]:

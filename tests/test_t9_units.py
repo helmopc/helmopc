@@ -11,7 +11,7 @@ import pytest
 
 # ================================================================ session
 async def _mk(tmp_path, sid=None):
-    from loadn.core.session import SessionManager
+    from helmopc.core.session import SessionManager
     return (SessionManager.create(tmp_path, home=tmp_path / "home")
             if sid is None
             else SessionManager(sid, cwd=tmp_path, home=tmp_path / "home"))
@@ -19,7 +19,7 @@ async def _mk(tmp_path, sid=None):
 
 async def test_session_resume_fresh_and_existing(tmp_path):
     """resume 不存在 transcript → init 补记 resumed_fresh；存在 → 沿用。"""
-    from loadn.core.session import SessionManager
+    from helmopc.core.session import SessionManager
     s1 = await _mk(tmp_path)
     s1.append_user("第一轮")
     s2 = SessionManager.resume(s1.session_id, tmp_path,
@@ -36,7 +36,7 @@ async def test_session_resume_fresh_and_existing(tmp_path):
 
 
 async def test_session_fork_copies_history(tmp_path):
-    from loadn.core.session import SessionManager
+    from helmopc.core.session import SessionManager
     s1 = await _mk(tmp_path)
     s1.append_user("原始任务")
     s1.append_event("assistant", {"role": "assistant"})
@@ -67,7 +67,7 @@ async def test_session_rotate_new_id(tmp_path):
 # ================================================================ sse
 async def test_sse_resync_snapshot_unknown_sid(client):
     """不存在的会话：快照 session=None（路由不 404——SSE 面静默空）。"""
-    from loadn_webui.api.sse import _resync_snapshot
+    from helmopc_webui.api.sse import _resync_snapshot
     snap = _resync_snapshot("no-such-sid-for-sse")
     assert snap == {"session": None}
 
@@ -76,7 +76,7 @@ async def test_sse_resync_snapshot_full(client):
     """真会话：session/messages/turns/recent_files 齐备。"""
     r = await client.post("/api/sessions", json={"title": "sse 快照"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.api.sse import _resync_snapshot
+    from helmopc_webui.api.sse import _resync_snapshot
     snap = _resync_snapshot(sid)
     assert snap["session"]["id"] == sid
     assert isinstance(snap["messages"], list)
@@ -89,7 +89,7 @@ async def test_sse_stream_fresh_and_last_event_id(client):
     import asyncio
     r = await client.post("/api/sessions", json={"title": "sse 流"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.engine import ENGINE
+    from helmopc_webui.engine import ENGINE
     eid1 = ENGINE.publish(sid, "text", {"turn_id": 1, "text": "第一条"})
     lines: list[str] = []
 
@@ -114,7 +114,7 @@ async def test_sse_stream_fresh_and_last_event_id(client):
 # ================================================================ repomap
 def test_repomap_mentioned_promotion(tmp_path):
     """mentioned 文件提权：被摸过的文件排前（aider 语义）。"""
-    from loadn.core import repomap as rm
+    from helmopc.core import repomap as rm
     (tmp_path / "a.py").write_text("def alpha():\n    pass\n",
                                    encoding="utf-8")
     (tmp_path / "b.py").write_text("def beta():\n    pass\n"
@@ -125,26 +125,26 @@ def test_repomap_mentioned_promotion(tmp_path):
 
 
 def test_repomap_budget_and_empty(tmp_path):
-    from loadn.core import repomap as rm
+    from helmopc.core import repomap as rm
     assert rm.get_repo_map(tmp_path) == ""          # 空目录 → 空地图
     for i in range(30):                             # 大仓超预算 → 截断标注
         (tmp_path / f"f{i:02}.py").write_text(
             f"def fn{i}():\n    pass\n" + "x = 1\n" * 200, encoding="utf-8")
     import os
-    old = os.environ.get("LOADN_REPOMAP_TOKENS")
-    os.environ["LOADN_REPOMAP_TOKENS"] = "50"
+    old = os.environ.get("HELMOPC_REPOMAP_TOKENS")
+    os.environ["HELMOPC_REPOMAP_TOKENS"] = "50"
     try:
         out = rm.get_repo_map(tmp_path)
         assert out == "" or "截断" in out or len(out) < 4000
     finally:
         if old is None:
-            os.environ.pop("LOADN_REPOMAP_TOKENS", None)
+            os.environ.pop("HELMOPC_REPOMAP_TOKENS", None)
         else:
-            os.environ["LOADN_REPOMAP_TOKENS"] = old
+            os.environ["HELMOPC_REPOMAP_TOKENS"] = old
 
 
 def test_repomap_regex_tags_and_unreadable(tmp_path):
-    from loadn.core.repomap import _regex_tags
+    from helmopc.core.repomap import _regex_tags
     tags = _regex_tags("class Foo:\n    def bar(self):\n        pass\n")
     names = [n for n, _ in tags]
     assert "Foo" in names and "bar" in names
@@ -156,9 +156,9 @@ async def test_task_tools_list_and_cancel():
     """TaskList/TaskCancel 对注册表的行为（登记→列→取消→无注册表降级）。"""
     import asyncio
 
-    from loadn.core.task_tools import TaskCancelTool, TaskListTool
-    from loadn.core.tasks import TaskRegistry
-    from loadn.tools.base import ToolContext, ToolError
+    from helmopc.core.task_tools import TaskCancelTool, TaskListTool
+    from helmopc.core.tasks import TaskRegistry
+    from helmopc.tools.base import ToolContext, ToolError
     reg = TaskRegistry()
     fut: asyncio.Future = asyncio.get_event_loop().create_future()
     tid = reg.register("timer", "定时唤醒任务", cancel_handle=fut)
@@ -177,8 +177,8 @@ async def test_task_tools_list_and_cancel():
 
 
 # ================================================================ util
-def test_loadn_util_frontmatter():
-    from loadn.util import parse_frontmatter
+def test_helmopc_util_frontmatter():
+    from helmopc.util import parse_frontmatter
     meta, body = parse_frontmatter(
         "---\nname: demo\ntags: [a, b]\n---\n正文内容\n")
     assert meta["name"] == "demo" and meta["tags"] == ["a", "b"]
@@ -189,7 +189,7 @@ def test_loadn_util_frontmatter():
 
 
 def test_webui_util_iso_and_slug():
-    from loadn_webui.util import iso, slugify
+    from helmopc_webui.util import iso, slugify
     assert "T" in iso() and "+" in iso()          # ISO8601 带时区
     assert slugify("你好 World 123") .endswith("123")
     assert "world" in slugify("你好 World 123").lower()

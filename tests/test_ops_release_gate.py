@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from loadn_webui import ops
+from helmopc_webui import ops
 
 pytestmark = [pytest.mark.coverage("ops.release-gate")]
 

@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from loadn_webui import db as db_mod
-from loadn_webui.util import iso
+from helmopc_webui import db as db_mod
+from helmopc_webui.util import iso
 
 
 async def test_ping_test_writes_history(client):
@@ -66,7 +66,7 @@ async def test_history_aggregation_last_and_fails(client):
 
 async def test_history_plain_user_403(client, monkeypatch):
     """>>> 敏感读分级：普通 cookie 用户读 history 403（防新端点破口）。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user",
                         lambda _c: {"id": 7, "role": "user", "username": "u"})
     r = await client.get("/api/admin/resources/history")

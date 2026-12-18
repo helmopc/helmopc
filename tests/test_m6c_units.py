@@ -11,9 +11,9 @@ import json
 import httpx
 import pytest
 
-from loadn.providers.anthropic import AnthropicProvider, _iter_sse
-from loadn.providers.cassette import _REDACTED, maybe_cassette_client, snapshot
-from loadn.providers.openai_compat import OpenAICompatProvider, _result_text
+from helmopc.providers.anthropic import AnthropicProvider, _iter_sse
+from helmopc.providers.cassette import _REDACTED, maybe_cassette_client, snapshot
+from helmopc.providers.openai_compat import OpenAICompatProvider, _result_text
 
 
 # ---------------------------------------------------------------- 模型缺省
@@ -29,7 +29,7 @@ def test_model_defaults_to_glm():
 # ---------------------------------------------------------------- 400 取证门
 async def test_400_dumps_body_500_does_not(tmp_path, monkeypatch):
     """400（provider 协议错）落 dump 取证；500 不落（服务侧错非我方问题）。"""
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path))
     import shutil
     for status, dumped in ((400, True), (500, False)):
         shutil.rmtree(tmp_path / "debug", ignore_errors=True)   # 上一轮残留清场
@@ -59,7 +59,7 @@ class _Resp:
 
 
 async def test_iter_sse_frames_and_overlong_guard():
-    from loadn.constants import STREAM_LINE_MAX
+    from helmopc.constants import STREAM_LINE_MAX
     ev = [
         (e, d) async for e, d in _iter_sse(
             _Resp([b"event: message\ndata: ", b'{"x":1}\n\n',
@@ -84,10 +84,10 @@ def _mk_resp(status=429, content=b""):
 
 
 def test_status_error_prefers_parsed_message():
-    from loadn.providers.anthropic import _status_error as a_err
+    from helmopc.providers.anthropic import _status_error as a_err
     e = a_err(_mk_resp(), '{"error":{"message":"配额已尽"}}'.encode())
     assert "配额已尽" in str(e) and '{"error"' not in str(e)  # 取解析值非原文
-    from loadn.providers.openai_compat import _status_error as o_err
+    from helmopc.providers.openai_compat import _status_error as o_err
     e2 = o_err(_mk_resp(), '{"error":{"message":"上游超时"}}'.encode())
     assert "上游超时" in str(e2) and '{"error"' not in str(e2)
     # 非 JSON 体 → 原文回显
@@ -108,8 +108,8 @@ def test_result_text_block_extraction():
 
 
 async def test_oai_iter_sse_overlong_guard():
-    from loadn.constants import STREAM_LINE_MAX
-    from loadn.providers.openai_compat import _iter_sse as o_iter
+    from helmopc.constants import STREAM_LINE_MAX
+    from helmopc.providers.openai_compat import _iter_sse as o_iter
     with pytest.raises(httpx.ReadError):
         async for _ in o_iter(
                 _Resp([b"data: " + b"b" * (STREAM_LINE_MAX + 1)])):
@@ -132,14 +132,14 @@ def test_snapshot_canonical_body():
 
 
 def test_cassette_client_mode_gates(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_CASSETTE_DIR", str(tmp_path))
-    monkeypatch.setenv("LOADN_CASSETTE_MODE", "record")
+    monkeypatch.setenv("HELMOPC_CASSETTE_DIR", str(tmp_path))
+    monkeypatch.setenv("HELMOPC_CASSETTE_MODE", "record")
     (tmp_path / "t1.json").write_text("{}", encoding="utf-8")
     assert maybe_cassette_client("t1") is None       # record 且磁带已存在 → 拒覆盖
     assert maybe_cassette_client("t2") is not None   # record 新名 → 可录
-    monkeypatch.setenv("LOADN_CASSETTE_MODE", "replay")
+    monkeypatch.setenv("HELMOPC_CASSETTE_MODE", "replay")
     assert maybe_cassette_client("t1") is not None   # replay 存在 → 挂磁带
-    monkeypatch.setenv("LOADN_CASSETTE_DIR", "")
+    monkeypatch.setenv("HELMOPC_CASSETTE_DIR", "")
     assert maybe_cassette_client("t1") is None       # 未开启 → 真网络
 
 

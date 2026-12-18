@@ -1,4 +1,4 @@
-"""T4：loadn/cli/main.py 进程内单测（原 0%——test_e2e_cli 走子进程
+"""T4：helmopc/cli/main.py 进程内单测（原 0%——test_e2e_cli 走子进程
 coverage 不追，这里补解析矩阵/子命令分派/守卫/-p 主链进程内真跑）。
 """
 from __future__ import annotations
@@ -7,17 +7,17 @@ import json
 
 import pytest
 
-from loadn.cli.main import build_parser, main
+from helmopc.cli.main import build_parser, main
 
 
 @pytest.fixture(autouse=True)
 def _env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     monkeypatch.chdir(tmp_path)
     # 进程内跑 main 的收尾清扫会按 ppid 杀 pytest 的任何子进程——
     # 它是 CLI 进程的进程卫生，不是被测行为
-    monkeypatch.setattr("loadn.cli.main._kill_my_children", lambda: None)
+    monkeypatch.setattr("helmopc.cli.main._kill_my_children", lambda: None)
     return monkeypatch
 
 
@@ -62,7 +62,7 @@ def test_parser_choices_reject_bad():
 
 
 def test_version_flag(capsys):
-    from loadn import __version__
+    from helmopc import __version__
     with pytest.raises(SystemExit) as ei:
         build_parser().parse_args(["--version"])
     assert ei.value.code == 0
@@ -79,10 +79,10 @@ def test_subcommand_dispatch(tmp_path, _env):
             return rc
         return f
 
-    _env.setattr("loadn.cli.skills_lock.main", _stub("skills", 3))
+    _env.setattr("helmopc.cli.skills_lock.main", _stub("skills", 3))
     _env.setattr("loadn.transport.daemon.main", _stub("daemon", 4))
     _env.setattr("loadn.transport.bridge.main", _stub("bridge", 5))
-    _env.setattr("loadn.cli.auth.main", _stub("auth", 6))
+    _env.setattr("helmopc.cli.auth.main", _stub("auth", 6))
     assert main(["skills", "lock", "--check"]) == 3
     assert calls["skills"] == (["lock", "--check"],)    # argv[1:] 转发
     assert main(["daemon"]) == 4 and calls["daemon"] == ()

@@ -2,7 +2,7 @@
 
 验收：API 全覆盖（含护栏拒绝路径）+ 手测链路等价对赌：
 改→历史→恢复→一致；删→历史在→可恢复。
-隔离：LOADN_HOME 指向 tmp（memorystore 每次调用读 env）。
+隔离：HELMOPC_HOME 指向 tmp（memorystore 每次调用读 env）。
 """
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ import sqlite3
 
 import pytest
 
-from loadn import memorystore as mstore
-from loadn_webui.config import PATHS
+from helmopc import memorystore as mstore
+from helmopc_webui.config import PATHS
 
 
 @pytest.fixture(autouse=True)
 def _mem_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "eng_home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "eng_home"))
     yield
 
 
@@ -66,7 +66,7 @@ async def test_domains_and_entries_flow(client):
 async def test_domains_enriched_and_user_empty_200(client, tmp_path):
     """p:hex 域反查会话标题；user 域无目录（先有写入才有域）= 200 空列表
     而非 404 报错——记忆页可读性批对赌。"""
-    from loadn_webui import db as _db
+    from helmopc_webui import db as _db
 
     ws = tmp_path / "ws_alpha"          # 非 git 目录 → hex=sha1(cwd)[:12]
     ws.mkdir()
@@ -182,7 +182,7 @@ async def test_create_validation_and_off_domain(client, monkeypatch):
         "domain": "user", "summary": "蜜罐",
         "content": "password: hunter2"})).status_code == 400
     # off：用户域管理面创建拒绝（400）
-    monkeypatch.setenv("LOADN_USER_MEMORY", "off")
+    monkeypatch.setenv("HELMOPC_USER_MEMORY", "off")
     r = await client.post("/api/memory/file", json={
         "domain": "user", "summary": "偏好", "content": "我喜欢 X"})
     assert r.status_code == 400
@@ -213,8 +213,8 @@ async def test_user_domain_created_on_demand_and_no_dup_restore(client):
 async def test_p7_sources_present_modified_deleted(client):
     """验收②：sources 三态——present（hash 一致）/modified（编辑后哈希变）/
     deleted（已删但内容经 git 史回溯）；旧消息无字段兼容空清单。"""
-    from loadn import memorystore as mstore
-    from loadn_webui import db as db_mod
+    from helmopc import memorystore as mstore
+    from helmopc_webui import db as db_mod
 
     r = await client.post("/api/sessions", json={"title": "来源测试"})
     sid = r.json()["session"]["id"]
@@ -258,8 +258,8 @@ async def test_p7_sources_present_modified_deleted(client):
 async def test_fix_project_domain_sources(client, tmp_path, monkeypatch):
     """复查修#3 对赌：project 域 memory_hits 在 sources API 正确解析——
     原实现 domain_dir_by_key('project') 恒 None → 项目域全部误报已删除。"""
-    from loadn import memorystore as mstore
-    from loadn_webui.config import PATHS
+    from helmopc import memorystore as mstore
+    from helmopc_webui.config import PATHS
     r = await client.post("/api/sessions", json={"title": "项目域来源"})
     sid = r.json()["session"]["id"]
     ws = PATHS["workspace"] / sid
@@ -269,7 +269,7 @@ async def test_fix_project_domain_sources(client, tmp_path, monkeypatch):
                         "reason": "project_fact",
                         "hash": mstore.content_hash8(e["content"])}],
                       ensure_ascii=False)
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         mid = db_mod.add_message(c, session_id=sid, turn_id=None,
                                  role="assistant", content="回复",
@@ -285,7 +285,7 @@ async def test_fix_project_domain_sources(client, tmp_path, monkeypatch):
 async def test_session_memory_endpoint_and_edit(client):
     """工作区·记忆子 tab 数据源：域键=会话工作区 hex（与引擎注入同域）、
     空域=空列表、引擎写入后可见、编辑走通用 /api/memory/* 同域、未知会话 404。"""
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
 
     sid = (await client.post("/api/sessions", json={"title": "工作区记忆"})) \
         .json()["session"]["id"]
@@ -319,8 +319,8 @@ async def test_session_memory_owner_scoping(client, monkeypatch, tmp_path):
     记忆（sessions 反查放行，工作区不在 projects 表是本批修的盲区）；他人
     会话/他人域 404（不暴露存在性）；写面仍管理面（cookie 普通用户 403，
     token/admin 通道不受影响——放行后到条目层 404）。"""
-    from loadn_webui import db as _db
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui import db as _db
+    from helmopc_webui.security import userauth as ua
 
     ws = tmp_path / "ws_mine"
     ws.mkdir()

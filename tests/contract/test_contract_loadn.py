@@ -45,9 +45,9 @@ def _run_engine(home: Path, sid: str, prompt: str, *, resume: bool = False,
             "--dangerously-skip-permissions", "--permission-mode", "bypassPermissions"]
     argv += (["--resume", sid] if resume else ["--session-id", sid])
     argv.append(prompt)
-    env = {**os.environ, "LOADN_PROVIDER": "fake", "LOADN_HOME": str(home)}
+    env = {**os.environ, "HELMOPC_PROVIDER": "fake", "HELMOPC_HOME": str(home)}
     if steer_file is not None:
-        env["LOADN_STEER_FILE"] = str(steer_file)
+        env["HELMOPC_STEER_FILE"] = str(steer_file)
     p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
                        env=env, cwd=str(cwd or home))
     events = [json.loads(l) for l in p.stdout.splitlines() if l.strip()]
@@ -58,15 +58,15 @@ def _run_engine(home: Path, sid: str, prompt: str, *, resume: bool = False,
 
 def test_protocol_argv_contract():
     """§1：build_argv 旗标面 + PROMPT 恒 argv[-1]（webui 调用纪律）。"""
-    from loadn_webui.claude_runner import TurnCall
-    from loadn_webui.engines.loadn import LoadnSpec
+    from helmopc_webui.claude_runner import TurnCall
+    from helmopc_webui.engines.helmopc import HelmopcSpec
 
     ws = Path("/tmp/ws")
     call = TurnCall(turn_id=1, session_id="11111111-2222-3333-4444-555555555555",
-                    prompt="干 A 活；B 活", cwd=ws, sid="s1", engine="loadn",
+                    prompt="干 A 活；B 活", cwd=ws, sid="s1", engine="helmopc",
                     effort="high", max_turns=7,
                     rotate_input_tokens=50000)
-    cmd, env = LoadnSpec().build_argv(call)
+    cmd, env = HelmopcSpec().build_argv(call)
     assert cmd[-1] == "干 A 活；B 活"                    # PROMPT 恒 argv[-1]
     assert "-p" in cmd and "--verbose" in cmd
     assert cmd[cmd.index("--output-format") + 1] == "stream-json"
@@ -74,7 +74,7 @@ def test_protocol_argv_contract():
     assert cmd[cmd.index("--max-turns") + 1] == "7"
     assert cmd[cmd.index("--session-id") + 1] == "11111111-2222-3333-4444-555555555555"
     assert "--resume" not in cmd
-    assert env.get("LOADN_STEER_FILE") == str(ws / ".steer.s1.jsonl")   # §5
+    assert env.get("HELMOPC_STEER_FILE") == str(ws / ".steer.s1.jsonl")   # §5
     # --disallowedTools 缺省不产 flag（§1：旧形态零漂移）
     assert "--disallowedTools" not in cmd
 
@@ -86,20 +86,20 @@ def test_protocol_task_timeout_contract(tmp_path):
     （控制面可指到不认该旗标的旧引擎——缺省路径必须零漂移）。
     引擎侧：真 CLI 认该旗标（fake provider 一轮跑通）；坏值 exit 2 且不带病起会话。
     """
-    from loadn_webui.claude_runner import TurnCall
-    from loadn_webui.engines.loadn import LoadnSpec
+    from helmopc_webui.claude_runner import TurnCall
+    from helmopc_webui.engines.helmopc import HelmopcSpec
 
     def _call(**kw):
         base = dict(session_id="11111111-2222-3333-4444-555555555555", prompt="P",
-                    cwd=Path("/tmp/ws"), sid="s1", engine="loadn")
+                    cwd=Path("/tmp/ws"), sid="s1", engine="helmopc")
         base.update(kw)
         return TurnCall(**base)
 
-    cmd, _ = LoadnSpec().build_argv(_call(task_timeout_s=1800))
+    cmd, _ = HelmopcSpec().build_argv(_call(task_timeout_s=1800))
     assert cmd[cmd.index("--task-timeout") + 1] == "1800"
     assert cmd.index("--task-timeout") < cmd.index("--") and cmd[-1] == "P"
     for unset in (None, 0):
-        assert "--task-timeout" not in LoadnSpec().build_argv(_call(task_timeout_s=unset))[0]
+        assert "--task-timeout" not in HelmopcSpec().build_argv(_call(task_timeout_s=unset))[0]
 
     sid = str(uuid.uuid4())
     rc, events, err = _run_engine(tmp_path, sid, "hi")
@@ -109,7 +109,7 @@ def test_protocol_task_timeout_contract(tmp_path):
     argv = [_loadn_bin(), "-p", "--output-format", "stream-json",
             "--dangerously-skip-permissions", "--permission-mode", "bypassPermissions",
             "--task-timeout", "900", "--session-id", str(uuid.uuid4()), "--", "hi"]
-    env = {**os.environ, "LOADN_PROVIDER": "fake", "LOADN_HOME": str(tmp_path)}
+    env = {**os.environ, "HELMOPC_PROVIDER": "fake", "HELMOPC_HOME": str(tmp_path)}
     ok = _sp.run(argv, capture_output=True, text=True, timeout=60, env=env, cwd=str(tmp_path))
     assert ok.returncode == 0, ok.stderr
     assert any(json.loads(l).get("type") == "system"
@@ -123,14 +123,14 @@ def test_protocol_disallowed_tools_contract():
     """§1：--disallowedTools 方言（claude CLI 同名同义，可重复，条目支持
     fnmatch 通配=类级门禁）——off 档执行域门直通引擎四层拒（面/索引/物化/
     调用）；PROMPT 恒 argv[-1] 不破。"""
-    from loadn_webui.claude_runner import TurnCall
-    from loadn_webui.engines.loadn import LoadnSpec
+    from helmopc_webui.claude_runner import TurnCall
+    from helmopc_webui.engines.helmopc import HelmopcSpec
 
     call = TurnCall(session_id="11111111-2222-3333-4444-555555555555",
-                    prompt="P", cwd=Path("/tmp/ws"), sid="s1", engine="loadn",
+                    prompt="P", cwd=Path("/tmp/ws"), sid="s1", engine="helmopc",
                     disallowed_tools=["mcp__sandbox__sandbox_execute_*",
                                       "WebSearch"])
-    cmd, _ = LoadnSpec().build_argv(call)
+    cmd, _ = HelmopcSpec().build_argv(call)
     flags = [v for k, v in zip(cmd, cmd[1:]) if k == "--disallowedTools"]
     assert flags == ["mcp__sandbox__sandbox_execute_*", "WebSearch"]
     assert cmd[-1] == "P" and cmd.index("--disallowedTools") < cmd.index("--")
@@ -142,18 +142,18 @@ def test_protocol_steer_path_consistency_invariant(tmp_path):
     engine.steer_if_running 写 ws_of(sid)/.steer.<sid>.jsonl；spec 拼 call.cwd
     ——两源恒等是隐式耦合，沙箱/容器路径映射改变会静默断链，此处锁死。
     """
-    from loadn_webui import workspace as ws_mod
-    from loadn_webui.claude_runner import TurnCall
-    from loadn_webui.engines.loadn import LoadnSpec
+    from helmopc_webui import workspace as ws_mod
+    from helmopc_webui.claude_runner import TurnCall
+    from helmopc_webui.engines.helmopc import HelmopcSpec
 
     sid = "20260922-consistency-x1"
     ws = ws_mod.ws_of(sid) if hasattr(ws_mod, "ws_of") else tmp_path / sid
     call = TurnCall(turn_id=1, session_id=str(uuid.uuid4()), prompt="p",
-                    cwd=ws, sid=sid, engine="loadn", effort="high")
-    _, env = LoadnSpec().build_argv(call)
+                    cwd=ws, sid=sid, engine="helmopc", effort="high")
+    _, env = HelmopcSpec().build_argv(call)
     # webui 写入侧形态（engine.py:196-201 同款）
     webui_side = ws / f".steer.{sid}.jsonl"
-    assert env["LOADN_STEER_FILE"] == str(webui_side)
+    assert env["HELMOPC_STEER_FILE"] == str(webui_side)
 
 
 # ------------------------------------------------------------ §2 事件流
@@ -191,7 +191,7 @@ def test_protocol_session_conflict_wording(tmp_path):
 # ------------------------------------------------------------ §5 steer 消费
 
 def _run_engine_steering(home: Path, sid: str, steer: Path, cwd: Path,
-                         env_key: str = "LOADN_STEER_FILE") -> list[dict]:
+                         env_key: str = "HELMOPC_STEER_FILE") -> list[dict]:
     """Popen 流式驱动：慢工具撑开窗口，读到首轮输出后追加 steer，收全程事件。
 
     §5 语义：构造时刻 offset——启动前预置内容不重放，必须运行中追加。
@@ -203,8 +203,8 @@ def _run_engine_steering(home: Path, sid: str, steer: Path, cwd: Path,
     steer.write_text("", encoding="utf-8")          # 空文件：offset=0
     argv = [_loadn_bin(), "-p", "--verbose", "--output-format", "stream-json",
             "--dangerously-skip-permissions", "--session-id", sid, "跑"]
-    env = {k: v for k, v in os.environ.items() if k != "LOADN_STEER_FILE"}
-    env.update({"LOADN_PROVIDER": "fake", "LOADN_HOME": str(home),
+    env = {k: v for k, v in os.environ.items() if k != "HELMOPC_STEER_FILE"}
+    env.update({"HELMOPC_PROVIDER": "fake", "HELMOPC_HOME": str(home),
                 env_key: str(steer)})
     proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             text=True, env=env, cwd=str(cwd))
@@ -252,8 +252,8 @@ def test_protocol_steer_env_legacy_fallback(tmp_path):
 # ------------------------------------------------------------ §6 transcript
 
 def test_protocol_transcript_home_convention(tmp_path):
-    """§6：transcript 落 $LOADN_HOME/sessions/<id>/transcript.jsonl；spec 探测得到。"""
-    from loadn_webui.engines.loadn import LoadnSpec, loadn_home
+    """§6：transcript 落 $HELMOPC_HOME/sessions/<id>/transcript.jsonl；spec 探测得到。"""
+    from helmopc_webui.engines.helmopc import HelmopcSpec, loadn_home
 
     sid = str(uuid.uuid4())
     code, _, err = _run_engine(tmp_path, sid, "探测")
@@ -261,26 +261,26 @@ def test_protocol_transcript_home_convention(tmp_path):
     t = tmp_path / "sessions" / sid / "transcript.jsonl"
     assert t.exists(), "transcript 未落家目录约定路径"
     monkey_home = tmp_path
-    old = os.environ.get("LOADN_HOME")
-    os.environ["LOADN_HOME"] = str(monkey_home)
+    old = os.environ.get("HELMOPC_HOME")
+    os.environ["HELMOPC_HOME"] = str(monkey_home)
     try:
         assert loadn_home() == monkey_home
-        age = LoadnSpec().transcript_age(sid)
+        age = HelmopcSpec().transcript_age(sid)
         assert age is not None and age >= 0        # 探测约定成立
     finally:
         if old is None:
-            os.environ.pop("LOADN_HOME", None)
+            os.environ.pop("HELMOPC_HOME", None)
         else:
-            os.environ["LOADN_HOME"] = old
+            os.environ["HELMOPC_HOME"] = old
 
 
 # ------------------------------------------------------------ §4 能力位
 
 def test_protocol_capability_bits():
     """§4 附表 loadn 行：全旗标、uuid 域、transcript 判死可用。"""
-    from loadn_webui.engines.loadn import LoadnSpec
+    from helmopc_webui.engines.helmopc import HelmopcSpec
 
-    spec = LoadnSpec()
+    spec = HelmopcSpec()
     assert spec.supports_transcript is True
     assert spec.session_id_domain == "uuid"
     assert spec.max_turns_flag is True

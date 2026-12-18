@@ -12,8 +12,8 @@ import sqlite3
 
 import pytest
 
-from loadn_webui.config import PATHS
-from loadn_webui.integrations import browser_mcp as bm
+from helmopc_webui.config import PATHS
+from helmopc_webui.integrations import browser_mcp as bm
 
 
 class FakeMouse:
@@ -55,7 +55,7 @@ class FakePage:
 
 @pytest.fixture(autouse=True)
 def _fake_session(monkeypatch, tmp_path):
-    monkeypatch.setenv("LOADN_BROWSER_SID", "")
+    monkeypatch.setenv("HELMOPC_BROWSER_SID", "")
     page = FakePage()
     monkeypatch.setattr(bm, "_SESSION", type("S", (), {
         "page": lambda self: page, "close": lambda self: None})())

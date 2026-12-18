@@ -16,7 +16,7 @@ import sqlite3
 
 
 def _fresh_db(tmp_path):
-    from loadn_webui.db import SCHEMA
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(tmp_path / "opc.db")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -27,9 +27,9 @@ def _fresh_db(tmp_path):
 def test_builtin_skills_structure():
     import re
 
-    from loadn.util import parse_frontmatter
-    from loadn_webui.config import BUILTIN_SKILLS_DIR
-    from loadn_webui.opc_bootstrap import builtin_skill_dirs
+    from helmopc.util import parse_frontmatter
+    from helmopc_webui.config import BUILTIN_SKILLS_DIR
+    from helmopc_webui.opc_bootstrap import builtin_skill_dirs
 
     dirs = builtin_skill_dirs()
     assert len(dirs) == 24, f"内置主 Skill 应 24 个，实为 {len(dirs)}"
@@ -50,7 +50,7 @@ def test_check_handoff_script_catches_missing_paths_and_mixed_status(tmp_path):
     import subprocess
     import sys
 
-    from loadn_webui.config import BUILTIN_SKILLS_DIR
+    from helmopc_webui.config import BUILTIN_SKILLS_DIR
 
     chk = BUILTIN_SKILLS_DIR / "work-intake-orchestration" / "scripts" / "check_handoff.py"
     doc = tmp_path / "h.md"
@@ -66,12 +66,12 @@ def test_check_handoff_script_catches_missing_paths_and_mixed_status(tmp_path):
 
 # ---------------------------------------------------------------- ② 同步
 def test_sync_builtin_skills_three_states_and_idempotent(tmp_path, monkeypatch):
-    from loadn_webui import opc_bootstrap as ob
-    from loadn_webui import ops as ops_mod
-    from loadn_webui.config import BUILTIN_SKILLS_DIR
+    from helmopc_webui import opc_bootstrap as ob
+    from helmopc_webui import ops as ops_mod
+    from helmopc_webui.config import BUILTIN_SKILLS_DIR
 
     home = tmp_path / "home"
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     root = home / "skills"
     root.mkdir(parents=True)
     # 预置三态：缺失（大多数）/ 相同（a）/ 用户定制（b）/ 历史旧拷贝（c）
@@ -82,7 +82,7 @@ def test_sync_builtin_skills_three_states_and_idempotent(tmp_path, monkeypatch):
     shutil.copytree(BUILTIN_SKILLS_DIR / b, root / b)
     (root / b / "SKILL.md").write_text((root / b / "SKILL.md").read_text() + "\n用户改动\n")  # 定制
     old_release = tmp_path / "releases" / "v0.7.95"
-    old_copy = old_release / "loadn_webui" / "skills_builtin" / c
+    old_copy = old_release / "helmopc_webui" / "skills_builtin" / c
     shutil.copytree(BUILTIN_SKILLS_DIR / c, old_copy)
     (old_copy / "SKILL.md").write_text((old_copy / "SKILL.md").read_text() + "\n旧版差异\n")
     shutil.copytree(old_copy, root / c)                                     # 目标=历史旧拷贝
@@ -105,8 +105,8 @@ def test_sync_builtin_skills_three_states_and_idempotent(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- ③ 角色补齐
 def _legacy_org_19(c):
     """模拟存量库：旧种子 8 部门 19 人（含李白），skills/tools 全 NULL。"""
-    from loadn_webui import org as org_mod
-    from loadn_webui.util import iso
+    from helmopc_webui import org as org_mod
+    from helmopc_webui.util import iso
     depts = [("总经办", "compass", 1), ("产品部", "package", 2), ("研发部", "cpu", 3),
              ("设计部", "palette", 4), ("法务部", "scale", 5), ("人力资源部", "users", 6),
              ("运营部", "trending-up", 7), ("数据部", "bar-chart", 8)]
@@ -127,10 +127,10 @@ def _legacy_org_19(c):
 
 
 def test_ensure_roles_on_legacy_db(tmp_path, monkeypatch):
-    from loadn_webui import opc_bootstrap as ob
-    from loadn_webui import org as org_mod
+    from helmopc_webui import opc_bootstrap as ob
+    from helmopc_webui import org as org_mod
     home = tmp_path / "home"
-    monkeypatch.setenv("LOADN_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home))
     c = _fresh_db(tmp_path)
     _legacy_org_19(c)
     # 模拟用户已给一名存量员工定制技能、另一名留空
@@ -162,9 +162,9 @@ def test_ensure_roles_on_legacy_db(tmp_path, monkeypatch):
 
 
 def test_ensure_roles_fresh_db_after_init_is_noop(tmp_path, monkeypatch):
-    from loadn_webui import opc_bootstrap as ob
-    from loadn_webui import org as org_mod
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc_webui import opc_bootstrap as ob
+    from helmopc_webui import org as org_mod
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     c = _fresh_db(tmp_path)
     org_mod.init_org(c)
     res = ob.ensure_roles(c)
@@ -174,8 +174,8 @@ def test_ensure_roles_fresh_db_after_init_is_noop(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- ④ 技能根
 def test_skills_dirs_include_builtin_last_and_never_writable(tmp_path, monkeypatch):
-    from loadn_webui import skills as skills_mod
-    from loadn_webui.config import BUILTIN_SKILLS_DIR, skills_dirs
+    from helmopc_webui import skills as skills_mod
+    from helmopc_webui.config import BUILTIN_SKILLS_DIR, skills_dirs
 
     dirs = skills_dirs()
     assert BUILTIN_SKILLS_DIR in dirs and dirs[-1] == BUILTIN_SKILLS_DIR, "内置目录须在且排最后"
@@ -189,7 +189,7 @@ def test_skills_dirs_include_builtin_last_and_never_writable(tmp_path, monkeypat
 def test_team_profile_registered_in_code_root():
     """>>> 代码根 registry 含 team；team.md 含任务单/交接契约/评审门/迭代上限四要素；
     lead 不得禁 Task；关键词能 auto_match 到 team。"""
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
 
     reg = profile_mod.load_registry()
     assert "team" in reg, f"registry 缺 team：{sorted(reg)}"
@@ -208,9 +208,9 @@ def test_ensure_team_profile_appends_to_customized_data_root(tmp_path, monkeypat
 
     import yaml
 
-    from loadn_webui import config as cfg
-    from loadn_webui import opc_bootstrap as ob
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import config as cfg
+    from helmopc_webui import opc_bootstrap as ob
+    from helmopc_webui import profile as profile_mod
 
     data_root = tmp_path / "webui_home"
     (data_root / "profiles").mkdir(parents=True)
@@ -244,9 +244,9 @@ def test_ensure_team_profile_patches_legacy_team_entry(tmp_path, monkeypatch):
     （原文其余不动、先备份 .pre-team-gate.bak）；再跑零变化；代码根不改。"""
     import yaml
 
-    from loadn_webui import config as cfg
-    from loadn_webui import opc_bootstrap as ob
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import config as cfg
+    from helmopc_webui import opc_bootstrap as ob
+    from helmopc_webui import profile as profile_mod
 
     data_root = tmp_path / "webui_home"
     (data_root / "profiles").mkdir(parents=True)
@@ -265,9 +265,9 @@ def test_ensure_team_profile_patches_legacy_team_entry(tmp_path, monkeypatch):
     assert text.startswith("profiles:\n  assistant:\n    description: 用户定制助手\n"), "原文前段不动"
     d = yaml.safe_load(text)
     assert d["profiles"]["team"]["completion_gate"] == "team"
-    from loadn_webui import opc_bootstrap as _opc
-    from loadn_webui.profile import TEAM_BUDGET_DEFAULT as _TB
-    from loadn_webui.profile import team_budget_yaml as _tby
+    from helmopc_webui import opc_bootstrap as _opc
+    from helmopc_webui.profile import TEAM_BUDGET_DEFAULT as _TB
+    from helmopc_webui.profile import team_budget_yaml as _tby
     assert d["profiles"]["team"]["team_budget"] == _TB, "种子/补丁由 profile.TEAM_BUDGET_DEFAULT 单一真源生成"
     assert _opc.TEAM_PROFILE_PATCH["team_budget"] == _tby()
     assert d["profiles"]["assistant"]["description"] == "用户定制助手"
@@ -283,9 +283,9 @@ def test_ensure_team_profile_bumps_legacy_budget(tmp_path, monkeypatch):
     用户改过（非旧缺省）不动；幂等。"""
     import yaml
 
-    from loadn_webui import config as cfg
-    from loadn_webui import opc_bootstrap as ob
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import config as cfg
+    from helmopc_webui import opc_bootstrap as ob
+    from helmopc_webui import profile as profile_mod
 
     data_root = tmp_path / "webui_home"
     (data_root / "profiles").mkdir(parents=True)
@@ -314,9 +314,9 @@ def test_ensure_team_profile_bumps_v2_legacy_budget(tmp_path, monkeypatch):
     与第一代旧缺省走同一条迁移路径。"""
     import yaml
 
-    from loadn_webui import config as cfg
-    from loadn_webui import opc_bootstrap as ob
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import config as cfg
+    from helmopc_webui import opc_bootstrap as ob
+    from helmopc_webui import profile as profile_mod
 
     data_root = tmp_path / "webui_home"
     (data_root / "profiles").mkdir(parents=True)

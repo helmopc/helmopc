@@ -7,7 +7,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from loadn.transport import daemon as daemon_mod
+from helmopc.transport import daemon as daemon_mod
 
 
 async def _client(sock: Path, hello: dict | None, lines: list[bytes]):
@@ -35,7 +35,7 @@ async def _start_daemon(tmp_path):
 
 # ---------------------------------------------------------------- 鉴权
 async def test_daemon_auth_rejected(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     d, server, task = await _start_daemon(tmp_path)
     try:
         # 错 token
@@ -64,7 +64,7 @@ async def test_daemon_auth_rejected(tmp_path, monkeypatch):
 
 async def test_daemon_run_pumps_events(tmp_path, monkeypatch):
     """run 请求 → init + 事件流回写（core 是注入依赖，stub 合法）。"""
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     d, server, task = await _start_daemon(tmp_path)
     seen_prompts = []
 
@@ -77,7 +77,7 @@ async def test_daemon_run_pumps_events(tmp_path, monkeypatch):
 
         async def run_turn(self, prompt, emit=None, stop=None):
             seen_prompts.append(prompt)
-            from loadn.types import Message, TextBlock
+            from helmopc.types import Message, TextBlock
             await emit({"type": "assistant",
                         "message": Message(
                             role="assistant",
@@ -119,13 +119,13 @@ async def test_daemon_run_pumps_events(tmp_path, monkeypatch):
 
 async def test_daemon_core_for_build_failure(tmp_path, monkeypatch):
     """构建失败 → None（客户端收 engine init failed 可读错误）。"""
-    import loadn.core.build as build_mod
+    import helmopc.core.build as build_mod
 
     async def boom(cwd, *, cfg=None, **kw):
         raise RuntimeError("provider 不可用")
 
     monkeypatch.setattr(build_mod, "build_agent", boom)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     d = daemon_mod.EngineDaemon(tmp_path)
     assert await d._core_for("sess-any") is None
     assert daemon_mod.sock_path().name == "engine.sock"
@@ -134,7 +134,7 @@ async def test_daemon_core_for_build_failure(tmp_path, monkeypatch):
 
 async def test_daemon_core_reuse(tmp_path, monkeypatch):
     """同 sid 复用 core（挂起重连不重建——cache warmer/上下文保留语义）。"""
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     d = daemon_mod.EngineDaemon(tmp_path)
     built = []
 
@@ -146,9 +146,9 @@ async def test_daemon_core_reuse(tmp_path, monkeypatch):
 
         return _B()
 
-    import loadn.core.build as build_mod
+    import helmopc.core.build as build_mod
     monkeypatch.setattr(build_mod, "build_agent", fake_build)
-    import loadn.core.session as sess_mod
+    import helmopc.core.session as sess_mod
 
     class _FakeSM:
         calls = []

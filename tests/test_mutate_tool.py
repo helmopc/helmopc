@@ -3,7 +3,7 @@
 定时 CI 的 mutation job 自 2026-09-26 引入起 11/11 红、从未产出过一份报告：
 两次定时 run 里该 job 都只跑了 16–20 秒。真因是脚本缺省解释器硬指向
 `.venv/bin/python`，而 CI 没有 .venv（setup-python 直装）且 workflow 没传
-LOADN_MUT_PY——首个基线就 FileNotFoundError，被步骤里的 `|| true` 吞掉，
+HELMOPC_MUT_PY——首个基线就 FileNotFoundError，被步骤里的 `|| true` 吞掉，
 门禁读不到报告后 exit 1，annotations 只露「Process completed with exit code 1」。
 这里把三段都钉住：解释器回落 / 启动失败不炸 / 门禁结论走 annotations。
 """
@@ -56,13 +56,13 @@ def test_resolve_interpreter_env_then_venv_then_self(monkeypatch, tmp_path):
     m = _load_mutate()
     nov = tmp_path / "novenv"                 # CI 形态：仓内没有 .venv
     nov.mkdir()
-    monkeypatch.delenv("LOADN_MUT_PY", raising=False)
+    monkeypatch.delenv("HELMOPC_MUT_PY", raising=False)
     assert m.resolve_interpreter(nov) == sys.executable, "无 .venv 必须回落到当前解释器"
     v = tmp_path / "venv"
     (v / ".venv" / "bin").mkdir(parents=True)
     (v / ".venv" / "bin" / "python").write_text("#!/bin/sh\n")
     assert m.resolve_interpreter(v) == str(v / ".venv" / "bin" / "python")
-    monkeypatch.setenv("LOADN_MUT_PY", "/custom/python")
+    monkeypatch.setenv("HELMOPC_MUT_PY", "/custom/python")
     assert m.resolve_interpreter(nov) == "/custom/python", "显式 env 最优先"
 
 
@@ -115,12 +115,12 @@ def test_mutation_gate_verdicts_go_to_annotations(tmp_path):
     assert "::notice::突变门：8 个文件全部不低于下限" in r.stdout
     assert r.stdout.count("::notice::") == 9
 
-    write({"loadn/core/memory.py": 1})
+    write({"helmopc/core/memory.py": 1})
     r = _run_gate(script, tmp_path)
     assert r.returncode == 1
-    assert "::error::loadn/core/memory.py: 10% < 50%" in r.stdout
+    assert "::error::helmopc/core/memory.py: 10% < 50%" in r.stdout
 
-    write({}, drop={"loadn/providers/cassette.py"})
+    write({}, drop={"helmopc/providers/cassette.py"})
     r = _run_gate(script, tmp_path)
     assert r.returncode == 1
-    assert "::error::loadn/providers/cassette.py: 无结果" in r.stdout
+    assert "::error::helmopc/providers/cassette.py: 无结果" in r.stdout

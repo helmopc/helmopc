@@ -17,15 +17,15 @@ import json
 
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.security import policy
+from helmopc_webui.config import CONFIG
+from helmopc_webui.security import policy
 
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(home))
     return home
 
 
@@ -99,7 +99,7 @@ def test_first_literal_no_attrs_returns_empty():
     """parts 缺失/None 的节点优雅空串（or 回退位——None 迭代=TypeError）。"""
     from types import SimpleNamespace
 
-    from loadn_webui.security.policy import _first_literal
+    from helmopc_webui.security.policy import _first_literal
     assert _first_literal(SimpleNamespace()) == ""
     assert _first_literal(SimpleNamespace(parts=None)) == ""
 

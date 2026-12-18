@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from loadn.core import context as ctx
-from loadn.core import memory as mem
-from loadn.core.session import SessionManager
+from helmopc.core import context as ctx
+from helmopc.core import memory as mem
+from helmopc.core.session import SessionManager
 
 
 # ================================================================ memory
@@ -154,5 +154,5 @@ def test_memory_project_section_injects_entries(tmp_path):
 # ================================================================ tool_repair
 def test_repair_standalone_whitespace_rejected():
     """standalone 语义：纯空白文本 None（or→and=空白也进解析）。"""
-    from loadn.core.tool_repair import parse_standalone_blocks
+    from helmopc.core.tool_repair import parse_standalone_blocks
     assert parse_standalone_blocks("   \n\t ") is None

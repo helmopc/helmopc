@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from loadn.tools.base import ToolContext, ToolError
-from loadn.tools.notebook import NotebookEditTool
-from loadn.tools.read import ReadTool
+from helmopc.tools.base import ToolContext, ToolError
+from helmopc.tools.notebook import NotebookEditTool
+from helmopc.tools.read import ReadTool
 
 
 @pytest.fixture

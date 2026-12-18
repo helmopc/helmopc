@@ -5,7 +5,7 @@ import type { MessageInfo, ToolEvent, TurnInfo } from './sessions';
 
 export const SUB_TAG_RE = /^子(\d+)·/;
 
-/** 引擎 AGENT_NAME_POOL 镜像（loadn/constants.py，顺序敏感：兜底取名公式
+/** 引擎 AGENT_NAME_POOL 镜像（helmopc/constants.py，顺序敏感：兜底取名公式
  *  (n-1)%len 必须与引擎 subagent.py 一致——旧数据无 agent_name 时确定性
  *  retro 命名）。同步纪律：tests/contract/test_agent_name_pool.py 对赌。 */
 export const AGENT_NAME_POOL: readonly string[] = [

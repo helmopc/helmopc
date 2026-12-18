@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import asyncio
 
-from loadn_webui.claude_runner import StopHandle
-from loadn_webui.engine import ENGINE, ActiveTurn
+from helmopc_webui.claude_runner import StopHandle
+from helmopc_webui.engine import ENGINE, ActiveTurn
 
 
 def _delta(kind: str, payload: str) -> dict:

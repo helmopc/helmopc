@@ -14,7 +14,7 @@ import pytest
 # skip 守卫永远轮不到——CI 干净环境实证过这一失败形态。
 textual = pytest.importorskip("textual")  # noqa: F841 —— extras 缺席整组跳过
 
-from loadn.tui import result_excerpt, tool_line, usage_line  # noqa: I001,E402
+from helmopc.tui import result_excerpt, tool_line, usage_line  # noqa: I001,E402
 
 
 # ---------------- 渲染助手（含否定/边界） ----------------
@@ -49,10 +49,10 @@ async def test_tui_slash_battery_and_guards(tmp_path, monkeypatch):
     ws = tmp_path / "ws"
     (ws / ".fake").mkdir(parents=True)
     (ws / ".fake" / "reply").write_text("ok")
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("LOADN_FAKE_DIR", str(ws / ".fake"))
-    from loadn.core.build import build_agent
-    from loadn.tui import LoadnTUI
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_FAKE_DIR", str(ws / ".fake"))
+    from helmopc.core.build import build_agent
+    from helmopc.tui import LoadnTUI
 
     bundle = await build_agent(ws, cfg={"provider": "fake"})
 
@@ -106,10 +106,10 @@ async def test_tui_turn_roundtrip(tmp_path, monkeypatch):
     ws = tmp_path / "ws"
     (ws / ".fake").mkdir(parents=True)
     (ws / ".fake" / "reply").write_text("TUI 回复内容")
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("LOADN_FAKE_DIR", str(ws / ".fake"))
-    from loadn.core.build import build_agent
-    from loadn.tui import LoadnTUI
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HELMOPC_FAKE_DIR", str(ws / ".fake"))
+    from helmopc.core.build import build_agent
+    from helmopc.tui import LoadnTUI
 
     bundle = await build_agent(ws, cfg={"provider": "fake"})
 
@@ -145,9 +145,9 @@ async def test_tui_busy_guard_and_slash(tmp_path, monkeypatch):
     """>>> 守卫对赌：轮在跑时再提交被拒（不发第二次 run_turn）；未知指令有回显。"""
     ws = tmp_path / "ws"
     (ws / ".fake").mkdir(parents=True)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
-    from loadn.core.build import build_agent
-    from loadn.tui import LoadnTUI
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    from helmopc.core.build import build_agent
+    from helmopc.tui import LoadnTUI
 
     bundle = await build_agent(ws, cfg={"provider": "fake"})
 

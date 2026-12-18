@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from loadn_webui.security import policy
+from helmopc_webui.security import policy
 
 
 def test_e1_snapshot_and_rollback_cycle(tmp_path, monkeypatch):
@@ -44,7 +44,7 @@ def test_e1_hook_end_to_end_snapshot():
     td = Path(tempfile.mkdtemp())
     (td / "notes.md").write_text("原稿")
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui", "policy-check"],
+        [sys.executable, "-m", "helmopc_webui", "policy-check"],
         input=json.dumps({"tool": "Write",
                           "tool_input": {"file_path": str(td / "notes.md")}}),
         capture_output=True, text=True, timeout=60, cwd=td)
@@ -76,13 +76,13 @@ async def test_e1_api_flow(client, ws_root):
                           json={"point": pts[-1]["point"]})
     assert r.json()["ok"]
     assert (ws / "notes" / "draft.md").read_text() == "正文 v1"
-    from loadn_webui.security import audit as audit_mod
+    from helmopc_webui.security import audit as audit_mod
     assert audit_mod.tail(5, "rollback")
 
 
 def test_w54_constitution_security_section():
     """宪法模板含平台强制安全五条（provenance/Rule of Two 底座）。"""
-    from loadn_webui.config import behavior_file
+    from helmopc_webui.config import behavior_file
     tmpl = behavior_file("prompts", "workspace.md.tmpl").read_text()
     assert "安全机制（平台强制" in tmpl
     assert "--request-approval" in tmpl and "canary" in tmpl

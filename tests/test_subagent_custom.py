@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 
 import tests.helpers as H
-from loadn.constants import AGENT_NAME_POOL
-from loadn.core.agent_defs import load_agent_defs
-from loadn.core.subagent import GENERAL_TOOLS, SUBAGENT_TYPES, SubagentManager, TaskTool
+from helmopc.constants import AGENT_NAME_POOL
+from helmopc.core.agent_defs import load_agent_defs
+from helmopc.core.subagent import GENERAL_TOOLS, SUBAGENT_TYPES, SubagentManager, TaskTool
 
 
 def _agent_md(path: Path, body: str, *, name: str = "", tools: str = "",
@@ -132,12 +132,12 @@ def test_subagent_model_alias_resolution(tmp_path, monkeypatch):
     未映射别名 / inherit / 空 → 主模型——此前 "haiku" 会被原样当模型名发给网关
     （400 模型不存在）。
     """
-    from loadn import model_tiers
-    from loadn.core.build import _subagent_model
+    from helmopc import model_tiers
+    from helmopc.core.build import _subagent_model
     fake_home = tmp_path / "fakehome-alias"
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lh-alias"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lh-alias"))
     (tmp_path / "lh-alias").mkdir()
     for v in ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
               "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
@@ -158,12 +158,12 @@ def test_subagent_unset_model_follows_global_subagent_default(tmp_path, monkeypa
     此前 loadn 引擎子代理未写 model 一律落主模型，设了该变量对 loadn 无效——
     「主线 5.4 / 子代理 Flash」只能逐个 agent 写 model。
     """
-    from loadn import model_tiers
-    from loadn.core.build import _subagent_model
+    from helmopc import model_tiers
+    from helmopc.core.build import _subagent_model
     fake_home = tmp_path / "fakehome-subdefault"
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lh-subdefault"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lh-subdefault"))
     (tmp_path / "lh-subdefault").mkdir()
     for v in ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
               "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
@@ -195,12 +195,12 @@ def test_subagent_unset_model_follows_global_subagent_default(tmp_path, monkeypa
 async def test_build_agent_resolves_agent_model_alias(tmp_path, monkeypatch):
     """build_agent 集成：agent 定义 `model: haiku` → 子代理 provider 拿到解析后的
     具体模型（不是别名串）。"""
-    from loadn import model_tiers
-    from loadn.core.build import build_agent
+    from helmopc import model_tiers
+    from helmopc.core.build import build_agent
     fake_home = tmp_path / "fakehome-alias2"
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lh-alias2"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lh-alias2"))
     (tmp_path / "lh-alias2").mkdir()
     monkeypatch.setenv("ANTHROPIC_DEFAULT_HAIKU_MODEL", "glm-5.4")
     model_tiers.reset_cache()
@@ -212,7 +212,7 @@ async def test_build_agent_resolves_agent_model_alias(tmp_path, monkeypatch):
         seen.append(c.get("model"))
         return H.ScriptedProvider([H.text_round("ok")])
 
-    monkeypatch.setattr("loadn.core.build.build_provider", _fake_build_provider)
+    monkeypatch.setattr("helmopc.core.build.build_provider", _fake_build_provider)
     bundle = await build_agent(tmp_path, cfg={"provider": "fake", "model": "main-x"})
     out = await bundle.core.subagents.task("干活", subagent_type="quick")
     assert out.startswith("ok")
@@ -225,12 +225,12 @@ async def test_build_agent_unset_model_uses_global_subagent_tier(tmp_path, monke
     两处缺一不可：manager 不能以 `model and factory` 为门（否则未写 model 永远走主
     模型），工厂侧（_subagent_model）要在未写时查 CLAUDE_CODE_SUBAGENT_MODEL。
     """
-    from loadn import model_tiers
-    from loadn.core.build import build_agent
+    from helmopc import model_tiers
+    from helmopc.core.build import build_agent
     fake_home = tmp_path / "fakehome-global-sub"
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lh-global-sub"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lh-global-sub"))
     (tmp_path / "lh-global-sub").mkdir()
     for v in ("CLAUDE_CODE_SUBAGENT_MODEL", "ANTHROPIC_MODEL"):
         monkeypatch.delenv(v, raising=False)
@@ -241,7 +241,7 @@ async def test_build_agent_unset_model_uses_global_subagent_tier(tmp_path, monke
         seen.append(c.get("model"))
         return H.ScriptedProvider([H.text_round("ok")])
 
-    monkeypatch.setattr("loadn.core.build.build_provider", _fake_build_provider)
+    monkeypatch.setattr("helmopc.core.build.build_provider", _fake_build_provider)
     bundle = await build_agent(tmp_path, cfg={"provider": "fake", "model": "main-x"})
     out = await bundle.core.subagents.task("干活", subagent_type="general")
     assert out.startswith("ok")
@@ -288,8 +288,8 @@ async def test_subagent_title_fallback_and_provider_choice(tmp_path: Path):
 
 async def test_build_agent_wires_skill_and_agents(tmp_path, monkeypatch):
     """build_agent 集成：skills 非空注册 Skill 工具；.claude/agents 进 Task enum。"""
-    from loadn.core.build import build_agent
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "hh"))
+    from helmopc.core.build import build_agent
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "hh"))
     (tmp_path / "hh").mkdir()
     _agent_md(tmp_path / ".claude" / "agents" / "reviewer.md",
               "评审员。", name="reviewer", tools="Read")
@@ -308,8 +308,8 @@ async def test_build_agent_wires_skill_and_agents(tmp_path, monkeypatch):
 
 
 async def test_build_agent_no_skills_no_skill_tool(tmp_path, monkeypatch):
-    from loadn.core.build import build_agent
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "hh2"))
+    from helmopc.core.build import build_agent
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "hh2"))
     (tmp_path / "hh2").mkdir()
     # 隔离真实 ~/.claude/skills（用户全局 skill 共享特性会把它发现进来）
     fake_home = tmp_path / "fakehome2"
@@ -354,7 +354,7 @@ async def test_agent_names_unique_within_turn(tmp_path):
     mgr = _mk_mgr(tmp_path, provider=H.ScriptedProvider([H.text_round("完成")]))
     # 池仅 1 人：第 2 个子代理必然撞名 → 应得「<名>·2」
     monkey_pool = ("独眼龙",)
-    import loadn.core.subagent as sub
+    import helmopc.core.subagent as sub
     orig = sub.AGENT_NAME_POOL
     sub.AGENT_NAME_POOL = monkey_pool
     try:

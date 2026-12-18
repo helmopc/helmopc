@@ -11,8 +11,8 @@ import pytest
 
 pytestmark = [pytest.mark.coverage("sec.c2")]
 
-from loadn_webui.claude_runner import _spawn_env
-from loadn_webui.security import vault as vault_mod
+from helmopc_webui.claude_runner import _spawn_env
+from helmopc_webui.security import vault as vault_mod
 
 
 def test_c2_env_whitelist_blocks_host_leaks(monkeypatch):
@@ -21,12 +21,12 @@ def test_c2_env_whitelist_blocks_host_leaks(monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "ghp-leak")
     monkeypatch.setenv("DUMMY_EVIL_SECRET", "leak")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-leak")
-    env = _spawn_env({"LOADN_STEER_FILE": "/x"}, {"LOADN_SESSION_ID": "s1"})
+    env = _spawn_env({"HELMOPC_STEER_FILE": "/x"}, {"HELMOPC_SESSION_ID": "s1"})
     for k in ("AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "DUMMY_EVIL_SECRET",
               "OPENAI_API_KEY"):
         assert k not in env, f"{k} 泄入子进程"
-    assert env["LOADN_STEER_FILE"] == "/x"      # spec env 显式注入仍可达
-    assert env["LOADN_SESSION_ID"] == "s1"
+    assert env["HELMOPC_STEER_FILE"] == "/x"      # spec env 显式注入仍可达
+    assert env["HELMOPC_SESSION_ID"] == "s1"
     assert "PATH" in env and "HOME" in env      # 基础运行时在
 
 
@@ -42,8 +42,8 @@ def test_c2_env_whitelist_keeps_engine_creds_m1(monkeypatch):
 
 def test_c2_vault_encrypted_at_rest(tmp_path, monkeypatch):
     """vault 落盘零明文：LDV1 头 + 内容不含任何字段值；密钥 0600。"""
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(tmp_path))
-    from loadn_webui.config import PATHS
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(tmp_path))
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "var", tmp_path / "var")
     PATHS["var"].mkdir(parents=True, exist_ok=True)
     # 绕过惰性迁移直接写加密库
@@ -58,8 +58,8 @@ def test_c2_vault_encrypted_at_rest(tmp_path, monkeypatch):
 
 
 def test_c2_vault_legacy_migration_wipes_plaintext(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(tmp_path))
-    from loadn_webui.config import PATHS
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(tmp_path))
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "var", tmp_path / "var")
     PATHS["var"].mkdir(parents=True, exist_ok=True)
     (PATHS["var"] / "vault.json").write_text(

@@ -12,13 +12,13 @@ import uuid
 
 import pytest
 
-from loadn_webui import db as db_mod
-from loadn_webui import settings_admin
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations.channels import VAULT_KEY, TelegramAPI
-from loadn_webui.security import audit as audit_mod
-from loadn_webui.security import userauth as ua
-from loadn_webui.security import vault
+from helmopc_webui import db as db_mod
+from helmopc_webui import settings_admin
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations.channels import VAULT_KEY, TelegramAPI
+from helmopc_webui.security import audit as audit_mod
+from helmopc_webui.security import userauth as ua
+from helmopc_webui.security import vault
 
 
 @pytest.fixture

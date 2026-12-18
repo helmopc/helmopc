@@ -23,7 +23,7 @@ body:
       label: 影响面（可多选）
       options:
         - label: 引擎侧（loadn 包）
-        - label: 平台侧（loadn_webui / 前端）
+        - label: 平台侧（helmopc_webui / 前端）
         - label: 文档 / 示例
   - type: textarea
     id: alternatives

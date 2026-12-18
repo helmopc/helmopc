@@ -24,16 +24,16 @@ from pathlib import Path
 
 import pytest
 
-from loadn.cli.skills_lock import main as skills_main
-from loadn.core import trust
-from loadn.core.skills import discover_skills
+from helmopc.cli.skills_lock import main as skills_main
+from helmopc.core import trust
+from helmopc.core.skills import discover_skills
 
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch) -> Path:
     h = tmp_path / "home"
     h.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(h))
+    monkeypatch.setenv("HELMOPC_HOME", str(h))
     return h
 
 
@@ -177,7 +177,7 @@ def test_b6_5_install_pins_lock_and_tamper_rejects(tmp_path: Path, home: Path,
                                                     monkeypatch):
     """webui 安装远程 skill → source 戳 + 引擎锁一体落地；此后 SKILL.md 被
     out-of-band 篡改（不经管理面）→ discover 拒索引。删 skill 连锁条目清。"""
-    from loadn_webui import skills as wskills
+    from helmopc_webui import skills as wskills
     root = tmp_path / "webskills"
     root.mkdir()
     monkeypatch.setattr(wskills, "skills_dirs", lambda: [root])
@@ -216,7 +216,7 @@ def test_b6_5_install_pins_lock_and_tamper_rejects(tmp_path: Path, home: Path,
 def test_b6_6_webui_edit_refreshes_lock(tmp_path: Path, home: Path, monkeypatch):
     """管理面编辑 SKILL.md（有意变更）→ 保存即刷新锁哈希：不误报 rug-pull、
     下一轮发现照常放行（编辑面与篡改面分离的信任语义）。"""
-    from loadn_webui import skills as wskills
+    from helmopc_webui import skills as wskills
     root = tmp_path / "webskills"
     root.mkdir()
     monkeypatch.setattr(wskills, "skills_dirs", lambda: [root])
@@ -245,7 +245,7 @@ def test_b6_6_webui_edit_refreshes_lock(tmp_path: Path, home: Path, monkeypatch)
 def test_update_lock_entry_merge_and_shapes(tmp_path: Path, home: Path):
     """锁写入单元：①裸 source（无冒号）→ sourceType=local、source=原串；
     ②多次 upsert 合并不丢已有条目（读源写目标各为用户层）；③version=1。"""
-    from loadn.skilllock import update_lock_entry
+    from helmopc.skilllock import update_lock_entry
     md1 = tmp_path / "a" / "SKILL.md"
     md1.parent.mkdir()
     md1.write_text("---\nname: a\n---\nx", encoding="utf-8")
@@ -268,7 +268,7 @@ def test_update_lock_entry_merge_and_shapes(tmp_path: Path, home: Path):
 
 def test_remove_lock_entry_missing_silent(tmp_path: Path, home: Path):
     """删不存在条目：静默返回（不抛 KeyError）、锁文件字节不变。"""
-    from loadn.skilllock import remove_lock_entry, update_lock_entry
+    from helmopc.skilllock import remove_lock_entry, update_lock_entry
     md = tmp_path / "a" / "SKILL.md"
     md.parent.mkdir()
     md.write_text("---\nname: a\n---\nx", encoding="utf-8")
@@ -287,7 +287,7 @@ def test_r3_concurrent_update_no_lost_entry(tmp_path: Path, home: Path):
     被丢的 skill 被 discover fail-closed 拒索引）。"""
     import concurrent.futures
 
-    from loadn import skilllock
+    from helmopc import skilllock
     repo = tmp_path / "repo"
     repo.mkdir()
     names = [f"skill-{i}" for i in range(8)]

@@ -14,10 +14,10 @@ import types
 
 import pytest
 
-import loadn.tools.webfetch as webfetch_mod
-from loadn.constants import WEBFETCH_MAX_CHARS, WEBFETCH_TIMEOUT_S
-from loadn.tools.base import ToolContext, ToolError
-from loadn.tools.webfetch import WebFetchTool, _extract_fallback
+import helmopc.tools.webfetch as webfetch_mod
+from helmopc.constants import WEBFETCH_MAX_CHARS, WEBFETCH_TIMEOUT_S
+from helmopc.tools.base import ToolContext, ToolError
+from helmopc.tools.webfetch import WebFetchTool, _extract_fallback
 
 
 @pytest.fixture

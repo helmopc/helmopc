@@ -74,11 +74,11 @@ const LABEL_ENV: Record<string, string> = {
   '代理': 'PROXY', '代理地址': 'PROXY', '手机号': 'PHONE', '超时': 'TIMEOUT',
   '超时(ms)': 'TIMEOUT_MS', 'IMAP': 'IMAP', 'SMTP': 'SMTP', 'API': 'API', 'CDP': 'CDP',
 };
-/** 由资源 ID + 字段 label 推导注入环境变量名（LOADN_<ID>_<SUFFIX>） */
+/** 由资源 ID + 字段 label 推导注入环境变量名（HELMOPC_<ID>_<SUFFIX>） */
 const envOf = (id: string, label: string) => {
   const up = (id || 'SVC').toUpperCase().replace(/[^A-Z0-9]/g, '_');
   const suf = LABEL_ENV[label.trim()] ?? label.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_');
-  return `LOADN_${up}_${suf || 'FIELD'}`;
+  return `HELMOPC_${up}_${suf || 'FIELD'}`;
 };
 /** 快捷参数胶囊（设计稿：常用字段一键插入） */
 const QUICK_CHIPS: [string, string][] = [
@@ -97,11 +97,11 @@ const PRESETS: {
       id: 'jina_reader', name: 'Jina 网页提取', category: '自定义服务', icon: 'globe',
       desc: '网页 URL 转纯净 Markdown 服务',
       config: [
-        { key: 'endpoint', label: '端点', value: 'https://r.jina.ai', env: 'LOADN_JINA_READER_ENDPOINT' },
-        { key: 'timeout', label: '超时(ms)', value: '15000', env: 'LOADN_JINA_READER_TIMEOUT_MS' },
+        { key: 'endpoint', label: '端点', value: 'https://r.jina.ai', env: 'HELMOPC_JINA_READER_ENDPOINT' },
+        { key: 'timeout', label: '超时(ms)', value: '15000', env: 'HELMOPC_JINA_READER_TIMEOUT_MS' },
       ],
       secrets: [],
-      prompt: '## Jina 网页正文提取\n当需要读取外部网页正文时，直接拼接 URL 请求 `$LOADN_JINA_READER_ENDPOINT/<目标网址>`。',
+      prompt: '## Jina 网页正文提取\n当需要读取外部网页正文时，直接拼接 URL 请求 `$HELMOPC_JINA_READER_ENDPOINT/<目标网址>`。',
     },
   },
   {
@@ -110,11 +110,11 @@ const PRESETS: {
       id: 'work_mailbox', name: '工作邮箱节点', category: '通信', icon: 'mail',
       desc: 'IMAP 收信与 SMTP 发信通道',
       config: [
-        { key: 'imap', label: 'IMAP', value: 'imap.exmail.qq.com:993', env: 'LOADN_WORK_MAILBOX_IMAP' },
-        { key: 'smtp', label: 'SMTP', value: 'smtp.exmail.qq.com:465', env: 'LOADN_WORK_MAILBOX_SMTP' },
-        { key: 'account', label: '账号', value: 'bot@company.com', env: 'LOADN_WORK_MAILBOX_USER' },
+        { key: 'imap', label: 'IMAP', value: 'imap.exmail.qq.com:993', env: 'HELMOPC_WORK_MAILBOX_IMAP' },
+        { key: 'smtp', label: 'SMTP', value: 'smtp.exmail.qq.com:465', env: 'HELMOPC_WORK_MAILBOX_SMTP' },
+        { key: 'account', label: '账号', value: 'bot@company.com', env: 'HELMOPC_WORK_MAILBOX_USER' },
       ],
-      secrets: [{ label: '授权码', envKey: 'LOADN_WORKMAIL_PASS', vaultRef: 'svc:work_mailbox', set: false }],
+      secrets: [{ label: '授权码', envKey: 'HELMOPC_WORKMAIL_PASS', vaultRef: 'svc:work_mailbox', set: false }],
       prompt: '## 企业邮箱收发通道\n支持通过 IMAP 检索最新验证码邮件，或通过 SMTP 发送任务报告。',
     },
   },
@@ -124,10 +124,10 @@ const PRESETS: {
       id: 'rerank_model', name: '语义重排模型', category: 'AI 能力', icon: 'cpu',
       desc: 'BGE-Reranker 向量检索精排接口',
       config: [
-        { key: 'api_base', label: 'API', value: 'https://api.siliconflow.cn/v1/rerank', env: 'LOADN_RERANK_MODEL_API' },
-        { key: 'model', label: '模型', value: 'BAAI/bge-reranker-v2-m3', env: 'LOADN_RERANK_MODEL_MODEL' },
+        { key: 'api_base', label: 'API', value: 'https://api.siliconflow.cn/v1/rerank', env: 'HELMOPC_RERANK_MODEL_API' },
+        { key: 'model', label: '模型', value: 'BAAI/bge-reranker-v2-m3', env: 'HELMOPC_RERANK_MODEL_MODEL' },
       ],
-      secrets: [{ label: 'API Key', envKey: 'LOADN_RERANK_API_KEY', vaultRef: 'svc:rerank_model', set: false }],
+      secrets: [{ label: 'API Key', envKey: 'HELMOPC_RERANK_API_KEY', vaultRef: 'svc:rerank_model', set: false }],
       prompt: '## 语义重排模型 (Reranker)\n在 RAG 召回候选文档后调用该接口进行相关性精排。',
     },
   },
@@ -136,9 +136,9 @@ const PRESETS: {
     apply: {
       id: 'android_node_02', name: '备用测试真机', category: '基础设施', icon: 'smartphone',
       desc: '局域网 ADB 自动化测试节点',
-      config: [{ key: 'address', label: '地址', value: '192.168.0.82:5555', env: 'LOADN_ANDROID_NODE_02_ADDRESS' }],
+      config: [{ key: 'address', label: '地址', value: '192.168.0.82:5555', env: 'HELMOPC_ANDROID_NODE_02_ADDRESS' }],
       secrets: [],
-      prompt: '## 备用 Android 真机\n通过 `adb -s $LOADN_ANDROID_NODE_02_ADDRESS` 执行移动端 UI 自动化指令。',
+      prompt: '## 备用 Android 真机\n通过 `adb -s $HELMOPC_ANDROID_NODE_02_ADDRESS` 执行移动端 UI 自动化指令。',
     },
   },
   {
@@ -451,14 +451,14 @@ export default function ResourcesPanel() {
   const openInlineVault = () => {
     if (!editing) return;
     setIvLabel('API Key');
-    setIvEnv(`LOADN_${(editing.id || 'SVC').toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`);
+    setIvEnv(`HELMOPC_${(editing.id || 'SVC').toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`);
     setIvVal('');
     setInlineVaultOpen(true);
   };
   const saveInlineVault = () => {
     if (!editing) return;
     const label = ivLabel.trim() || 'API Key';
-    const envKey = (ivEnv.trim() || 'LOADN_API_KEY').toUpperCase();
+    const envKey = (ivEnv.trim() || 'HELMOPC_API_KEY').toUpperCase();
     if (!ivVal.trim()) { toast('请输入需要加密存储的密钥明文', false); return; }
     const ref = `svc:${editing.id || 'custom'}`;
     setSecretDraft(d => ({ ...d, [ref]: ivVal.trim() }));
@@ -904,7 +904,7 @@ export default function ResourcesPanel() {
                         <input className="admin-input mono" value={c.value} placeholder="http://127.0.0.1:8080"
                           onChange={e => patch({ config: editing.config.map((x, j) => j === i ? { ...x, value: e.target.value } : x) })}
                           autoComplete="off" />
-                        <input className="admin-input mono env" value={c.env} placeholder="LOADN_SVC_URL"
+                        <input className="admin-input mono env" value={c.env} placeholder="HELMOPC_SVC_URL"
                           title={c.key ? `存取键：${c.key}` : undefined}
                           onChange={e => patch({ config: editing.config.map((x, j) => j === i ? { ...x, env: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') } : x) })}
                           autoComplete="off" />
@@ -923,7 +923,7 @@ export default function ResourcesPanel() {
                         }}>＋ 新建加密密钥</button>
                         <button className="rh-linkbtn" onClick={() => patch({
                           secrets: [...editing.secrets, {
-                            label: 'API Key', envKey: `LOADN_${(editing.id || 'SVC').toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`,
+                            label: 'API Key', envKey: `HELMOPC_${(editing.id || 'SVC').toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`,
                             vaultRef: `svc:${editing.id || 'x'}`, set: false }] })}>＋ 绑定已有密钥</button>
                       </span>
                     </div>
@@ -942,7 +942,7 @@ export default function ResourcesPanel() {
                           </div>
                           <div>
                             <label className="rh-label">注入环境变量名</label>
-                            <input className="admin-input mono" value={ivEnv} placeholder="LOADN_SVC_API_KEY"
+                            <input className="admin-input mono" value={ivEnv} placeholder="HELMOPC_SVC_API_KEY"
                               onChange={e => setIvEnv(e.target.value)} autoComplete="off" />
                           </div>
                           <div>
@@ -1076,7 +1076,7 @@ export default function ResourcesPanel() {
               onChange={e => setImportText(e.target.value)} />
             <div className="rh-import-foot">
               <button className="rh-linkbtn" onClick={() => setImportText(
-                '---\nid: browserless\nname: 并发浏览器池\ncategory: 自定义服务\nicon: "cloud"\ndescription: "无头 Chrome 集群"\nenabled: true\nconfig:\n  endpoint:\n    label: "端点"\n    value: "http://127.0.0.1:3000"\n    env: "LOADN_SVC_BROWSERLESS_URL"\nsecrets: []\n---\n\n## 无头浏览器集群\n用于批量渲染与截图抓取。')}>
+                '---\nid: browserless\nname: 并发浏览器池\ncategory: 自定义服务\nicon: "cloud"\ndescription: "无头 Chrome 集群"\nenabled: true\nconfig:\n  endpoint:\n    label: "端点"\n    value: "http://127.0.0.1:3000"\n    env: "HELMOPC_SVC_BROWSERLESS_URL"\nsecrets: []\n---\n\n## 无头浏览器集群\n用于批量渲染与截图抓取。')}>
                 填充标准示例模板</button>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn ghost" onClick={() => setImportOpen(false)}>取消</button>

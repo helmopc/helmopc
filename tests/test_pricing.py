@@ -1,8 +1,8 @@
 """定价模块：模型名归一化、双口径计价、config 整表覆盖。"""
 import pytest
 
-from loadn_webui import config as wd_config
-from loadn_webui.integrations import pricing
+from helmopc_webui import config as wd_config
+from helmopc_webui.integrations import pricing
 
 
 def test_normalize_model():

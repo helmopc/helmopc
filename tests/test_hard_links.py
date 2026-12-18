@@ -16,21 +16,21 @@ pytestmark = pytest.mark.skipif(
     not Path("/data/code/workdaddy/skills").exists(),
     reason="需要本机 legacy skills 资产（迁移过渡期）")
 
-from loadn_webui import db as db_mod
-from loadn_webui.util import iso
+from helmopc_webui import db as db_mod
+from helmopc_webui.util import iso
 
 HERE = Path(__file__).resolve().parent
 import os as _os
 
-OPS_PATH = str(Path(_os.environ.get("LOADN_SKILLS_EXTRA")
+OPS_PATH = str(Path(_os.environ.get("HELMOPC_SKILLS_EXTRA")
                     or HERE.parent / "skills") / "web-ops")
 
 
 # ---------------------------------------------------------------- ① 真实循环
 async def test_scheduler_real_loop(client, monkeypatch):
     """起真 _loop（扫描周期压到 1s）→ due job 被循环自动触发，非手动 tick。"""
-    from loadn_webui import scheduler as sched_mod
-    from loadn_webui.engine import Engine
+    from helmopc_webui import scheduler as sched_mod
+    from helmopc_webui.engine import Engine
     monkeypatch.setattr(sched_mod, "CHECK_INTERVAL", 1.0)
 
     r = await client.post("/api/sessions", json={"title": "真循环"})
@@ -63,7 +63,7 @@ async def test_scheduler_real_loop(client, monkeypatch):
 
 # ---------------------------------------------------------------- ② CLI schedule
 def test_cli_schedule_real_run(client, capsys):
-    from loadn_webui.cli import main
+    from helmopc_webui.cli import main
     r = asyncio.get_event_loop().run_until_complete(
         client.post("/api/sessions", json={"title": "CLI 调度"}))
     sid = r.json()["session"]["id"]
@@ -100,7 +100,7 @@ def test_cli_schedule_real_run(client, capsys):
 
 # ---------------------------------------------------------------- ③ engine 通知钩子
 async def test_engine_notify_on_error(client, ws_root, monkeypatch):
-    from loadn_webui.integrations import notify as notify_mod
+    from helmopc_webui.integrations import notify as notify_mod
     got = []
 
     def fake_fire(title, body="", event=""):

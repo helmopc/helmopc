@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui import ops
+from helmopc_webui import ops
 
 
 @pytest.fixture()
@@ -41,10 +41,10 @@ def _make_release(env: dict, version: str, schema_rev: int = 1,
     d = env["deploy"] / "releases" / version
     for item in ops.RELEASE_LAYOUT:
         if item == "pyproject.toml":
-            (d / item).write_text("[project]\nname='loadn'\n")
+            (d / item).write_text("[project]\nname='helmopc'\n")
         else:
             (d / item).mkdir(parents=True, exist_ok=True)
-    (d / "loadn_webui" / "ops.py").write_text("# stub")
+    (d / "helmopc_webui" / "ops.py").write_text("# stub")
     (d / ".venv" / "bin").mkdir(parents=True)
     if not broken:
         (d / ".venv" / "bin" / "python").write_text("#!/bin/sh\n")
@@ -60,17 +60,17 @@ def _make_release(env: dict, version: str, schema_rev: int = 1,
 def test_verify_engine_version_gate(tmp_path):
     """版本单一真源门：一致过；任一漂移拒（SystemExit 带先 bump 指引）。"""
     b = tmp_path
-    (b / "loadn").mkdir()
-    (b / "loadn" / "__init__.py").write_text(
+    (b / "helmopc").mkdir()
+    (b / "helmopc" / "__init__.py").write_text(
         '"""pkg"""\n__version__ = "0.6.13"\n')
     (b / "pyproject.toml").write_text(
-        '[project]\nname = "loadn-web"\nversion = "0.6.13"\n')
+        '[project]\nname = "helmopc-web"\nversion = "0.6.13"\n')
     ops.verify_engine_version(b, "v0.6.13")            # 双一致 → 过（不抛）
     # __init__ 漂移 → 拒；pyproject 漂移 → 拒（两形对赌）
-    (b / "loadn" / "__init__.py").write_text('__version__ = "0.3.0"\n')
+    (b / "helmopc" / "__init__.py").write_text('__version__ = "0.3.0"\n')
     with pytest.raises(SystemExit, match="先 bump"):
         ops.verify_engine_version(b, "v0.6.13")
-    (b / "loadn" / "__init__.py").write_text('__version__ = "0.6.13"\n')
+    (b / "helmopc" / "__init__.py").write_text('__version__ = "0.6.13"\n')
     (b / "pyproject.toml").write_text('version = "0.3.0"\n')
     with pytest.raises(SystemExit, match="0.3.0"):
         ops.verify_engine_version(b, "v0.6.13")
@@ -82,7 +82,7 @@ def test_versions_lists(fake_env):
     _make_release(fake_env, "v1.0.0")
     _make_release(fake_env, "v1.0.1")
     assert ops.cmd_versions() == 0
-    # _list_releases 只收有 loadn_webui/ops.py 的目录
+    # _list_releases 只收有 helmopc_webui/ops.py 的目录
     assert ops._list_releases() == ["v1.0.0", "v1.0.1"]
 
 
@@ -173,7 +173,7 @@ def test_tree_schema_rev_reads_only_top_level_int(tmp_path):
     """release build 记 schema_rev（KNOWN-ISSUES「回滚 schema 门禁」根治）：
     只认 db.py 顶层 `SCHEMA_REV = <int>`——docstring/注释/函数内同名/非整数
     都不算；读不到/语法错一律 None（build 退回「不记」而不是炸）。"""
-    f = tmp_path / "loadn_webui" / "db.py"
+    f = tmp_path / "helmopc_webui" / "db.py"
     f.parent.mkdir()
     f.write_text(
         '"""模块文档：SCHEMA_REV = 99 不算"""\n'
@@ -194,7 +194,7 @@ def test_tree_schema_rev_reads_only_top_level_int(tmp_path):
 
 def test_tree_schema_rev_matches_repo_constant():
     """仓内常量若改名/搬家，build 会静默退回「不记 schema_rev」——先在这里红。"""
-    from loadn_webui import db
+    from helmopc_webui import db
     repo = Path(ops.__file__).resolve().parent.parent
     assert ops.tree_schema_rev(repo) == db.SCHEMA_REV
 
@@ -215,8 +215,8 @@ def test_release_build_writes_release_info():
 
 
 def test_release_info_records_schema_rev(tmp_path, capsys):
-    (tmp_path / "loadn_webui").mkdir()
-    (tmp_path / "loadn_webui" / "db.py").write_text("SCHEMA_REV = 28\n")
+    (tmp_path / "helmopc_webui").mkdir()
+    (tmp_path / "helmopc_webui" / "db.py").write_text("SCHEMA_REV = 28\n")
     info = ops._release_info("v9.9.9", "f" * 40, "lock1234", tmp_path,
                              "/usr/bin/python3.12", (3, 12))
     assert info["schema_rev"] == 28 and info["version"] == "v9.9.9"
@@ -262,9 +262,9 @@ def test_refresh_session_settings_sweep(fake_env, monkeypatch, tmp_path):
     不拖累整体（否定路径对赌）。"""
     import types
 
-    from loadn_webui import db as db_mod
-    from loadn_webui import profile as profile_mod
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui import profile as profile_mod
+    from helmopc_webui import workspace as ws_mod
 
     rows = [{"id": "s1", "profile": "assistant",
              "workspace": str(tmp_path / "s1")},
@@ -326,7 +326,7 @@ def test_healthcheck_sends_bearer_token(fake_env, monkeypatch):
     monkeypatch.setattr(ops, "_health_url",
                         lambda: "http://fake/api/health")
     monkeypatch.setattr(ops.urllib.request, "urlopen", _fake_urlopen)
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.server, "token", "human-tk")
     assert ops._healthcheck(2, expect="v1.0.0")
     assert captured["auth"] == "Bearer human-tk"
@@ -354,7 +354,7 @@ def test_healthcheck_no_token_no_header(fake_env, monkeypatch):
                         lambda: "http://fake/api/health")
     monkeypatch.setattr(ops.urllib.request, "urlopen", _fake_urlopen)
     (fake_env["data"] / "var" / "server_token").unlink()
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.server, "token", "")
     assert ops._healthcheck(2)
     assert not captured["auth"]
@@ -435,20 +435,20 @@ def test_min_py_agrees_with_pyproject():
 
 
 def test_build_python_env_override_wins(tmp_path, monkeypatch):
-    """LOADN_BUILD_PYTHON 显式指定：版本达标即用（候选表不参与）。"""
+    """HELMOPC_BUILD_PYTHON 显式指定：版本达标即用（候选表不参与）。"""
     py = _fake_python(tmp_path / "python3.12", "3.12")
-    monkeypatch.setenv("LOADN_BUILD_PYTHON", py)
+    monkeypatch.setenv("HELMOPC_BUILD_PYTHON", py)
     monkeypatch.setattr(ops, "_PY_CANDIDATES", ("/nonexistent",))
     assert ops._build_python() == py
 
 
 def test_build_python_env_rejects_missing_and_old(tmp_path, monkeypatch, capsys):
     """显式指定的路径不存在/版本不足：直接拒并说明（不静默回落候选表）。"""
-    monkeypatch.setenv("LOADN_BUILD_PYTHON", str(tmp_path / "nope"))
+    monkeypatch.setenv("HELMOPC_BUILD_PYTHON", str(tmp_path / "nope"))
     assert ops._build_python() is None
     assert "不存在" in capsys.readouterr().err
     old = _fake_python(tmp_path / "python3.10", "3.10")
-    monkeypatch.setenv("LOADN_BUILD_PYTHON", old)
+    monkeypatch.setenv("HELMOPC_BUILD_PYTHON", old)
     assert ops._build_python() is None
     assert "版本不足" in capsys.readouterr().err
 
@@ -457,21 +457,21 @@ def test_build_python_walks_candidates_skipping_old(tmp_path, monkeypatch):
     """无 env：候选表按序探版本，跳过旧版本/不存在的，取首个达标的。"""
     old = _fake_python(tmp_path / "python3.10", "3.10")
     new = _fake_python(tmp_path / "python3.12", "3.12")
-    monkeypatch.delenv("LOADN_BUILD_PYTHON", raising=False)
+    monkeypatch.delenv("HELMOPC_BUILD_PYTHON", raising=False)
     monkeypatch.setattr(ops, "_PY_CANDIDATES", (old, str(tmp_path / "absent"), new))
     assert ops._build_python() == new
 
 
 def test_build_python_none_found_prints_hint(tmp_path, monkeypatch, capsys):
-    """全军覆没：None + 指引（含 LOADN_BUILD_PYTHON 教法）；sys.executable 兜底也参与判定。"""
+    """全军覆没：None + 指引（含 HELMOPC_BUILD_PYTHON 教法）；sys.executable 兜底也参与判定。"""
     import sys
     old = _fake_python(tmp_path / "python3.10", "3.10")
-    monkeypatch.delenv("LOADN_BUILD_PYTHON", raising=False)
+    monkeypatch.delenv("HELMOPC_BUILD_PYTHON", raising=False)
     monkeypatch.setattr(ops, "_PY_CANDIDATES", (old,))
     monkeypatch.setattr(sys, "executable", str(tmp_path / "gone"))
     assert ops._build_python() is None
     err = capsys.readouterr().err
-    assert "找不到 Python" in err and "LOADN_BUILD_PYTHON=" in err
+    assert "找不到 Python" in err and "HELMOPC_BUILD_PYTHON=" in err
     assert old in err, "版本不足的候选要列出来"
 
 

@@ -16,11 +16,11 @@ import uuid
 import pytest
 
 import tests.helpers as H
-from loadn.util import parse_frontmatter
+from helmopc.util import parse_frontmatter
 
 
 def _fresh_db(tmp_path):
-    from loadn_webui.db import SCHEMA
+    from helmopc_webui.db import SCHEMA
     c = sqlite3.connect(tmp_path / "org.db")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
@@ -38,7 +38,7 @@ def _pool_rows(c, n=3, prefix="工"):
 # ---------------------------------------------------------------- P0-① _gc_pool
 def test_gc_pool_returns_when_retired_rows_exist(tmp_path):
     """>>> 35 idle + 1 retired，cap=32：必须返回且只淘汰 idle（此前死循环）。"""
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _fresh_db(tmp_path)
     _pool_rows(c, n=35, prefix="w")
     c.execute("INSERT INTO temp_pool(name, state, created_at) VALUES('old','retired','x')")
@@ -55,7 +55,7 @@ def test_gc_pool_returns_when_retired_rows_exist(tmp_path):
 
 def test_gc_pool_all_busy_no_victim(tmp_path):
     """>>> 全是 busy（无可淘汰）也必须返回，不动 busy。"""
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _fresh_db(tmp_path)
     _pool_rows(c, n=33, prefix="b")
     c.execute("UPDATE temp_pool SET state='busy'")
@@ -67,7 +67,7 @@ def test_gc_pool_all_busy_no_victim(tmp_path):
 # ---------------------------------------------------------------- P1-⑥ 临时工：FIFO + 档案
 def test_temp_pool_fifo_and_persona(tmp_path):
     """>>> 池按文件序 FIFO 取名（最久未出勤在前）；档案进人设；·N 后缀可查。"""
-    from loadn.core.subagent import SubagentManager
+    from helmopc.core.subagent import SubagentManager
     home = tmp_path / "h"
     home.mkdir()
     (home / "temp_pool.json").write_text(json.dumps({
@@ -93,8 +93,8 @@ def test_temp_pool_fifo_and_persona(tmp_path):
 
 def test_pool_file_profiles_lru_and_mark_used(tmp_path, monkeypatch):
     """>>> 池文件带 profiles；出勤回写 used_at/turn_id 后按 LRU 重排；retired 不复活。"""
-    from loadn_webui import org as org_mod
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc_webui import org as org_mod
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     c = _fresh_db(tmp_path)
     _pool_rows(c, n=3, prefix="t")           # t0 t1 t2（创建序）
     c.commit()
@@ -119,9 +119,9 @@ def test_pool_file_profiles_lru_and_mark_used(tmp_path, monkeypatch):
 async def test_bound_skill_gets_restricted_skill_tool(tmp_path, monkeypatch):
     """>>> 绑定了技能的员工：子代理工具面注入 Skill，enum 只含绑定集；
     技能面块带 SKILL.md 路径；绑定但缺失的技能 fail-closed 列出。"""
-    from loadn.core import subagent as sub_mod
-    from loadn.core.subagent import SubagentManager
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc.core import subagent as sub_mod
+    from helmopc.core.subagent import SubagentManager
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     for name in ("alpha", "beta"):
         sk = tmp_path / ".claude" / "skills" / name
         sk.mkdir(parents=True)
@@ -164,15 +164,15 @@ async def test_bound_skill_gets_restricted_skill_tool(tmp_path, monkeypatch):
 def test_builtin_tool_names_mirror_registry():
     """>>> constants.BUILTIN_TOOL_NAMES 是注册表的静态镜像（webui 不得 import
     loadn.tools，靠本对赌防漂移）。"""
-    from loadn.constants import BUILTIN_TOOL_NAMES
-    from loadn.tools import ToolRegistry
+    from helmopc.constants import BUILTIN_TOOL_NAMES
+    from helmopc.tools import ToolRegistry
     assert sorted(BUILTIN_TOOL_NAMES) == ToolRegistry.default(disallow=set()).names()
 
 
 # ---------------------------------------------------------------- P1-③④⑤ 改名/校验/保留名
 def test_rename_removes_old_def_and_migrates_mentions(tmp_path, monkeypatch):
-    from loadn_webui import org as org_mod
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc_webui import org as org_mod
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     c = _fresh_db(tmp_path)
     org_mod.init_org(c)
     emp = c.execute("SELECT id FROM org_employees WHERE name='方维正'").fetchone()
@@ -192,8 +192,8 @@ def test_rename_removes_old_def_and_migrates_mentions(tmp_path, monkeypatch):
 
 
 def test_upsert_employee_validation(tmp_path, monkeypatch):
-    from loadn_webui import org as org_mod
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc_webui import org as org_mod
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     c = _fresh_db(tmp_path)
     org_mod.init_org(c)
     dept = c.execute("SELECT id FROM org_departments WHERE name='研发部'").fetchone()["id"]
@@ -228,7 +228,7 @@ def test_upsert_employee_validation(tmp_path, monkeypatch):
 async def test_org_api_error_codes(client):
     """>>> 路由层：重名 409、非法 status/工具/保留名 400、不存在部门 404（此前 500/200）；
     改名经 API 旧 def 摘除。"""
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     tag = uuid.uuid4().hex[:6]
     d = (await client.post("/api/org/departments", json={"name": f"审计部-{tag}"})).json()
     assert d["id"]
@@ -261,8 +261,8 @@ async def test_org_api_error_codes(client):
 
 # ---------------------------------------------------------------- P2-⑩⑪ frontmatter 转义 + 160
 def test_sync_def_sanitizes_frontmatter_and_duty_160(tmp_path, monkeypatch):
-    from loadn_webui import org as org_mod
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "home"))
+    from helmopc_webui import org as org_mod
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
     c = _fresh_db(tmp_path)
     org_mod.init_org(c)
     dept = c.execute("SELECT id FROM org_departments WHERE name='法务部'").fetchone()["id"]
@@ -286,7 +286,7 @@ def test_sync_def_sanitizes_frontmatter_and_duty_160(tmp_path, monkeypatch):
 
 
 def test_type_help_truncation_160():
-    from loadn.core.subagent import TaskTool
+    from helmopc.core.subagent import TaskTool
     long_desc = "甲" * 300
     help_ = TaskTool._type_help({"general": {}, "长职责": {"description": long_desc}})
     assert "甲" * 150 in help_ and "甲" * 158 not in help_
@@ -294,7 +294,7 @@ def test_type_help_truncation_160():
 
 # ---------------------------------------------------------------- P2-⑫ ·N 任务记录
 def test_list_tasks_strips_dup_suffix(tmp_path):
-    from loadn_webui import org as org_mod
+    from helmopc_webui import org as org_mod
     c = _fresh_db(tmp_path)
     c.execute("INSERT INTO sessions(id, title, created_at) VALUES('s1','t','x')")
     c.execute("INSERT INTO turns(id, session_id, status) VALUES(5,'s1','done')")

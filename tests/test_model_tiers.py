@@ -13,7 +13,7 @@ import os
 
 import pytest
 
-from loadn import model_tiers as mt
+from helmopc import model_tiers as mt
 
 _NOTSET = object()
 _ALL_VARS = ("ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
@@ -28,7 +28,7 @@ def _isolated(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "loadn_home"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "loadn_home"))
     for v in _ALL_VARS:
         monkeypatch.delenv(v, raising=False)
     mt.reset_cache()
@@ -282,7 +282,7 @@ def test_provider_config_small_model_follows_fast_tier(tmp_path):
                          "ANTHROPIC_AUTH_TOKEN": "k",
                          "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.4[1m]",
                          "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-5.4"})
-    from loadn.providers import provider_config
+    from helmopc.providers import provider_config
     cfg = provider_config()
     assert cfg["model"] == "glm-5.4[1m]"
     assert cfg["small_model"] == "glm-5.4"          # 压缩摘要/记忆抽取/标题由此用小模型
@@ -295,20 +295,20 @@ def test_provider_config_explicit_small_model_wins(tmp_path):
     (tmp_path / "loadn_home").mkdir()
     (tmp_path / "loadn_home" / "config.json").write_text(json.dumps(
         {"model": "mine-main", "small_model": "mine-small"}), encoding="utf-8")
-    from loadn.providers import provider_config
+    from helmopc.providers import provider_config
     cfg = provider_config()
     assert (cfg["model"], cfg["small_model"]) == ("mine-main", "mine-small")
 
 
 def test_provider_config_small_model_none_when_unmapped(tmp_path):
     _settings(tmp_path, {"ANTHROPIC_DEFAULT_SONNET_MODEL": "s"})
-    from loadn.providers import provider_config
+    from helmopc.providers import provider_config
     assert provider_config()["small_model"] is None   # 行为同旧：小模型=主模型
 
 
 def test_cli_model_arg_alias(tmp_path, monkeypatch):
     """loadn --model：具体模型名原样；别名解析；未映射别名给理由（不当模型名发出去）。"""
-    from loadn.cli.main import _resolve_model_arg
+    from helmopc.cli.main import _resolve_model_arg
     assert _resolve_model_arg("glm-9[1m]") == ("glm-9[1m]", "")
     m, why = _resolve_model_arg("opus")
     assert m is None and why == "unmapped"

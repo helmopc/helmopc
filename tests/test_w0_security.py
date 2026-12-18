@@ -20,7 +20,7 @@ import pytest
 @pytest.fixture()
 def w0(server_url):
     """W0 专项上下文：裸 client（无默认头）+ 有限期 token 状态。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
 
     saved = (CONFIG.server.token, CONFIG.server.admin_token,
              CONFIG.server.token_grace_until, CONFIG.server.extra_hosts)
@@ -70,7 +70,7 @@ def test_host_ipv6_allowed(w0):
 
 
 def test_host_extra_hosts_config(w0):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     CONFIG.server.extra_hosts = ["my.lan.box:9000", "nas.local"]
     try:
         r = _get(w0, "/api/health", headers={**w0["headers"], "Host": "my.lan.box:9000"})
@@ -83,7 +83,7 @@ def test_host_extra_hosts_config(w0):
 
 def test_host_share_domain_allowed(w0):
     """share 反代链路回归：share.base_url 的域名必须在白名单（v1.1 §14-4）。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     saved = CONFIG.share.base_url
     CONFIG.share.base_url = "https://your-domain.com/share"
     try:
@@ -162,7 +162,7 @@ def test_admin_plane_get_reads_allowed(w0):
 
 
 def test_admin_plane_separate_admin_token(w0):
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     CONFIG.server.admin_token = "admin-only-456"
     try:
         # 只带 token（=用户消息 token）访问管理面 → 403
@@ -235,7 +235,7 @@ def test_ticket_requires_auth_to_issue(w0):
 
 def test_ticket_expiry(w0):
     """过期票拒（不真等 30s：直接塞一张已过期票进内存表）。"""
-    from loadn_webui.api.app import _TICKETS
+    from helmopc_webui.api.app import _TICKETS
     _TICKETS["expired-test"] = time.time() - 1
     r = _get(w0, "/api/sessions/00000000-0000-0000-0000-000000000000/events?ticket=expired-test")
     assert r.status_code == 401
@@ -245,7 +245,7 @@ def test_ticket_expiry(w0):
 
 def test_grace_period_allows_but_admin_still_enforced(w0, no_accounts):
     """宽限期内（**尚未建账号**）：普通面无凭证放行；管理面无宽限仍 403。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     CONFIG.server.token_grace_until = time.time() + 86400
     try:
         assert _get(w0, "/api/health").status_code == 200        # 宽限放行
@@ -261,8 +261,8 @@ def test_grace_ends_once_accounts_exist(w0):
     认证主体已换成账号密码——匿名通道=无属主=超管语义，再放行=知道 URL
     即可读全员数据。token 通道不受影响；登录门自带校验不经中间件（别误伤）。
     真账号、真库、真 HTTP（不 mock has_users）。"""
-    from loadn_webui.config import CONFIG
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.security import userauth as ua
     uid = ua.create_user("w0-grace-probe", "probe-pass-123")
     CONFIG.server.token_grace_until = time.time() + 86400
     try:
@@ -281,8 +281,8 @@ def test_token_grace_active_truth_table(w0, monkeypatch):
     """>>> 宽限判定真值表（userauth.token_grace_active 单一真源）：
     放行 = 时间窗未到 **且** 无账号。两个条件各有一次「不该通过」的断言
     ——守卫 or↔and 互换、条件丢失都会在这里被杀。"""
-    from loadn_webui.config import CONFIG
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.security import userauth as ua
     try:
         CONFIG.server.token_grace_until = 0.0                      # 人配 token
         monkeypatch.setattr(ua, "has_users", lambda: False)
@@ -301,7 +301,7 @@ def test_token_grace_active_truth_table(w0, monkeypatch):
 def test_has_users_real_db_and_fail_closed(tmp_path, monkeypatch):
     """has_users 直测（隔离库）：无表=无账号；建号即真；账号态读不出
     （sqlite 错误）=按「已建账号」处理——fail-closed 方向是不放匿名。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "PATHS", {**ua.PATHS, "db": tmp_path / "loadn.db"})
     assert ua.has_users() is False, "无表=无账号"
     ua.create_user("hu-probe", "probe-pass-123")
@@ -346,7 +346,7 @@ def test_generated_token_file_0600(server_url):
     """lifespan 生成的 var/server_token 权限 0600。"""
     import stat
 
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     p = PATHS["var"] / "server_token"
     assert p.exists(), "lifespan 应已生成 token 文件"
     assert stat.S_IMODE(p.stat().st_mode) == 0o600
@@ -407,10 +407,10 @@ def test_audit_feed_and_verify(w0):
 
 def test_kill_all_clear_only_unlocks_kill_locks():
     """解除熔断：kill 锁解开、蜜罐锁保留、KILL_ALL 标记删除。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.api import routes as rt
-    from loadn_webui.config import PATHS
-    from loadn_webui.security import canary as canary_mod
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.api import routes as rt
+    from helmopc_webui.config import PATHS
+    from helmopc_webui.security import canary as canary_mod
     with db_mod.conn() as c:
         for sid in ("t-killx", "t-canaryx"):
             c.execute("INSERT OR REPLACE INTO sessions(id) VALUES(?)", (sid,))
@@ -449,7 +449,7 @@ def test_admin_approvals_filter_and_sweep(w0):
     POST sweep 幂等收尾。"""
     from datetime import datetime, timedelta
 
-    from loadn_webui.security import approve as ap
+    from helmopc_webui.security import approve as ap
     fresh = ap.create("s-admf", "mail_send", {"to": "a@b.c"})     # 在等
     gone = ap.create("s-admf", "mail_send", {"to": "d@e.f"})      # 将拨过期
     done = ap.create("s-admf", "mail_send", {"to": "g@h.i"})      # 已驳回
@@ -477,7 +477,7 @@ def test_noauth_mode_admin_plane_open(w0):
     """>>> 无认证模式语义钉死：server.token 置空 = 整站免认证（含管理面写）——
     外层守卫 if token and protected 直接跳过。部署者自负外层防护；本测试
     防的是未来有人把管理面单独 fail-closed 导致空 token 模式自锁。"""
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     CONFIG.server.token = ""
     CONFIG.server.admin_token = ""
     # 管理面写操作（settings PUT）：无任何凭证头 → 不再 403/401
@@ -495,7 +495,7 @@ def test_noauth_mode_admin_plane_open(w0):
 
 async def test_admin_read_plane_user_403(client, monkeypatch):
     """>>> 否定路径对赌：普通 cookie 用户读敏感面 → 403（GET 不再全放行）。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user",
                         lambda _c: {"id": 7, "role": "user", "username": "u"})
     for path in ("/api/admin/vault", "/api/admin/security", "/api/admin/audit",
@@ -509,7 +509,7 @@ async def test_admin_read_plane_user_403(client, monkeypatch):
 
 async def test_admin_read_plane_admin_ok(client, monkeypatch):
     """admin cookie 用户读敏感面放行（回归：分级只拦普通用户）。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user",
                         lambda _c: {"id": 1, "role": "admin", "username": "root"})
     for path in ("/api/admin/vault", "/api/settings"):
@@ -520,7 +520,7 @@ async def test_admin_read_plane_admin_ok(client, monkeypatch):
 async def test_admin_read_plane_tasks_still_scoped(client, monkeypatch):
     """>>> 防误伤对赌：/api/admin/tasks 不在敏感读清单——普通用户可读
     （属主过滤在路由内，见 test_admin_tasks.py test_owner_scope_for_non_admin）。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user",
                         lambda _c: {"id": 7, "role": "user", "username": "u"})
     r = await client.get("/api/admin/tasks")
@@ -530,7 +530,7 @@ async def test_admin_read_plane_tasks_still_scoped(client, monkeypatch):
 async def test_admin_read_plane_token_channel_unchanged(client, monkeypatch):
     """>>> 通道语义对赌：无 cookie（token 双头）GET 敏感面仍放行——
     CLI/存量部署读路径不受读面分级影响。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user", lambda _c: None)
     r = await client.get("/api/admin/vault")   # client 默认带 token+admin 头
     assert r.status_code == 200
@@ -551,7 +551,7 @@ async def _sse_status(client, sid: str) -> int:
 async def test_sse_events_owner_scoped(client, monkeypatch):
     """>>> 否定路径对赌：普通 cookie 用户订阅他人/无主会话的事件流 → 404；
     属主本人、admin、token 通道 → 200（通道语义不变）。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     u7 = {"id": 7, "role": "user", "username": "u7"}
     u8 = {"id": 8, "role": "user", "username": "u8"}
     admin = {"id": 1, "role": "admin", "username": "root"}

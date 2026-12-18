@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui import ops as ops_mod
+from helmopc_webui import ops as ops_mod
 
 
 def _patch_stubs(monkeypatch, *, active: list[dict]) -> None:
@@ -218,7 +218,7 @@ def test_upgrade_resumes_stopped_turns_and_skips_caller(monkeypatch, capsys):
     active = [{"id": 1, "session_id": "s-a", "mode": "foreground"},
               {"id": 2, "session_id": "s-me", "mode": "background"}]
     _patch_upgrade_to_success(monkeypatch, active=active, lingering=[], posts=posts)
-    monkeypatch.setenv("LOADN_SESSION_ID", "s-me")
+    monkeypatch.setenv("HELMOPC_SESSION_ID", "s-me")
     rc = ops_mod.cmd_upgrade("v9.9.9", wait_idle=0, yes=True)
     assert rc == ops_mod.EXIT_OK
     assert [u for u, _ in posts] == ["http://127.0.0.1:8792/api/sessions/s-a/messages"], posts
@@ -240,7 +240,7 @@ def test_upgrade_resume_urlencodes_non_ascii_session_id(monkeypatch, capsys):
     _patch_upgrade_to_success(
         monkeypatch, active=[{"id": 3, "session_id": sid, "mode": "foreground"}],
         lingering=[], posts=posts)
-    monkeypatch.setenv("LOADN_SESSION_ID", "")
+    monkeypatch.setenv("HELMOPC_SESSION_ID", "")
     inner = ops_mod.urllib.request.urlopen
 
     def ascii_like_urlopen(req, timeout=0):            # noqa: ANN001
@@ -265,7 +265,7 @@ def test_upgrade_resume_respects_mode_and_lingering(monkeypatch):
               {"id": 6, "session_id": "s-y", "mode": "foreground"}]
     _patch_upgrade_to_success(monkeypatch, active=active,
                               lingering=[{"id": 6, "session_id": "s-y"}], posts=posts)
-    monkeypatch.setenv("LOADN_SESSION_ID", "")
+    monkeypatch.setenv("HELMOPC_SESSION_ID", "")
     rc = ops_mod.cmd_upgrade("v9.9.9", wait_idle=0, yes=True)
     assert rc == ops_mod.EXIT_OK
     assert [u for u, _ in posts] == ["http://127.0.0.1:8792/api/sessions/s-x/messages"]
@@ -299,7 +299,7 @@ def test_resume_stopped_failure_is_visible_not_fatal(monkeypatch, capsys):
     monkeypatch.setattr(ops_mod, "_health_token", lambda: "T")
     monkeypatch.setattr(ops_mod, "_health_url",
                         lambda: "http://127.0.0.1:8792/api/health")
-    monkeypatch.setenv("LOADN_SESSION_ID", "")
+    monkeypatch.setenv("HELMOPC_SESSION_ID", "")
 
     def boom(req, timeout=0):                       # noqa: ANN001
         raise ue.HTTPError(req.full_url, 500, "boom", None, None)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn.mcp.client import MCPTool, StdioMCPConnection
+from helmopc.mcp.client import MCPTool, StdioMCPConnection
 
 # 真 echo server：噪声行 → 坏 JSON → 非对象行；id 配对回响应；
 # tools/list 回清单；tools/call 回结果；notifications/initialized 回执
@@ -110,7 +110,7 @@ def test_mcptool_name_and_wrap():
 
 
 def test_text_of_variants():
-    from loadn.mcp.client import _text_of
+    from helmopc.mcp.client import _text_of
     assert _text_of({"content": [{"type": "text", "text": "a"},
                                  {"type": "text", "text": "b"}]}) == "a\nb"
     assert _text_of({}) == ""
@@ -124,7 +124,7 @@ def test_mcptool_empty_result_self_explaining():
     空页面/无输出、非文本块（截图等）、正常文本不受影响。"""
     import asyncio
 
-    from loadn.mcp.client import MCPTool
+    from helmopc.mcp.client import MCPTool
 
     class _Conn:
         name = "srv"

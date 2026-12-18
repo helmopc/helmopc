@@ -4,10 +4,10 @@ from __future__ import annotations
 import random
 
 import tests.helpers as H
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
-from loadn.core.streamsynth import StreamEventSynthesizer
-from loadn.providers import Chunk
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
+from helmopc.core.streamsynth import StreamEventSynthesizer
+from helmopc.providers import Chunk
 
 
 def _feed_all(synth: StreamEventSynthesizer, chunks: list[Chunk]) -> list[dict]:

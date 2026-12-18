@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from loadn_webui import db as db_mod
+from helmopc_webui import db as db_mod
 
 
 @pytest.fixture()

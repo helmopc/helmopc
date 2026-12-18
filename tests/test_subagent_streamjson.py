@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 
 import tests.helpers as H
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
-from loadn.core.subagent import SUBAGENT_TYPES, SubagentManager, TaskTool
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
+from helmopc.core.subagent import SUBAGENT_TYPES, SubagentManager, TaskTool
 
 
 # ---------------------------------------------------------------- 子代理
@@ -32,7 +32,7 @@ async def test_task_returns_final_text_only(tmp_path):
 
 
 async def test_task_output_truncated_30k(tmp_path):
-    from loadn.constants import TASK_OUTPUT_MAX_CHARS
+    from helmopc.constants import TASK_OUTPUT_MAX_CHARS
     session = SessionManager.create(tmp_path, home=tmp_path)
     big = "结" * (TASK_OUTPUT_MAX_CHARS + 500)
     mgr = SubagentManager(
@@ -76,14 +76,14 @@ async def test_task_tool_wires_manager(tmp_path):
     assert out == "子结果"
     import pytest
 
-    from loadn.tools.base import ToolError
+    from helmopc.tools.base import ToolError
     with pytest.raises(ToolError):
         await tool.execute({"prompt": "  "}, None)
 
 
 # ---------------------------------------------------------------- stream-json
 async def test_stream_json_event_contract(tmp_path, capsys):
-    from loadn.cli.stream_json import StreamJsonEmitter
+    from helmopc.cli.stream_json import StreamJsonEmitter
     session = SessionManager.create(tmp_path, home=tmp_path)
     core = AgentCore(provider=H.ScriptedProvider(
         [H.tool_round("tu_1", "Echo", {"msg": "hi"}), H.text_round("完成")]),
@@ -119,7 +119,7 @@ async def test_stream_json_event_contract(tmp_path, capsys):
 
 
 def test_price_table_cost():
-    from loadn.constants import cost_usd, price_key
+    from helmopc.constants import cost_usd, price_key
     assert price_key("glm-5.3[1m]") == "glm-5.3"
     assert price_key("GLM-5.3-FLASH") == "glm-5.3-flash"
     assert price_key("unknown-model") == "glm-5.3"
@@ -130,7 +130,7 @@ def test_price_table_cost():
 async def test_subagent_end_event_passthrough(tmp_path, capsys):
     """派发账原生事件（2026-12-16 团队复查 A5/C1）：Task 结束前外发 subagent_end
     （card_id=prompt_hash/usage/status/handoff 字段），旧宿主不识即跳过。"""
-    from loadn.core.subagent import SubagentManager, TaskTool
+    from helmopc.core.subagent import SubagentManager, TaskTool
     session = SessionManager.create(tmp_path, home=tmp_path)
     class _Reg:
         def get(self, name):
@@ -142,7 +142,7 @@ async def test_subagent_end_event_passthrough(tmp_path, capsys):
         + [H.Chunk(kind="stop", usage={"input_tokens": 1}, stop_reason="tool_use")],
         H.text_round("收口")]), tools={"Task": TaskTool(mgr)}, session=session, cwd=tmp_path,
         settings=LoopSettings(max_turns=5))
-    from loadn.cli.stream_json import StreamJsonEmitter
+    from helmopc.cli.stream_json import StreamJsonEmitter
     emitter = StreamJsonEmitter(model="fake", tools=["Task"])
     emitter.session_id = session.session_id
     emitter.send_init(session.session_id)

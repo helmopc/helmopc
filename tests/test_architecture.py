@@ -1,7 +1,7 @@
 """架构铁律测试（R4）：进程边界——CI 红牌级。
 
 §0 铁律：webui 驱动引擎永远走子进程 + stream-json 契约；
-loadn_webui 包内禁止 import loadn.core（反向 loadn 也不得依赖 webui）。
+helmopc_webui 包内禁止 import 引擎内部模块（helmopc.* / 兼容壳 loadn.*；反向引擎也不得依赖 webui）。
 改契约=独立 PR + PROTOCOL bump，不得以本测试例外的方式绕过。
 """
 from __future__ import annotations
@@ -12,10 +12,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 FORBIDDEN = {
-    "loadn_webui": ("loadn.core", "loadn.tools", "loadn.providers",
-                    "loadn.persistence", "loadn.supervisor", "loadn.cli",
-                    "loadn.mcp"),        # 进程边界：引擎内部模块全部禁入
-    "loadn": ("loadn_webui",),           # 反向：引擎不得依赖平台
+    "helmopc_webui": ("helmopc.core", "helmopc.tools", "helmopc.providers",
+                    "helmopc.persistence", "helmopc.supervisor", "helmopc.cli",
+                    "helmopc.mcp", "loadn.core", "loadn.tools", "loadn.providers",
+                    "loadn.persistence", "loadn.supervisor", "loadn.cli", "loadn.mcp"),
+    # 进程边界：引擎内部模块全部禁入（新旧包名都拦——兼容壳 loadn.* 不得成为旁路）
+    "helmopc": ("helmopc_webui", "loadn_webui"),   # 反向：引擎不得依赖平台
+    "loadn": ("helmopc_webui", "loadn_webui"),
 }
 
 
@@ -30,7 +33,7 @@ def _imports_of(tree: ast.AST) -> set[str]:
 
 
 def test_process_boundary_import_ban():
-    """loadn_webui 内不得 import 引擎内部模块；引擎不得 import 平台。"""
+    """helmopc_webui 内不得 import 引擎内部模块；引擎不得 import 平台。"""
     violations: list[str] = []
     for pkg, banned in FORBIDDEN.items():
         for py in (REPO / pkg).rglob("*.py"):
@@ -66,7 +69,7 @@ SHARED_MODULES = ("loadn/model_tiers.py",)
 
 def test_shared_modules_stay_engine_neutral():
     """共用件不得触碰 loadn.core/tools/providers/persistence/supervisor/cli/mcp。"""
-    banned = FORBIDDEN["loadn_webui"]
+    banned = FORBIDDEN["helmopc_webui"]
     violations: list[str] = []
     for rel in SHARED_MODULES:
         py = REPO / rel

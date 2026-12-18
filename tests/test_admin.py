@@ -18,9 +18,9 @@ import yaml
 
 @pytest.fixture(scope="module", autouse=True)
 def writable_assets():
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
 
-    home = Path(os.environ["LOADN_WEBUI_HOME"])
+    home = Path(os.environ["HELMOPC_WEBUI_HOME"])
     swaps = {}
     for name in ("skills", "profiles"):
         p = home / name
@@ -29,7 +29,7 @@ def writable_assets():
             swaps[name] = src
             p.unlink()
             shutil.copytree(src, p)
-    from loadn_webui.config import behavior_file
+    from helmopc_webui.config import behavior_file
     reg = behavior_file("profiles", "registry.yaml")
     reg_orig = reg.read_bytes() if reg.exists() else None
     base_skills = {x.name for x in PATHS["skills"].iterdir()}
@@ -74,7 +74,7 @@ async def test_skill_crud_and_mount(client):
     # 挂载进会话（symlink）
     r = await client.post("/api/sessions", json={"title": "挂载 crud-test", "skills": ["crud-test"]})
     sid = r.json()["session"]["id"]
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     link = PATHS["workspace"] / sid / ".claude" / "skills" / "crud-test"
     assert link.is_symlink() and (link / "SKILL.md").exists()
     # 删除守卫：被会话引用 → 409；force → 200
@@ -90,7 +90,7 @@ async def test_skill_toggle(client):
     from pathlib import Path as _P
     if not (_P.home() / ".loadn-data" / "skills").exists():
         pytest.skip("依赖本机 legacy skills 资产（开源环境不可满足）")
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
 
     assert (await client.post("/api/skills/toggle-test/toggle",
                               json={"disabled": True})).status_code == 404   # 不存在
@@ -147,14 +147,14 @@ def _tar_bytes() -> bytes:
 
 
 async def test_install_from_github(client, monkeypatch):
-    from loadn_webui import skills as skills_mod
+    from helmopc_webui import skills as skills_mod
     monkeypatch.setattr(skills_mod, "_download_tarball", lambda o, n, b: _tar_bytes())
     r = await client.post("/api/skills/install",
                           json={"repo": "fake/repo", "subpath": "skills/tar-skill"})
     assert r.status_code == 200, r.text
     assert r.json()["installed"] == ["tar-skill"]
     # 溯源 + 文件落盘
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     d = PATHS["skills"] / "tar-skill"
     assert (d / "scripts" / "x.py").exists()
     src = json.loads((d / (".loadn-source.json")).read_text())
@@ -170,7 +170,7 @@ async def test_install_from_github(client, monkeypatch):
 
 
 def test_parse_repo_url():
-    from loadn_webui.skills import parse_repo_url
+    from helmopc_webui.skills import parse_repo_url
     u = parse_repo_url("https://github.com/NousResearch/hermes-agent#optional-skills~finance~excel-author")
     assert u == {"repo": "NousResearch/hermes-agent", "subpath": "optional-skills/finance/excel-author", "ref": ""}
     u = parse_repo_url("github.com/owner/repo#/skills/a/b")
@@ -198,7 +198,7 @@ async def test_install_zip(client):
     r = await client.post("/api/skills/upload", files={"file": ("s.zip", buf.getvalue(), "application/zip")})
     assert r.status_code == 200, r.text
     assert r.json()["installed"] == ["zip-skill"]
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     assert (PATHS["skills"] / "zip-skill" / "scripts" / "a.sh").exists()
     # P1：上传=用户自备——不盖 source 戳、不进供应链锁（对照远程来源）
     assert "source:" not in (PATHS["skills"] / "zip-skill" / "SKILL.md").read_text()
@@ -224,15 +224,15 @@ def _url_tar(name: str) -> bytes:
 
 async def test_install_from_url_sources(client, monkeypatch, tmp_path):
     """P1 第三来源：任意 https 归档 URL（tar/zip 按扩展名分派）+ owner/repo
-    简写。远程来源装完即 pin：source 戳 + $LOADN_HOME 锁（LOADN_HOME 隔离
+    简写。远程来源装完即 pin：source 戳 + $HELMOPC_HOME 锁（HELMOPC_HOME 隔离
     到 tmp，不写进引擎测试 home）。"""
     import hashlib
 
-    from loadn_webui import skills as skills_mod
-    from loadn_webui.config import PATHS
+    from helmopc_webui import skills as skills_mod
+    from helmopc_webui.config import PATHS
     lock_home = tmp_path / "lockhome"
     lock_home.mkdir()
-    monkeypatch.setenv("LOADN_HOME", str(lock_home))
+    monkeypatch.setenv("HELMOPC_HOME", str(lock_home))
     monkeypatch.setattr(skills_mod, "_download_url",
                         lambda u: _url_tar("url-tar-skill"))
     r = await client.post("/api/skills/install",
@@ -308,7 +308,7 @@ def test_downloaders_error_and_size_cap(monkeypatch):
     全活（44% 的一大块盲区）。stub httpx.Client 直测。"""
     import httpx
 
-    from loadn_webui import skills as skills_mod
+    from helmopc_webui import skills as skills_mod
     state = {"resp": None}
 
     class _StubClient:
@@ -390,7 +390,7 @@ async def test_export_skill(client):
 
 # ---------------------------------------------------------------- skillhub
 async def test_skillhub_search(client, monkeypatch):
-    from loadn_webui.integrations import skillhub
+    from helmopc_webui.integrations import skillhub
     monkeypatch.setattr(skillhub, "_http_get", lambda url, timeout=10.0: {"skills": [
         {"name": "excel", "slug": "x-excel", "description": "Excel 操作", "category": "development",
          "author": "openclaw", "github_stars": 123, "repo_url": "https://github.com/o/r#skills~excel"},
@@ -414,7 +414,7 @@ async def test_mcp_crud_and_rematerialize(client):
     # 先建一个会话（后续 PUT 全局 server 应重写它的 .mcp.json）
     r = await client.post("/api/sessions", json={"title": "mcp 测试"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     ws = PATHS["workspace"] / sid
     # 添加 stdio server
     r = await client.put("/api/tools/mcp/test-srv", json={"spec": {
@@ -450,7 +450,7 @@ async def test_profile_builtin_tools(client):
     # 新会话 settings.json 注入 permissions.disallow
     r = await client.post("/api/sessions", json={"title": "工具开关", "profile": "researcher"})
     sid = r.json()["session"]["id"]
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     st = json.loads((PATHS["workspace"] / sid / ".claude" / "settings.json").read_text())
     # AskUserQuestion 是平台级禁用（无头无弹窗），始终在 disallow 首位；
     # mcp__web_reader/mcp__4_5v_mcp 是 Z.AI 网关注入工具的平台级兜底禁用；
@@ -476,11 +476,11 @@ async def test_profile_builtin_tools(client):
 async def test_convergence_roundtrip(client):
     import yaml as _yaml
 
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
 
     # registry.yaml 是 symlink 的真实资产：PUT 直写且不恢复——先存原文，
     # 测试结束原样写回（否则每跑一轮全量测试就把线上超时改成 7200）
-    from loadn_webui.config import behavior_file as _bf
+    from helmopc_webui.config import behavior_file as _bf
     reg_path = _bf("profiles", "registry.yaml")
     orig_text = reg_path.read_text()
     try:
@@ -530,7 +530,7 @@ async def _convergence_body(client, _yaml, profile_mod, reg_path):
 
 async def test_skills_translate(client, monkeypatch):
     """中文简介端点：已是中文不送译；英文送译并落 kv 缓存（第二次不再调模型）。"""
-    from loadn_webui.integrations import skill_zh
+    from helmopc_webui.integrations import skill_zh
     # 中文描述 → zh=null，不触发模型
     r = await client.post("/api/skills/translate", json={"items": [
         {"name": "file-parse", "description": "把文档解析成文本"}]})
@@ -567,12 +567,12 @@ async def test_r3_skill_description_flattened_and_parser_unified(client,
     进 frontmatter 会注入 source:=供应链锁 fail-closed=skill 被引擎拒
     索引自毁）②webui 解析与引擎统一（重复键后值胜——原首键胜，管理页
     与引擎注册名错位）。"""
-    from loadn_webui import skills as skills_mod
+    from helmopc_webui import skills as skills_mod
     out = skills_mod.create(
         "r3-flat", "d\nsource: evil\nallowed-tools: Bash")
     md = (skills_mod._writable_root() / "r3-flat" / "SKILL.md").read_text()
     assert "\n" not in skills_mod.parse_frontmatter(md)["description"]
-    from loadn.util import parse_frontmatter as engine_parse
+    from helmopc.util import parse_frontmatter as engine_parse
     meta, _ = engine_parse(md)
     assert "source" not in meta, "注入的 source 键不得进入 frontmatter 顶层"
     assert meta.get("description") == "d source: evil allowed-tools: Bash"

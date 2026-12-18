@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.security import sandbox
+from helmopc_webui.config import CONFIG
+from helmopc_webui.security import sandbox
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +61,7 @@ def test_wrap_engine_loadn_routes(monkeypatch, tmp_path):
                             cmd=cmd, sid=sid_session) or ["wrapped"])
     cmd, mode = sandbox.wrap_engine(
         ["loadn", "-p", "--session-id", "aaaa-bbbb", "hi"], {},
-        engine="loadn", sid="s", cwd=str(tmp_path))
+        engine="helmopc", sid="s", cwd=str(tmp_path))
     assert mode == "bwrap" and cmd == ["wrapped"]
     assert called["sid"] == "aaaa-bbbb"            # 档案 id 取 argv session-id
 
@@ -118,7 +118,7 @@ def test_project_binds_order_and_gating(tmp_path):
 def test_egress_uds_gating(monkeypatch, tmp_path):
     """_egress_uds：socket 不存在→None。三态档位都走代理（off=直通+审计），
     不再按 mode 关闭——off 档下 bwrap 引擎同样 unshare-net+UDS。"""
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     monkeypatch.setattr(CONFIG.security, "egress_mode", "off")
     run = tmp_path / "run"
     run.mkdir()
@@ -154,17 +154,17 @@ def test_wrap_engine_downgrade_warn_deduped(monkeypatch, tmp_path):
     h = logging.StreamHandler(buf)
     sandbox.log.addHandler(h)
     try:
-        cmd, mode = sandbox.wrap_engine(["x"], {}, engine="loadn",
+        cmd, mode = sandbox.wrap_engine(["x"], {}, engine="helmopc",
                                         sid="s1", cwd=str(tmp_path))
         assert (cmd, mode) == (["x"], "direct-fallback")   # 降档 ≠ direct
         assert "bwrap-unavailable" in buf.getvalue()        # 首次必告警
         buf.seek(0), buf.truncate(0)
-        sandbox.wrap_engine(["x"], {}, engine="loadn", sid="s1",
+        sandbox.wrap_engine(["x"], {}, engine="helmopc", sid="s1",
                             cwd=str(tmp_path))
         assert buf.getvalue() == ""                         # 同因第二次静默
         monkeypatch.setattr(sandbox, "resolve_tier", lambda req=None: ("off", ""))
         buf.seek(0), buf.truncate(0)
-        _, mode2 = sandbox.wrap_engine(["x"], {}, engine="loadn",
+        _, mode2 = sandbox.wrap_engine(["x"], {}, engine="helmopc",
                                        sid="s1", cwd=str(tmp_path))
         assert mode2 == "direct" and buf.getvalue() == ""   # 显式 off 零告警
     finally:
@@ -233,7 +233,7 @@ def test_wrap_loadn_default_bridge_port(monkeypatch, tmp_path):
     monkeypatch.setattr(sandbox, "_egress_uds", lambda sid="": uds)
     joined = " ".join(sandbox.wrap_loadn(["loadn"], {}, sid_session="s",
                                          cwd=tmp_path))
-    from loadn_webui.config import CONFIG as _CFG
+    from helmopc_webui.config import CONFIG as _CFG
     if _CFG.security.egress_proxy_port:      # 测试环境 lifespan 回写的实际值
         assert f"TCP-LISTEN:{_CFG.security.egress_proxy_port}" in joined
     else:

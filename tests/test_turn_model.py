@@ -12,10 +12,10 @@ import json
 
 import pytest
 
-from loadn import model_tiers as mt
-from loadn_webui import settings_admin
-from loadn_webui.config import CONFIG
-from loadn_webui.engine import _turn_model
+from helmopc import model_tiers as mt
+from helmopc_webui import settings_admin
+from helmopc_webui.config import CONFIG
+from helmopc_webui.engine import _turn_model
 
 _TIER_VARS = ("ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
               "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
@@ -29,12 +29,12 @@ def _isolated(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: home)
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "lh"))
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "lh"))
     (tmp_path / "lh").mkdir()
     for v in _TIER_VARS:
         monkeypatch.delenv(v, raising=False)
     monkeypatch.setattr(CONFIG.plan, "model_tier", "strong")
-    for obj in (CONFIG.claude, CONFIG.engines.claude, CONFIG.engines.loadn,
+    for obj in (CONFIG.claude, CONFIG.engines.claude, CONFIG.engines.helmopc,
                 CONFIG.engines.opencode):
         monkeypatch.setattr(obj, "model", None)
     mt.reset_cache()
@@ -77,7 +77,7 @@ def test_turn_model_matrix(monkeypatch):
     assert _turn_model("claude", None, True) == "o-model"
     # engines.<e>.model：按引擎名取，认别名
     monkeypatch.setattr(CONFIG.claude, "model", None)
-    monkeypatch.setattr(CONFIG.engines.loadn, "model", "fast")
+    monkeypatch.setattr(CONFIG.engines.helmopc, "model", "fast")
     assert _turn_model("loadn", None, False) == "h-model"
     assert _turn_model("claude", None, False) is None
     # 档位也可填具体模型名
@@ -139,7 +139,7 @@ def _prepare_fake(ws_root, sid, reply="ok"):
 
 async def _wait_plan_card(client, sid, timeout_s: float = 15.0) -> dict:
     """等计划卡落 kv（turn 终态先于收割写库——不能拿 turn done 当收割完成）。"""
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     t0 = asyncio.get_event_loop().time()
     while asyncio.get_event_loop().time() - t0 < timeout_s:
         with db_mod.conn() as c:

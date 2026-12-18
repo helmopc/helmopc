@@ -12,8 +12,8 @@ import asyncio
 import hashlib
 import json
 
-from loadn_webui import db as db_mod
-from loadn_webui.workspace import ws_of
+from helmopc_webui import db as db_mod
+from helmopc_webui.workspace import ws_of
 
 
 def _digest(p):
@@ -87,11 +87,11 @@ async def test_subtasks_isolated_history(client):
 async def test_subtask_engine_env_and_steer_no_crosstalk(
         client, ws_root, tmp_path, monkeypatch):
     """并发 loadn 子任务插话各归各（.steer.<sid>.jsonl 落各自任务目录）。"""
-    from loadn_webui.config import CONFIG
-    from loadn_webui.engine import ENGINE
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.engine import ENGINE
     monkeypatch.setattr(CONFIG.engines, "default", "loadn")
-    monkeypatch.setenv("LOADN_HOME", str(tmp_path / "hh"))
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "hh"))
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     pid, pws = await _mk_project(client)
     sids = [await _mk_subtask(client, pid, f"并发{i}") for i in range(2)]
     # fake 控制文件落各自任务目录（cwd=任务目录，.fake 就近读取）
@@ -210,7 +210,7 @@ async def test_promote_session_to_project(client, ws_root):
     assert sess["category_id"] is None and not sess["pinned"] and not sess["starred"], \
         "升级即归组：三标记必须清零（否则首任务被侧栏抽出，项目组显示空）"
     env = j.load(open(ws_root / sid / ".claude/settings.json"))["env"]
-    assert "LOADN_SESSION_ID" not in env and env["LOADN_PROJECT_ID"] == sid
+    assert "HELMOPC_SESSION_ID" not in env and env["HELMOPC_PROJECT_ID"] == sid
     # 升级后 + 子任务：落项目根 tasks/ 下（v0.6 独立任务目录）
     kid = await _mk_subtask(client, sid, "新子任务")
     with db_mod.conn() as c:
@@ -238,7 +238,7 @@ async def test_project_repo_binding(client, ws_root, tmp_path):
     assert r.json()["project"]["repo"] == str(repo.resolve())
     assert "tasks/" in (r.json().get("repo_hint") or "")   # gitignore 建议
 
-    from loadn.truststore import gate
+    from helmopc.truststore import gate
     ok, _why = gate(repo)
     assert ok, _why                                           # 绑定即 admit
 
@@ -247,7 +247,7 @@ async def test_project_repo_binding(client, ws_root, tmp_path):
     assert (ws_root / pid / "CLAUDE.md").exists()             # 项目宪法仍住自建区
     assert not (repo / "PROGRESS.md").exists()                # scaffold 不污染仓根
     # 宪法祖先链端到端：仓规则真进任务上下文（引擎同一装配器）
-    from loadn.core.context import ContextAssembler
+    from helmopc.core.context import ContextAssembler
     assert "feat/fix(模块)" in ContextAssembler(ws_of(sid)).build()
 
     # 解绑：新任务回落项目工作区；守卫：非法路径 400
@@ -274,7 +274,7 @@ async def test_project_create_with_repo(client, ws_root, tmp_path):
     proj = r.json()["project"]
     assert proj["repo"] == str(repo.resolve())
     assert not r.json().get("repo_hint")
-    from loadn.truststore import gate
+    from helmopc.truststore import gate
     assert gate(repo)[0]
 
 

@@ -10,8 +10,8 @@ await 暂停/恢复通道（用户回话自动恢复）。
 import json
 from datetime import UTC, datetime
 
-from loadn_webui import db as db_mod
-from loadn_webui.scheduler import (
+from helmopc_webui import db as db_mod
+from helmopc_webui.scheduler import (
     DORMANT_MAX,
     DORMANT_TEXT_MAX,
     Scheduler,
@@ -19,7 +19,7 @@ from loadn_webui.scheduler import (
     dormant_streak,
     resume_await_jobs,
 )
-from loadn_webui.util import iso
+from helmopc_webui.util import iso
 
 _NOW = datetime(2026, 11, 3, 12, 0, tzinfo=UTC)
 
@@ -77,7 +77,7 @@ async def test_dormant_gate_pauses_at_limit(client, monkeypatch):
     """达限（连续 DORMANT_MAX 轮）：暂停全部 active 非系统 job + await 账
     记账 + 推送通知 + 连击清零；用户回话自动恢复。"""
     fired = []
-    monkeypatch.setattr("loadn_webui.integrations.notify.fire",
+    monkeypatch.setattr("helmopc_webui.integrations.notify.fire",
                         lambda *a, **k: fired.append(a))
     r = await client.post("/api/sessions", json={"title": "达限暂停"})
     sid = r.json()["session"]["id"]
@@ -128,7 +128,7 @@ async def test_dormant_exempt_job_not_paused(client, monkeypatch):
     生产实证 c5cb 虚拟币 7×24 轻值守：无行情短回复是正常形态，v0.7.72
     「宁可误暂停」对它每 75 分钟复发一次误伤。全豁免 → 静默（无暂停无推送）。"""
     fired = []
-    monkeypatch.setattr("loadn_webui.integrations.notify.fire",
+    monkeypatch.setattr("helmopc_webui.integrations.notify.fire",
                         lambda *a, **k: fired.append(a))
     r = await client.post("/api/sessions", json={"title": "豁免值守"})
     sid = r.json()["session"]["id"]
@@ -152,7 +152,7 @@ async def test_dormant_exempt_job_not_paused(client, monkeypatch):
 async def test_dormant_mixed_jobs_partial_pause(client, monkeypatch):
     """>>> EX 混合：豁免+非豁免并存 → 只暂停非豁免的（豁免的继续跑）。"""
     fired = []
-    monkeypatch.setattr("loadn_webui.integrations.notify.fire",
+    monkeypatch.setattr("helmopc_webui.integrations.notify.fire",
                         lambda *a, **k: fired.append(a))
     r = await client.post("/api/sessions", json={"title": "混合豁免"})
     sid = r.json()["session"]["id"]

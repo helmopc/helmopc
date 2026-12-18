@@ -5,7 +5,7 @@
 非确定，去重不赌运气。"""
 from __future__ import annotations
 
-from loadn.transport import bridge as bridge_mod
+from helmopc.transport import bridge as bridge_mod
 
 
 # ---------------------------------------------------------------- 桥
@@ -18,9 +18,9 @@ async def test_bridge_conn_refused(tmp_path, monkeypatch, capsys):
 
 
 def test_bridge_main_env_sock(monkeypatch, tmp_path):
-    """main()：LOADN_ENGINE_SOCK 环境变量指定 socket 路径。"""
+    """main()：HELMOPC_ENGINE_SOCK 环境变量指定 socket 路径。"""
     sock = tmp_path / "env.sock"
-    monkeypatch.setenv("LOADN_ENGINE_SOCK", str(sock))
+    monkeypatch.setenv("HELMOPC_ENGINE_SOCK", str(sock))
     monkeypatch.setattr(bridge_mod, "run_bridge",
                         lambda p: (_ for _ in ()).throw(AssertionError(str(p))))
 

@@ -6,8 +6,8 @@ import asyncio
 import httpx
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.security import egress_proxy
+from helmopc_webui.config import CONFIG
+from helmopc_webui.security import egress_proxy
 
 
 @pytest.fixture()
@@ -24,7 +24,7 @@ async def test_connect_tunnel_allow_and_deny(proxy, monkeypatch):
     「门判定 + 隧道管道」语义：白名单/重绑定门打桩，上游用本地回显
     服务替代真端点（TLS 握手对管道语义无增量，裸 TCP 双向透传即验证）。
     """
-    from loadn_webui.security import net_policy
+    from helmopc_webui.security import net_policy
 
     async def echo(reader, writer):
         try:
@@ -162,9 +162,9 @@ async def test_llm_gateway_no_upstream_503(monkeypatch):
             "http://llm-gw.internal/v1/messages")
         assert r.status_code == 503
         # 2026-12-15 净室实证：空体 503 被引擎当普通 5xx 重试 5 次（空转 64s）——
-        # 配置错要带标记（引擎重试层认它）和人话提示（指到 engines.loadn 段）
+        # 配置错要带标记（引擎重试层认它）和人话提示（指到 engines.helmopc 段）
         assert r.headers.get("x-loadn-config-error") == "no-upstream-credentials"
-        assert "engines.loadn" in r.json()["hint"]
+        assert "engines.helmopc" in r.json()["hint"]
     finally:
         await px.stop()
 
@@ -272,7 +272,7 @@ async def test_tunnel_client_gone_upstream_closed(proxy, monkeypatch):
     对赌：旧「双向 EOF」语义下，上游（模拟 nginx keepalive 静默）不主动
     FIN，隧道永挂——上游侧 close 事件永不来，用例超时失败。
     """
-    from loadn_webui.security import net_policy
+    from helmopc_webui.security import net_policy
 
     upstream_closed = asyncio.Event()
 
@@ -335,7 +335,7 @@ async def test_tunnel_idle_watchdog_reaps_dead_tunnel(proxy, monkeypatch):
     连接，close() 不再产生网络事件，烂对端侧无法感知——「fd 已释放」
     这一被测事实只能从持有一侧（egress）断言。
     """
-    from loadn_webui.security import net_policy
+    from helmopc_webui.security import net_policy
 
     monkeypatch.setattr(egress_proxy, "_TUNNEL_IDLE_S", 0.5)
     upstream_closed = asyncio.Event()

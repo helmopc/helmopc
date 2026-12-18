@@ -15,7 +15,7 @@ import sqlite3
 
 import pytest
 
-from loadn_webui import params as params_mod
+from helmopc_webui import params as params_mod
 
 
 # ---------------------------------------------------------------- 校验单元
@@ -56,7 +56,7 @@ def test_validate_rejects(body, msg):
 
 
 def test_effective_zero_sentinels():
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
     prof = profile_mod.get("researcher")
     # 覆盖优先；0 哨兵 → None（不限制/禁用轮换——PATCH null 语义是「清除」，
     # 这两个态只能用 0 表达）
@@ -81,8 +81,8 @@ def test_load_fail_open():
 # ---------------------------------------------------------------- 迁移
 def test_schema_rev3_migration(tmp_path, monkeypatch):
     """旧结构库（rev2：无 params_json）→ conn() 打开即补列 + kv 记版本 3。"""
-    from loadn_webui import db as db_mod
-    from loadn_webui.config import PATHS
+    from helmopc_webui import db as db_mod
+    from helmopc_webui.config import PATHS
     db_path = tmp_path / "old.db"
     monkeypatch.setitem(PATHS, "db", db_path)
     c = sqlite3.connect(db_path)
@@ -112,7 +112,7 @@ async def test_patch_params_roundtrip_and_clear(client):
     r = await client.post("/api/sessions", json={"title": "参数面板"})
     sid = r.json()["session"]["id"]
     d = (await client.get(f"/api/sessions/{sid}")).json()
-    from loadn_webui import profile as profile_mod
+    from helmopc_webui import profile as profile_mod
     prof = profile_mod.get(d["profile"])
     assert d["params"] == {}
     assert d["params_effective"] == d["params_profile"] == params_mod.defaults(prof)

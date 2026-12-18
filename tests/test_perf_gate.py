@@ -20,7 +20,7 @@ pytestmark = [pytest.mark.coverage("quality.perf")]
 
 REPO = Path(__file__).resolve().parent.parent
 PY = sys.executable
-ENV = {**os.environ, "LOADN_PROVIDER": "fake",
+ENV = {**os.environ, "HELMOPC_PROVIDER": "fake",
        "PYTHONDONTWRITEBYTECODE": "1"}
 
 
@@ -38,7 +38,7 @@ def test_engine_cold_import_budget():
 
 def test_platform_cold_import_budget():
     """平台 import < 2500ms（基线 334ms×7——挡 FastAPI 装配退化）。"""
-    dt = _import_ms("import loadn_webui.api.app")
+    dt = _import_ms("import helmopc_webui.api.app")
     assert dt < 2500, f"平台冷启动 {dt:.0f}ms（预算 2500ms）"
 
 
@@ -46,8 +46,8 @@ async def test_fake_turn_roundtrip_budget(tmp_path):
     """ScriptedProvider 3 事件（工具轮+文本轮）全链 < 300ms（无网络纯 Python 路径——
     挡 loop 装配/replay/记账的循环退化；基线 ~30ms×10）。"""
     import tests.helpers as H
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.session import SessionManager
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.session import SessionManager
 
     rounds = [H.tool_round("t1", "Echo", {"msg": "x"}),
               H.tool_round("t2", "Echo", {"msg": "y"}),
@@ -66,7 +66,7 @@ async def test_fake_turn_roundtrip_budget(tmp_path):
 async def test_context_assembly_budget(tmp_path, monkeypatch):
     """ContextAssembler 8 节组装 < 60ms（基线 ~5ms×10——挡 env 树/链扫描
     退化为整仓遍历）。"""
-    from loadn.core.context import ContextAssembler
+    from helmopc.core.context import ContextAssembler
     for i in range(40):                      # 小树即可量级判定
         (tmp_path / f"f{i}.py").write_text("x = 1\n", encoding="utf-8")
     sub = tmp_path / "pkg"
@@ -83,8 +83,8 @@ async def test_context_assembly_budget(tmp_path, monkeypatch):
 def test_audit_chain_verify_budget(tmp_path, monkeypatch):
     """审计链 1000 行校验 < 400ms（基线 ~20ms×20——挡哈希链退化为
     全表重算×N；月分表后单次校验只碰当月）。"""
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(tmp_path))
-    from loadn_webui.security import audit as audit_mod
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(tmp_path))
+    from helmopc_webui.security import audit as audit_mod
     for i in range(1000):
         audit_mod.audit("anomaly", {"what": "perf-probe", "i": i})
     t0 = time.perf_counter()

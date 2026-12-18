@@ -9,15 +9,15 @@ import json
 
 import pytest
 
-from loadn_webui.security import policy
+from helmopc_webui.security import policy
 
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("LOADN_WEBUI_HOME", str(home))
-    monkeypatch.setenv("LOADN_HOME", str(home / "engine"))
+    monkeypatch.setenv("HELMOPC_WEBUI_HOME", str(home))
+    monkeypatch.setenv("HELMOPC_HOME", str(home / "engine"))
     return home
 
 

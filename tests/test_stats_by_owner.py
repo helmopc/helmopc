@@ -40,7 +40,7 @@ async def test_by_owner_named_user_bucket(client, ws_root, monkeypatch):
     测试卫生：结束时清掉自造的 users/sessions/turns 行——users 残留会破坏
     e2e_ui conftest 的「首跑 /api/auth/setup」前提（已有账号体系→403）。
     """
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     sid = "sess-byowner-test-1"
     try:
         # 直接在库内造一个有主会话 + turn（绕开完整登录流——归属是本测焦点）

@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 import tests.helpers as H
-from loadn.core.loop import AgentCore, LoopSettings
-from loadn.core.session import SessionManager
-from loadn.tools.base import ToolError
+from helmopc.core.loop import AgentCore, LoopSettings
+from helmopc.core.session import SessionManager
+from helmopc.tools.base import ToolError
 
 
 # ---------------------------------------------------------------- fake server
@@ -63,7 +63,7 @@ def _fat_spec(name: str) -> dict:
 
 async def _discover(monkeypatch, tmp_path: Path, servers: dict[str, list[str]],
                     *, fat: bool = False, threshold: int | None = None):
-    import loadn.mcp.client as mc
+    import helmopc.mcp.client as mc
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".mcp.json").write_text(json.dumps(
         {"mcpServers": {n: {"type": "stdio", "command": "x"}
@@ -76,7 +76,7 @@ async def _discover(monkeypatch, tmp_path: Path, servers: dict[str, list[str]],
 
     monkeypatch.setattr(mc, "StdioMCPConnection", factory)
     if threshold is not None:
-        monkeypatch.setenv("LOADN_MCP_LAZY_TOOL_THRESHOLD", str(threshold))
+        monkeypatch.setenv("HELMOPC_MCP_LAZY_TOOL_THRESHOLD", str(threshold))
     tools, deferred, live = await mc.discover(tmp_path)
     return tools, deferred, live, conns
 
@@ -98,7 +98,7 @@ async def test_threshold_split_and_token_drop(monkeypatch, tmp_path):
     assert len(deferred) == 50 and "mcp__big__t07" in deferred
     assert len(conns) == 2                       # 延迟 server 连接保活（schema 缓存）
     # 载荷对照：旧行为 = 55 工具全量；新行为 = 5 小工具 + ToolSearch 索引
-    from loadn.tools.tool_search import ToolSearchTool
+    from helmopc.tools.tool_search import ToolSearchTool
     old = _payload({**tools, **deferred})
     new_tools = dict(tools)
     new_tools["ToolSearch"] = ToolSearchTool(deferred, new_tools)
@@ -149,8 +149,8 @@ async def test_toolsearch_execute_guards(monkeypatch, tmp_path):
     """物化语义：命中→原地插入 tools + 返回全 schema；未知名/disallow 拒；
     守卫细节（空参/错误列表上限 20/索引行截 80 字/schema 原文不转义/
     read_only——懒加载通道不得放大权限面）。"""
-    from loadn.mcp.client import MCPTool
-    from loadn.tools.tool_search import ToolSearchTool
+    from helmopc.mcp.client import MCPTool
+    from helmopc.tools.tool_search import ToolSearchTool
     conn = _FakeConn("big", [])
     index: dict = {}
     for i in range(22):
@@ -214,7 +214,7 @@ async def test_toolsearch_execute_guards(monkeypatch, tmp_path):
 async def test_loop_materialize_then_call_one_round(monkeypatch, tmp_path):
     """一轮完成：模型调 ToolSearch（拿 schema）→ 同轮直接调真工具成功；
     result 事件带 mcp_deferred 观测字段。"""
-    from loadn.tools.tool_search import ToolSearchTool
+    from helmopc.tools.tool_search import ToolSearchTool
     _, deferred, _, conns = await _discover(
         monkeypatch, tmp_path, {"big": [f"t{i:02d}" for i in range(30)]})
     big = conns["big"]
@@ -264,8 +264,8 @@ async def test_build_wires_toolsearch_and_disallow_prefilter(tmp_path, monkeypat
     """build 全链：延迟非空才注册 ToolSearch（空索引不注册）+ AgentCore 带
     索引；disallow 对三面生效——非延迟工具不注入、延迟名不进索引（enum
     不可见）、ToolSearch 本身可被禁。"""
-    import loadn.mcp.client as mc
-    from loadn.core.build import build_agent
+    import helmopc.mcp.client as mc
+    from helmopc.core.build import build_agent
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".mcp.json").write_text(json.dumps(
         {"mcpServers": {"big": {"type": "stdio", "command": "x"},
@@ -339,7 +339,7 @@ async def test_repair_known_tools_include_deferred(tmp_path, monkeypatch):
                      session=session, cwd=tmp_path,
                      settings=LoopSettings(max_turns=1),
                      mcp_deferred=deferred)
-    from loadn.core import tool_repair as tr
+    from helmopc.core import tool_repair as tr
     seen: dict = {}
     orig = tr.try_repair
 

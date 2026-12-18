@@ -1,7 +1,7 @@
 #!/bin/bash
 # loadn-ops：ops 命令 wrapper——优先 current venv，坏则回落 previous（L3 自救）
 set -eu
-DEPLOY=/opt/loadn
+DEPLOY=${HELMOPC_DEPLOY_ROOT:-/opt/helmopc}; [ -d "$DEPLOY" ] || DEPLOY=/opt/loadn   # 改名迁移：新根优先、旧根兜底
 PY="$DEPLOY/current/.venv/bin/python"
 if [ ! -x "$PY" ]; then
     PREV=$(python3 -c "

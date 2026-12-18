@@ -42,5 +42,5 @@ EOF
     echo "[loadn-vm-start] 首启 config 已生成（token 见 $DATA/config.yaml）"
 fi
 
-exec /opt/loadn/current/.venv/bin/python -m loadn_webui serve \
+exec /opt/loadn/current/.venv/bin/python -m helmopc_webui serve \
     --host 0.0.0.0 --port "${LOADN_PORT:-8792}"

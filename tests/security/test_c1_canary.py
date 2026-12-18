@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from loadn_webui.security import canary
+from helmopc_webui.security import canary
 
 pytestmark = [pytest.mark.coverage("sec.c1")]
 
@@ -64,7 +64,7 @@ def test_registry_json_shape(tmp_path):
 
 
 def test_lock_session_writes_marker(tmp_path, monkeypatch):
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "run", tmp_path / "run")
     canary.lock_session("sess-lock", "canary 外渗")
     marker = tmp_path / "run" / "locked" / "sess-lock"
@@ -74,7 +74,7 @@ def test_lock_session_writes_marker(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- M1 突变补测
 def test_is_locked_empty_marker_still_locked(monkeypatch, tmp_path):
     """空标记文件仍算锁定（read_text() or "locked" 的 fallback 对赌）。"""
-    from loadn_webui.config import PATHS
+    from helmopc_webui.config import PATHS
     monkeypatch.setitem(PATHS, "run", tmp_path / "run")
     d = tmp_path / "run" / "locked"
     d.mkdir(parents=True)

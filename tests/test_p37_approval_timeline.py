@@ -17,7 +17,7 @@ from pathlib import Path
 
 def _write_transcript(sid: str, events: list[dict]) -> None:
     import os
-    home = Path(os.environ["LOADN_HOME"])
+    home = Path(os.environ["HELMOPC_HOME"])
     p = home / "sessions" / sid
     p.mkdir(parents=True, exist_ok=True)
     (p / "transcript.jsonl").write_text(
@@ -32,7 +32,7 @@ def _ev(type_: str, payload: dict) -> dict:
 
 # ---------------------------------------------------------------- 引擎面
 def test_mark_compact_tokens_cropped(tmp_path):
-    from loadn.core.session import SessionManager
+    from helmopc.core.session import SessionManager
     sess = SessionManager.create(tmp_path, home=tmp_path / "home")
     sess.mark_compact("摘要第一行\n细节", tokens_cropped=12_345)
     sess.mark_compact("无裁量的压缩")                     # None → 省略键
@@ -43,8 +43,8 @@ def test_mark_compact_tokens_cropped(tmp_path):
 
 
 async def test_compactor_dropped_tokens_estimate():
-    from loadn.core.compactor import Compactor
-    from loadn.types import Message, TextBlock
+    from helmopc.core.compactor import Compactor
+    from helmopc.types import Message, TextBlock
 
     class _Boom:
         async def chat(self, *a, **kw):                 # 摘要必失败→fallback

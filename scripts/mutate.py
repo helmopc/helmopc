@@ -3,7 +3,7 @@
 
 用法：
   python scripts/mutate.py --targets security      # 按组跑（见 GROUPS）
-  python scripts/mutate.py --files loadn_webui/policy.py  # 按文件跑
+  python scripts/mutate.py --files helmopc_webui/policy.py  # 按文件跑
   python scripts/mutate.py --resume reports/mutate-<id>.json
 
 设计：
@@ -33,15 +33,15 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 def resolve_interpreter(repo: Path | None = None) -> str:
-    """跑测试用的解释器：LOADN_MUT_PY > 仓内 .venv > 当前解释器（sys.executable）。
+    """跑测试用的解释器：HELMOPC_MUT_PY > 仓内 .venv > 当前解释器（sys.executable）。
 
     CI 没有 .venv（setup-python 直装），而 ci.yml 的突变步骤一直没传
-    LOADN_MUT_PY——旧缺省硬指向不存在的 .venv/bin/python，首个基线就
+    HELMOPC_MUT_PY——旧缺省硬指向不存在的 .venv/bin/python，首个基线就
     FileNotFoundError，被步骤里的 `|| true` 吞掉后门禁读不到报告：定时突变门
     自 2026-09-26 引入起 11/11 红、从未产出过一份报告（2026-12-17 定因：
     两次定时 run 的 mutation job 都只跑了 16–20 秒）。当前解释器就是装了
     [dev] 依赖、正在跑本脚本的那个——拿它兜底。"""
-    env = os.environ.get("LOADN_MUT_PY")
+    env = os.environ.get("HELMOPC_MUT_PY")
     if env:
         return env
     venv_py = (repo or REPO) / ".venv" / "bin" / "python"
@@ -53,38 +53,38 @@ PY = resolve_interpreter()
 # ---------------------------------------------------------------- 目标组
 GROUPS: dict[str, list[str]] = {
     "security": [
-        "loadn_webui/security/policy.py",
-        "loadn_webui/security/approve.py",
-        "loadn_webui/security/vault.py",
+        "helmopc_webui/security/policy.py",
+        "helmopc_webui/security/approve.py",
+        "helmopc_webui/security/vault.py",
         "loadn/truststore.py",
-        "loadn_webui/security/canary.py",
-        "loadn_webui/security/net_policy.py",
+        "helmopc_webui/security/canary.py",
+        "helmopc_webui/security/net_policy.py",
         "loadn/bash_policy.py",
     ],
     "writetools": [
-        "loadn/tools/edit.py",
-        "loadn/tools/write.py",
-        "loadn/tools/multiedit.py",
-        "loadn/core/turn_diff.py",
-        "loadn/core/autocommit.py",
-        "loadn/core/autolint.py",
+        "helmopc/tools/edit.py",
+        "helmopc/tools/write.py",
+        "helmopc/tools/multiedit.py",
+        "helmopc/core/turn_diff.py",
+        "helmopc/core/autocommit.py",
+        "helmopc/core/autolint.py",
     ],
     "sandbox": [
-        "loadn_webui/security/sandbox.py",
-        "loadn_webui/security/egress_proxy.py",
-        "loadn_webui/security/egress_grants.py",
+        "helmopc_webui/security/sandbox.py",
+        "helmopc_webui/security/egress_proxy.py",
+        "helmopc_webui/security/egress_grants.py",
     ],
     "session": [
-        "loadn/core/session.py",
-        "loadn/core/hooks.py",
-        "loadn/transport/daemon.py",
+        "helmopc/core/session.py",
+        "helmopc/core/hooks.py",
+        "helmopc/transport/daemon.py",
     ],
 }
 
 # 文件 → 窄测试集（杀死该文件变异的最小充分集；映射缺失=跑该文件
 # 同名 test_* 的启发式——本 runner 只接受显式映射，防全量慢）
 TARGET_TESTS: dict[str, list[str]] = {
-    "loadn_webui/security/policy.py": [
+    "helmopc_webui/security/policy.py": [
         "tests/security/test_a1_blocklist.py",
         "tests/security/test_a5_bash_policy.py",
         "tests/security/test_a6_policy_amend.py",
@@ -95,18 +95,18 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_egress_align.py",
         "tests/security/test_heredoc_code.py",
     ],
-    "loadn_webui/security/approve.py": [
+    "helmopc_webui/security/approve.py": [
         "tests/security/test_a3_approvals.py",
         "tests/security/test_a3_cli_wiring.py",
         "tests/security/test_guard_negatives.py",
         "tests/test_w0_security.py",
     ],
-    "loadn_webui/security/vault.py": [
+    "helmopc_webui/security/vault.py": [
         "tests/test_vault.py",
         "tests/security/test_e2_audit_chain.py",
         "tests/test_settings_admin.py",   # svc: 密钥白名单/清理用例在此
     ],
-    "loadn_webui/cli.py": [
+    "helmopc_webui/cli.py": [
         "tests/security/test_a3_cli_wiring.py",
         "tests/security/test_a3_approvals.py",
         "tests/test_vault.py",
@@ -115,10 +115,10 @@ TARGET_TESTS: dict[str, list[str]] = {
     "loadn/truststore.py": [
         "tests/security/test_b5_trust_gate.py",
     ],
-    "loadn_webui/security/canary.py": [
+    "helmopc_webui/security/canary.py": [
         "tests/security/test_c1_canary.py",
     ],
-    "loadn_webui/security/net_policy.py": [
+    "helmopc_webui/security/net_policy.py": [
         "tests/security/test_a7_net_policy.py",
         "tests/test_egress_align.py",
     ],
@@ -127,69 +127,69 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/security/test_a6_policy_amend.py",
         "tests/security/test_bashpol_gates.py",
     ],
-    "loadn/tools/edit.py": [
+    "helmopc/tools/edit.py": [
         "tests/security/test_guard_negatives.py",
         "tests/test_file_mutex.py",
         "tests/test_turn_diff.py",
     ],
-    "loadn/tools/write.py": [
+    "helmopc/tools/write.py": [
         "tests/security/test_guard_negatives.py",
         "tests/test_file_mutex.py",
         "tests/test_turn_diff.py",
     ],
-    "loadn/tools/multiedit.py": [
+    "helmopc/tools/multiedit.py": [
         "tests/test_file_mutex.py",
         "tests/test_multiedit_units.py",
     ],
-    "loadn/core/turn_diff.py": [
+    "helmopc/core/turn_diff.py": [
         "tests/test_turn_diff.py",
     ],
-    "loadn/core/autocommit.py": [
+    "helmopc/core/autocommit.py": [
         "tests/test_autocommit.py",
     ],
-    "loadn/core/autolint.py": [
+    "helmopc/core/autolint.py": [
         "tests/test_autolint.py",
     ],
-    "loadn_webui/security/sandbox.py": [
+    "helmopc_webui/security/sandbox.py": [
         "tests/security/test_d1_sandbox.py",
         "tests/test_sandbox_units.py",
         "tests/test_egress_align.py",
         "tests/test_egress_balance.py",
     ],
-    "loadn_webui/security/egress_proxy.py": [
+    "helmopc_webui/security/egress_proxy.py": [
         "tests/test_egress_units.py",
         "tests/test_egress_ask.py",
         "tests/test_egress_align.py",
         "tests/test_egress_balance.py",
         "tests/test_egress_gates.py",
     ],
-    "loadn_webui/security/egress_grants.py": [
+    "helmopc_webui/security/egress_grants.py": [
         "tests/test_egress_balance.py",
         "tests/test_egress_ask.py",
         "tests/test_egress_gates.py",
     ],
-    "loadn/core/session.py": [
+    "helmopc/core/session.py": [
         "tests/test_t9_units.py",
         "tests/test_session_eng.py",
         "tests/test_m4_units.py",
     ],
-    "loadn/core/hooks.py": [
+    "helmopc/core/hooks.py": [
         "tests/test_hooks_ext_cmds.py",
         "tests/test_ext.py",
         "tests/test_m4_units.py",
     ],
-    "loadn/transport/daemon.py": [
+    "helmopc/transport/daemon.py": [
         "tests/test_transport_units.py",
         "tests/test_daemon.py",
         "tests/test_m4_units.py",
     ],
     # ---- M6 功能批（2026-09-27 起：断言强度验证——行覆盖高≠杀伤力）
-    "loadn/core/compactor.py": [
+    "helmopc/core/compactor.py": [
         "tests/test_loop.py",
         "tests/test_p37_approval_timeline.py",
         "tests/test_compactor_units.py",
     ],
-    "loadn/core/memory.py": [
+    "helmopc/core/memory.py": [
         "tests/test_memory.py",
         "tests/test_m6a_units.py",
     ],
@@ -197,32 +197,32 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_memory.py",
         "tests/test_memory_ui.py",
     ],
-    "loadn_webui/api/routes/memory.py": [
+    "helmopc_webui/api/routes/memory.py": [
         "tests/test_memory_ui.py",
     ],
-    "loadn_webui/api/routes/activity.py": [
+    "helmopc_webui/api/routes/activity.py": [
         "tests/test_activity.py",
     ],
-    "loadn_webui/integrations/channels.py": [
+    "helmopc_webui/integrations/channels.py": [
         "tests/test_channels.py",
     ],
-    "loadn_webui/security/target_policy.py": [
+    "helmopc_webui/security/target_policy.py": [
         "tests/test_target_policy.py",
     ],
-    "loadn_webui/routines.py": [
+    "helmopc_webui/routines.py": [
         "tests/test_routines.py",
     ],
     "loadn/consolidate.py": [
         "tests/test_consolidate.py",
     ],
-    "loadn/cli/memory_cli.py": [
+    "helmopc/cli/memory_cli.py": [
         "tests/test_memory.py",
     ],
-    "loadn/core/tool_repair.py": [
+    "helmopc/core/tool_repair.py": [
         "tests/test_tool_repair.py",
         "tests/test_m6a_units.py",
     ],
-    "loadn/core/skills.py": [
+    "helmopc/core/skills.py": [
         "tests/security/test_b6_skills_lock.py",
         "tests/test_context_sections.py",
     ],
@@ -230,53 +230,53 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/security/test_b6_skills_lock.py",
         "tests/test_admin.py",
     ],
-    "loadn/core/context.py": [
+    "helmopc/core/context.py": [
         "tests/test_context_sections.py",
         "tests/test_permissions_context.py",
         "tests/test_prompt_variants.py",
         "tests/test_m6a_units.py",
     ],
-    "loadn/providers/anthropic.py": [
+    "helmopc/providers/anthropic.py": [
         "tests/test_providers_anthropic.py",
         "tests/test_fingerprint.py",
         "tests/test_m6c_units.py",
     ],
-    "loadn/providers/openai_compat.py": [
+    "helmopc/providers/openai_compat.py": [
         "tests/test_providers_openai.py",
         "tests/test_m6c_units.py",
     ],
-    "loadn/providers/cassette.py": [
+    "helmopc/providers/cassette.py": [
         "tests/test_cassette.py",
         "tests/test_m6c_units.py",
     ],
-    "loadn/tools/bash.py": [
+    "helmopc/tools/bash.py": [
         "tests/test_tools_bash.py",
         "tests/test_task_registry.py",
         "tests/test_task_timeout.py",
     ],
-    "loadn/tools/grep.py": [
+    "helmopc/tools/grep.py": [
         "tests/test_tools_search.py",
         "tests/test_grep_capability.py",
         "tests/test_m6d_units.py",
     ],
     # 2026-12-15 体检：这两个模块此前无映射（探针：webfetch 11/24、channels_admin 3/19），
     # 补 rigor 套件后 24/24、19/19——映射进真仓，后续变异审计可直接扫到。
-    "loadn/tools/webfetch.py": [
+    "helmopc/tools/webfetch.py": [
         "tests/test_webfetch_rigor.py",
         "tests/test_tools_search.py",
     ],
-    "loadn_webui/api/routes/channels_admin.py": [
+    "helmopc_webui/api/routes/channels_admin.py": [
         "tests/test_channels_admin_rigor.py",
         "tests/test_channels.py",
     ],
-    "loadn/tools/read.py": [
+    "helmopc/tools/read.py": [
         "tests/test_tools_files.py",
         "tests/test_m6d_units.py",
     ],
-    "loadn/tools/interactive.py": [
+    "helmopc/tools/interactive.py": [
         "tests/test_tools_interactive.py",
     ],
-    "loadn/core/subagent.py": [
+    "helmopc/core/subagent.py": [
         "tests/test_team_flow_fixes.py",   # team_task 校验/依赖提示/评审角色透传（2026-12-16）
         "tests/test_subagent_custom.py",
         "tests/test_subagent_streamjson.py",
@@ -285,7 +285,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_task_timeout.py",
         "tests/test_task_timeout_config.py",
     ],
-    "loadn_webui/engine.py": [
+    "helmopc_webui/engine.py": [
         "tests/test_w0_security.py",
         "tests/test_engine_switch.py",
         "tests/test_rotation_anchor.py",
@@ -297,13 +297,13 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_fresh_install.py",       # 未配端点秒拒 / 报错气泡指路 / _turn_model quiet
     ],
     # ---- PERF-1：sessions 列表热路径（连接短路/批量函数/owner 下推/续期节流）
-    "loadn_webui/db.py": [
+    "helmopc_webui/db.py": [
         "tests/test_team_flow_fixes.py",   # rev28 agent_runs 重建表迁移（2026-12-16）
         "tests/test_perf_sessions.py",
         "tests/test_session_eng.py",
         "tests/test_target_policy.py",
     ],
-    "loadn_webui/security/userauth.py": [
+    "helmopc_webui/security/userauth.py": [
         "tests/test_perf_sessions.py",
         "tests/test_admin_tasks.py",
         # 多用户收口（2026-12-12）：filter_owned / token_grace_active / has_users /
@@ -312,105 +312,105 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_w0_security.py",
     ],
     # ---- PERF-2：messages 冷归档（冷判定守卫/事务边界/回源/purge）
-    "loadn_webui/archive.py": [
+    "helmopc_webui/archive.py": [
         "tests/test_perf_archive.py",
     ],
     # ---- PERF-5：audit 冻结月表导出（archive_months 段）
-    "loadn_webui/security/audit.py": [
+    "helmopc_webui/security/audit.py": [
         "tests/test_perf_audit_arch.py",
         "tests/security/test_e2_audit_chain.py",
     ],
     # ---- PERF-3/4：每日维护（窗口/游标守卫/VACUUM 周度）+文件层 retention
-    "loadn_webui/maintenance.py": [
+    "helmopc_webui/maintenance.py": [
         "tests/test_perf_maint.py",
         "tests/test_perf_files.py",
     ],
     # ---- 执行域门 argv 直通层（第 4 起实证 2026-10-10）
-    "loadn/cli/main.py": [
+    "helmopc/cli/main.py": [
         "tests/test_cli_main_units.py",
         "tests/contract/test_contract_loadn.py",
         "tests/test_task_timeout_config.py",
     ],
-    "loadn/core/permissions.py": [
+    "helmopc/core/permissions.py": [
         "tests/test_permissions_context.py",
         "tests/test_exec_domain_gate.py",
         "tests/test_loop.py",
         "tests/security/test_a6_policy_amend.py",
         "tests/test_plan_readonly_parity.py",
     ],
-    "loadn/tools/base.py": [
+    "helmopc/tools/base.py": [
         "tests/test_loop.py",
         "tests/test_task_timeout_config.py",
         "tests/test_mcp_lazy.py",
         "tests/test_file_mutex.py",
     ],
-    "loadn_webui/engines/loadn.py": [
+    "helmopc_webui/engines/loadn.py": [
         "tests/test_engines.py",
         "tests/contract/test_contract_loadn.py",
         "tests/test_exec_domain_gate.py",
         "tests/test_task_timeout_config_webui.py",
     ],
-    "loadn_webui/engines/claude.py": [
+    "helmopc_webui/engines/claude.py": [
         "tests/test_engines.py",
         "tests/contract/test_contract_loadn.py",
         "tests/test_exec_domain_gate.py",
     ],
-    "loadn_webui/integrations/subtask.py": [
+    "helmopc_webui/integrations/subtask.py": [
         "tests/test_subtask_tag.py",
     ],
-    "loadn_webui/profile.py": [
+    "helmopc_webui/profile.py": [
         "tests/test_task_timeout_config_webui.py",   # 收敛四键读取/缺省（此前映射缺席）
         "tests/test_admin.py",
     ],
-    "loadn_webui/claude_runner.py": [
+    "helmopc_webui/claude_runner.py": [
         "tests/test_w0_security.py",
         "tests/test_runner_units.py",
         "tests/test_task_timeout_config.py",
         "tests/test_adoption.py",            # 收养路径（supervise_adopted / _err_tail）
     ],
     # ---- M7 平台面批（2026-09-28 起）
-    "loadn/mcp/client.py": [
+    "helmopc/mcp/client.py": [
         "tests/test_mcp_stdio_units.py",
         "tests/test_mcp_http.py",
         "tests/test_mcp_oauth.py",
         "tests/test_mcp_lazy.py",
     ],
-    "loadn/tools/tool_search.py": [
+    "helmopc/tools/tool_search.py": [
         "tests/test_mcp_lazy.py",
     ],
-    "loadn/core/build.py": [
+    "helmopc/core/build.py": [
         "tests/test_mcp_lazy.py",
         "tests/test_ext.py",
         "tests/test_task_timeout_config.py",
     ],
-    "loadn_webui/integrations/lsp_host.py": [
+    "helmopc_webui/integrations/lsp_host.py": [
         "tests/test_lsp_host.py",
         "tests/test_lsp_session_units.py",
     ],
-    "loadn_webui/integrations/resources.py": [
+    "helmopc_webui/integrations/resources.py": [
         "tests/test_resources.py",
     ],
-    "loadn/tui.py": [
+    "helmopc/tui.py": [
         "tests/test_tui_units.py",
     ],
-    "loadn_webui/artifacts.py": [
+    "helmopc_webui/artifacts.py": [
         "tests/test_artifacts_units.py",
         "tests/test_e2e.py",
     ],
-    "loadn_webui/integrations/codemode_mcp.py": [
+    "helmopc_webui/integrations/codemode_mcp.py": [
         "tests/test_codemode_stdio_units.py",
     ],
-    "loadn_webui/integrations/browser_mcp.py": [
+    "helmopc_webui/integrations/browser_mcp.py": [
         "tests/test_browser_units.py",
         "tests/security/test_browser_cua.py",
         "tests/test_browser_vision.py",
     ],
-    "loadn_webui/engines/opencode.py": [
+    "helmopc_webui/engines/opencode.py": [
         "tests/test_engines.py",
         "tests/test_adoption.py",
     ],
     # api/routes/ 按域拆包（v0.6.12）——各域窄集；_common/__init__ 吃全量旧集
-    "loadn_webui/api/routes/_common.py": [
+    "helmopc_webui/api/routes/_common.py": [
         "tests/test_w0_security.py",
         "tests/test_owner_visibility.py",      # _category_visible_or_404
         "tests/test_admin.py",
@@ -418,40 +418,40 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_attachments.py",
         "tests/test_m7b_units.py",
     ],
-    "loadn_webui/api/routes/__init__.py": [
+    "helmopc_webui/api/routes/__init__.py": [
         "tests/test_w0_security.py",
         "tests/test_m7b_units.py",
     ],
-    "loadn_webui/api/routes/skills.py": ["tests/test_admin.py"],
-    "loadn_webui/hooks.py": [
+    "helmopc_webui/api/routes/skills.py": ["tests/test_admin.py"],
+    "helmopc_webui/hooks.py": [
         "tests/test_webhooks.py",
     ],
-    "loadn_webui/api/routes/hooks.py": [
+    "helmopc_webui/api/routes/hooks.py": [
         "tests/test_webhooks.py",
         "tests/test_owner_visibility.py",     # 列表属主过滤（整行含触发 token）
     ],
-    "loadn_webui/skills.py": [
+    "helmopc_webui/skills.py": [
         "tests/test_admin.py",
         "tests/security/test_b6_skills_lock.py",
         "tests/test_opc_bootstrap.py",        # _writable_root 排除内置目录 + available() 列内置
     ],
-    "loadn_webui/opc_bootstrap.py": ["tests/test_opc_bootstrap.py", "tests/test_team_review.py"],   # OPC 技能同步/角色补齐/duty 回填
-    "loadn_webui/org.py": [                   # 此前无映射（盲区）：种子/绑定/def 同步
+    "helmopc_webui/opc_bootstrap.py": ["tests/test_opc_bootstrap.py", "tests/test_team_review.py"],   # OPC 技能同步/角色补齐/duty 回填
+    "helmopc_webui/org.py": [                   # 此前无映射（盲区）：种子/绑定/def 同步
         "tests/test_org.py", "tests/test_dw_engine.py", "tests/test_dw_bind.py",
         "tests/test_opc_bootstrap.py", "tests/test_team_review.py",   # 对齐白名单/派发账/执行面三键
         "tests/test_team_flow_fixes.py",   # 派发账幂等键 rev28 / running ended_at / 评审时效 / 孤儿清理
     ],
-    "loadn_webui/api/routes/team.py": ["tests/test_team_review.py", "tests/test_team_flow_fixes.py"],   # 看板/时间线/日历（本地归日、from 别名、列表形态）
-    "loadn/core/team_gate.py": ["tests/test_team_review.py"],        # 团队完工门五形态
-    "loadn/core/handoff.py": ["tests/test_team_review.py", "tests/test_opc_bootstrap.py"],
-    "loadn/core/team_task.py": ["tests/test_team_review.py", "tests/test_team_flow_fixes.py"],   # 任务单工具 + 派单联动状态机
-    "loadn/core/agent_defs.py": ["tests/test_subagent_custom.py", "tests/test_dw_bind.py",
+    "helmopc_webui/api/routes/team.py": ["tests/test_team_review.py", "tests/test_team_flow_fixes.py"],   # 看板/时间线/日历（本地归日、from 别名、列表形态）
+    "helmopc/core/team_gate.py": ["tests/test_team_review.py"],        # 团队完工门五形态
+    "helmopc/core/handoff.py": ["tests/test_team_review.py", "tests/test_opc_bootstrap.py"],
+    "helmopc/core/team_task.py": ["tests/test_team_review.py", "tests/test_team_flow_fixes.py"],   # 任务单工具 + 派单联动状态机
+    "helmopc/core/agent_defs.py": ["tests/test_subagent_custom.py", "tests/test_dw_bind.py",
                                  "tests/test_team_review.py"],
-    "loadn_webui/api/routes/tools.py": ["tests/test_admin.py"],
-    "loadn_webui/api/routes/settings.py": ["tests/test_settings.py", "tests/test_settings_admin.py"],
-    "loadn_webui/api/routes/projects.py": ["tests/test_projects.py",
+    "helmopc_webui/api/routes/tools.py": ["tests/test_admin.py"],
+    "helmopc_webui/api/routes/settings.py": ["tests/test_settings.py", "tests/test_settings_admin.py"],
+    "helmopc_webui/api/routes/projects.py": ["tests/test_projects.py",
                                            "tests/test_owner_visibility.py"],
-    "loadn_webui/api/routes/sessions.py": [
+    "helmopc_webui/api/routes/sessions.py": [
         "tests/test_w0_security.py",
         "tests/test_params.py",
         "tests/test_session_eng.py",
@@ -459,19 +459,19 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_owner_visibility.py",      # 分类落位可见性守卫
         "tests/test_fresh_install.py",         # first_message 路径的未配端点秒拒
     ],
-    "loadn_webui/api/routes/turns.py": ["tests/test_session_eng.py", "tests/test_steer.py",
+    "helmopc_webui/api/routes/turns.py": ["tests/test_session_eng.py", "tests/test_steer.py",
                                        "tests/test_fresh_install.py"],
-    "loadn_webui/api/routes/admin.py": [
+    "helmopc_webui/api/routes/admin.py": [
         "tests/test_admin.py",
         "tests/test_w0_security.py",
         "tests/test_vault.py",
         "tests/test_owner_visibility.py",      # /admin/tasks 属主下推严格等值
     ],
-    "loadn_webui/api/routes/approvals.py": [
+    "helmopc_webui/api/routes/approvals.py": [
         "tests/test_w0_security.py",
         "tests/test_p37_approval_timeline.py",
     ],
-    "loadn_webui/api/routes/schedules.py": ["tests/test_scheduler.py",
+    "helmopc_webui/api/routes/schedules.py": ["tests/test_scheduler.py",
                                              "tests/test_owner_visibility.py",
                                              "tests/test_m7b_units.py",
                                              # 2026-12-13 补映射：PATCH goal 校验/落库在
@@ -481,7 +481,7 @@ TARGET_TESTS: dict[str, list[str]] = {
                                              "tests/test_dormant_gate.py",
                                              "tests/test_scheduler_survivors.py"],
     # 调度核心（tick/fire/settle/claim/done 保留期/唤醒包装）——此前映射缺席
-    "loadn_webui/scheduler.py": [
+    "helmopc_webui/scheduler.py": [
         "tests/test_scheduler.py",
         "tests/test_goal_contract.py",
         # 2026-12-13 补映射：dormant 门/值守预警在 test_dormant_gate，heartbeat
@@ -490,60 +490,60 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_routines.py",
         "tests/test_scheduler_survivors.py",
     ],
-    "loadn_webui/api/routes/files.py": [
+    "helmopc_webui/api/routes/files.py": [
         "tests/test_archive.py",
         "tests/test_attachments.py",
     ],
-    "loadn_webui/api/routes/artifacts.py": ["tests/test_archive.py"],
-    "loadn_webui/api/routes/stats.py": ["tests/test_stats_cost.py", "tests/test_pricing.py"],
-    "loadn_webui/params.py": [
+    "helmopc_webui/api/routes/artifacts.py": ["tests/test_archive.py"],
+    "helmopc_webui/api/routes/stats.py": ["tests/test_stats_cost.py", "tests/test_pricing.py"],
+    "helmopc_webui/params.py": [
         "tests/test_params.py",
         "tests/test_egress_ask.py",
         "tests/test_model_picker.py",
         "tests/test_task_timeout_config_webui.py",
     ],
-    "loadn_webui/model_picker.py": ["tests/test_model_picker.py", "tests/test_fresh_install.py"],
+    "helmopc_webui/model_picker.py": ["tests/test_model_picker.py", "tests/test_fresh_install.py"],
     # 2026-12-15 净室复验批：init 文案/单元 User/轮换提示、get_logger 单 handler
-    "loadn_webui/init_cmd.py": ["tests/test_init.py", "tests/test_fresh_install.py"],
-    "loadn_webui/util.py": ["tests/test_fresh_install.py"],
-    "loadn/providers/retry.py": ["tests/test_providers_retry.py"],
-    "loadn_webui/settings_admin.py": [
+    "helmopc_webui/init_cmd.py": ["tests/test_init.py", "tests/test_fresh_install.py"],
+    "helmopc_webui/util.py": ["tests/test_fresh_install.py"],
+    "helmopc/providers/retry.py": ["tests/test_providers_retry.py"],
+    "helmopc_webui/settings_admin.py": [
         "tests/test_settings_admin.py",
         "tests/test_m7_units.py",
         "tests/test_task_timeout_config_webui.py",
     ],
-    "loadn_webui/workspace.py": [
+    "helmopc_webui/workspace.py": [
         "tests/test_egress_align.py",
         "tests/test_admin.py",
         "tests/test_m7_units.py",
         "tests/test_exec_domain_gate.py",
     ],
     # M8 执行域门批（2026-10-09 起）——ops/config 此前映射缺席（假存活面）
-    "loadn_webui/ops.py": [
+    "helmopc_webui/ops.py": [
         "tests/test_ops.py",
         "tests/test_web_ops.py",
         "tests/test_ops_release_gate.py",
     ],
-    "loadn_webui/config.py": [
+    "helmopc_webui/config.py": [
         "tests/test_security_knobs.py",
         "tests/test_settings_admin.py",
         "tests/test_whitelabel_seams.py",
     ],
     # 白标缝批（2026-12-12）——app.py 此前映射缺席；frontend_dist 解析/路由 entry point 挂载
-    "loadn_webui/api/app.py": [
+    "helmopc_webui/api/app.py": [
         "tests/test_team_flow_fixes.py",   # 启动期派发账孤儿清理接线（2026-12-16）
         "tests/test_whitelabel_seams.py",
         "tests/test_w0_security.py",
         "tests/test_fresh_install.py",        # 401 路标 / OpenAPI securitySchemes
     ],
-    "loadn_webui/backup.py": [
+    "helmopc_webui/backup.py": [
         "tests/test_backup.py",
     ],
-    "loadn_webui/security/skill_scan.py": [
+    "helmopc_webui/security/skill_scan.py": [
         "tests/security/test_b_supply_chain.py",
         "tests/test_m7_units.py",
     ],
-    "loadn/core/loop.py": [
+    "helmopc/core/loop.py": [
         "tests/test_loop.py",
         "tests/test_team_review.py",          # Task 组并发/软停/团队门/hook_meta
         "tests/test_memory.py",
@@ -683,7 +683,7 @@ def run_tests(tests: list[str], timeout: float) -> tuple[int, float]:
             [PY, "-B", "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider",
              *tests],
             cwd=REPO, capture_output=True, timeout=timeout,
-            env={**os.environ, "LOADN_PROVIDER": "fake",
+            env={**os.environ, "HELMOPC_PROVIDER": "fake",
                  # 同尺寸变异+同秒 mtime 时陈旧 pyc 不失效（M1-vault 实证）
                  "PYTHONDONTWRITEBYTECODE": "1"})
         _LAST_OUT["txt"] = (r.stdout + r.stderr).decode("utf-8", errors="replace")[-20000:]
@@ -709,7 +709,7 @@ def scan(files: list[str], report_path: Path, from_idx: int = 0,
         # 基线：未变异必须全绿（红基线=测试集本身坏）
         rc, dt = run_tests(tests, BASELINE_TIMEOUT_S)
         if rc == -2:
-            print(f"!! {_LAST_OUT['txt']}——中止扫描（设 LOADN_MUT_PY 指向装了 "
+            print(f"!! {_LAST_OUT['txt']}——中止扫描（设 HELMOPC_MUT_PY 指向装了 "
                   f"测试依赖的解释器，或在仓内建 .venv）")
             break
         if rc != 0:

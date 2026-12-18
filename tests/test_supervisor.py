@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from loadn.supervisor.process import ProcessSupervisor, ProcInfo
+from helmopc.supervisor.process import ProcessSupervisor, ProcInfo
 
 
 @pytest.fixture

@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import pytest
 
-from loadn.tools.base import ToolContext, ToolError
-from loadn.tools.grep import GrepTool
-from loadn.tools.read import ReadTool
+from helmopc.tools.base import ToolContext, ToolError
+from helmopc.tools.grep import GrepTool
+from helmopc.tools.read import ReadTool
 
 
 async def test_grep_pattern_guard_rejects_nonstring(tmp_path):

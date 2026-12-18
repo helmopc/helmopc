@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.config import CONFIG
-from loadn_webui.security import sandbox
+from helmopc_webui.config import CONFIG
+from helmopc_webui.security import sandbox
 
 pytestmark = [
     pytest.mark.skipif(not sandbox.bwrap_available(), reason="bwrap 不可用"),
@@ -29,8 +29,8 @@ pytestmark = [
 def full_stack(client, monkeypatch):
     """沙箱 bwrap + 断网 uds 形态（生产同构）。"""
     monkeypatch.setattr(CONFIG.security, "sandbox", "bwrap")
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     return client
 
 
@@ -52,9 +52,9 @@ async def test_full_stack_user_journey(full_stack, ws_root):
     import shutil as _sh
     import sys as _sys
     from pathlib import Path as _P
-    _bin = _sh.which("loadn") or str(_P(_sys.executable).parent / "loadn")
+    _bin = _sh.which("helmopc") or _sh.which("loadn") or str(_P(_sys.executable).parent / "helmopc")
     if _P(_bin).resolve().parent.parent.parent != \
-            _P(__import__("loadn_webui").__file__).resolve().parent.parent:
+            _P(__import__("helmopc_webui").__file__).resolve().parent.parent:
         pytest.skip("引擎 venv 不在仓库内（spawn bind/import 面外）")
     c = full_stack
 
@@ -86,16 +86,16 @@ async def test_full_stack_user_journey(full_stack, ws_root):
                          json={"text": "坏命令"})).json()["turn"]["id"]
     t2 = await _wait_turn(c, sid2, tid2)
     assert t2["status"] == "done"
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as conn:
         hh = db_mod.get_session(conn, sid2)["claude_session_id"]
-    ts_file = (Path(__import__("os").environ.get("LOADN_HOME")
+    ts_file = (Path(__import__("os").environ.get("HELMOPC_HOME")
                     or Path.home() / ".loadn")
                / "sessions" / hh / "transcript.jsonl")
     assert "policy:block" in ts_file.read_text(encoding="utf-8")
 
     # ── 4. 审批确认码门全链（create→approve 拿码→consume→拒重放）──
-    from loadn_webui.security import approve
+    from helmopc_webui.security import approve
     a = approve.create(sid, "mail_send", {"to": "a@b.c", "subject": "s"})
     d = approve.decide(a["id"], True)
     code = d["code"]
@@ -108,7 +108,7 @@ async def test_full_stack_user_journey(full_stack, ws_root):
     (ws / "notes" / "draft.md").write_text("正文 v1")
     import os
 
-    from loadn_webui.security import policy
+    from helmopc_webui.security import policy
     old = os.getcwd(); os.chdir(ws)
     try:
         policy._snapshot_before_write(str(ws / "notes" / "draft.md"))
@@ -128,7 +128,7 @@ async def test_full_stack_user_journey(full_stack, ws_root):
     await c.post(f"/api/sessions/{sid}/unlock")
 
     # ── 7. 审计链 verify（本旅程全部事件在账且链一致）──
-    from loadn_webui.security import audit as audit_mod
+    from helmopc_webui.security import audit as audit_mod
     assert audit_mod.verify() == []
     for kind in ("permission_decision", "approval_request",
                  "approval_decision", "rollback", "kill_switch"):

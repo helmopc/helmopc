@@ -13,9 +13,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from loadn_webui import db as db_mod
-from loadn_webui.scheduler import Scheduler
-from loadn_webui.util import iso
+from helmopc_webui import db as db_mod
+from helmopc_webui.scheduler import Scheduler
+from helmopc_webui.util import iso
 
 pytestmark = [pytest.mark.coverage("platform.routes"), pytest.mark.coverage("platform.scheduler")]
 
@@ -26,7 +26,7 @@ _ADMIN = {"id": 9100, "role": "admin", "username": "surv-admin"}
 
 def _as(monkeypatch, user) -> None:
     """切换请求通道（同 test_owner_visibility）：None=token 通道，dict=cookie 用户。"""
-    from loadn_webui.security import userauth as ua
+    from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user", lambda _c: user)
 
 
@@ -90,7 +90,7 @@ async def test_patch_schedule_owner_gate_404(client, monkeypatch):
 async def test_delete_system_job_requires_admin(client, monkeypatch):
     """>>> #11/#17：删内置心跳——普通用户 403（不是 404）、admin 200 且 ok 为真；
     admin 删除写永久关闭哨兵。"""
-    from loadn_webui.scheduler import ensure_heartbeat
+    from helmopc_webui.scheduler import ensure_heartbeat
     with db_mod.conn() as c:
         c.execute("DELETE FROM scheduled_jobs WHERE is_system=1")
         c.execute("DELETE FROM kv WHERE key='heartbeat_disabled'")
@@ -174,7 +174,7 @@ async def test_patch_new_session_profile_and_engine_saved(client):
     assert r.status_code == 200, r.text
     jid = r.json()["job"]["id"]
     cases = [({"profile": "auto"}, "auto"), ({"profile": "assistant"}, "assistant"),
-             ({"profile": ""}, None), ({"engine": "loadn"}, "loadn"), ({"engine": ""}, None)]
+             ({"profile": ""}, None), ({"engine": "helmopc"}, "helmopc"), ({"engine": ""}, None)]
     for body, want in cases:
         r = await client.patch(f"/api/schedules/{jid}", json=body)
         assert r.status_code == 200, (body, r.text)
@@ -302,13 +302,13 @@ async def test_new_session_fire_publishes_and_delivers(client):
     assert ev is not None, "job_fired 事件须落在新会话（SSE 面）"
     data = json.loads(ev["data_json"])
     assert data["steered"] is False and data["new_session"] is True
-    from loadn_webui import workspace as ws_mod
+    from helmopc_webui import workspace as ws_mod
     assert (ws_mod.ws_of(new_sid) / "artifacts").is_dir(), "产物目录须建在新会话工作区"
     await _drain(eng)
 
 
 def _RealEngine():
-    from loadn_webui.engine import Engine
+    from helmopc_webui.engine import Engine
     return Engine()
 
 
@@ -341,7 +341,7 @@ def test_wrap_fires_note_only_for_multi_fire():
 def test_goal_ctx_new_session_ignores_backfilled_session(monkeypatch):
     """>>> s3：new_session 类即使回填了 session_id 也不读那个会话的 state.json
     （目标是任务定义的，不是某一轮实例的）。"""
-    from loadn_webui import scheduler as sch
+    from helmopc_webui import scheduler as sch
     monkeypatch.setattr(sch, "read_goal_state", lambda _sid: {"goal": "实例会话的目标"})
     assert sch.goal_ctx_for(_job_dict(kind="new_session", session_id="s-inst")) == {}
     assert sch.goal_ctx_for(_job_dict(kind="message", session_id="s-inst"))["goal"] == "实例会话的目标"
@@ -350,8 +350,8 @@ def test_goal_ctx_new_session_ignores_backfilled_session(monkeypatch):
 async def test_read_goal_state_ignores_wrong_types_keeps_others(client):
     """>>> s6/s32：goal 非字符串 / falsified_routes 非 list → 只跳过该字段，其他字段
     照常读出（and→or 反转：要么整包丢、要么字符串被拆成单字符列表）。"""
-    from loadn_webui import workspace as ws_mod
-    from loadn_webui.scheduler import read_goal_state
+    from helmopc_webui import workspace as ws_mod
+    from helmopc_webui.scheduler import read_goal_state
     sid = await _sid(client, "契约容错")
     ws = ws_mod.ws_of(sid)
     ws.mkdir(parents=True, exist_ok=True)
@@ -363,7 +363,7 @@ async def test_read_goal_state_ignores_wrong_types_keeps_others(client):
 
 def test_parse_when_seconds_and_days_units():
     """>>> s70/s71：`45s` 与 `1d` 两个乘数此前从未被用到（只用过 m/h）。"""
-    from loadn_webui.scheduler import parse_when
+    from helmopc_webui.scheduler import parse_when
     now = datetime(2026, 9, 15, 8, 0, tzinfo=UTC)
     assert parse_when(in_="45s", base=now) == "2026-09-15T08:00:45+00:00"
     assert parse_when(in_="1d", base=now) == "2026-09-16T08:00:00+00:00"
@@ -371,7 +371,7 @@ def test_parse_when_seconds_and_days_units():
 
 async def test_scheduler_start_stop_and_loop(monkeypatch):
     """>>> s13/s36（start 幂等门反转=首启炸）、s14（stop 空停炸）、s15（循环体零执行）。"""
-    from loadn_webui import scheduler as sch
+    from helmopc_webui import scheduler as sch
     monkeypatch.setattr(sch, "CHECK_INTERVAL", 0.01)
     s = sch.Scheduler(None)
     calls: list[int] = []
@@ -397,7 +397,7 @@ async def test_scheduler_start_stop_and_loop(monkeypatch):
 
 def test_get_scheduler_singleton(monkeypatch):
     """>>> s5：首调须新建（is None→is not None 反转=首调返回 None）；之后同一实例。"""
-    from loadn_webui import scheduler as sch
+    from helmopc_webui import scheduler as sch
     monkeypatch.setattr(sch, "SCHEDULER", None)
     a = sch.get_scheduler(None)
     assert isinstance(a, sch.Scheduler) and sch.get_scheduler(None) is a
@@ -407,7 +407,7 @@ def test_get_scheduler_singleton(monkeypatch):
 async def test_resume_await_jobs_skips_non_paused_and_system(client):
     """>>> s35：账上混进非 paused / 系统 job 时须跳过（or→and 反转=全部强制 active，
     系统心跳会被用户回话误恢复、返回数虚高）。"""
-    from loadn_webui.scheduler import resume_await_jobs
+    from helmopc_webui.scheduler import resume_await_jobs
     sid = await _sid(client, "恢复账")
     with db_mod.conn() as c:
         jp = db_mod.create_job(c, session_id=sid, label="等裁决", prompt="x", due_at=iso(), status="paused")
@@ -429,7 +429,7 @@ async def test_resume_await_jobs_skips_non_paused_and_system(client):
 def test_ensure_heartbeat_sentinel_zero_still_creates():
     """>>> s31：哨兵只在值=="1" 时阻止重建；"0"/其它值照建（and→or 反转=有行就
     永久不建）。"""
-    from loadn_webui.scheduler import ensure_heartbeat
+    from helmopc_webui.scheduler import ensure_heartbeat
     with db_mod.conn() as c:
         c.execute("DELETE FROM scheduled_jobs WHERE is_system=1")
         c.execute("DELETE FROM kv WHERE key='heartbeat_disabled'")
@@ -481,7 +481,7 @@ async def test_message_fire_publishes_notifies_and_delivers(client, monkeypatch)
         job = dict(db_mod.get_job(c, jid))
     eng = _FakeEng()
     sent = []
-    monkeypatch.setattr("loadn_webui.integrations.notify.fire",
+    monkeypatch.setattr("helmopc_webui.integrations.notify.fire",
                         lambda *a, **k: sent.append(a))
     assert await Scheduler(eng).fire(job) is True
     assert eng.submitted and eng.submitted[0][0] == sid
@@ -518,7 +518,7 @@ async def test_new_session_auto_profile_matches_prompt_keywords(client):
 async def test_dormant_gate_tid_none_returns_zero(client):
     """>>> s4（映射修复后仍活）：tid=None 必须早退返 0 且不动连击（or→and 反转
     会拿 None 去查 messages 再回落读连击——返回非 0）。"""
-    from loadn_webui.scheduler import check_dormant_gate, dormant_streak
+    from helmopc_webui.scheduler import check_dormant_gate, dormant_streak
     sid = await _sid(client, "tid 空")
     with db_mod.conn() as c:
         db_mod.kv_set(c, f"dormant:{sid}", "2")

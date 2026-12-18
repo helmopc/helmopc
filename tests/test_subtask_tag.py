@@ -10,10 +10,10 @@ import asyncio
 
 import pytest
 
-from loadn_webui import db as db_mod
-from loadn_webui.config import CONFIG
-from loadn_webui.integrations import subtask as st
-from loadn_webui.integrations import titlegen
+from helmopc_webui import db as db_mod
+from helmopc_webui.config import CONFIG
+from helmopc_webui.integrations import subtask as st
+from helmopc_webui.integrations import titlegen
 
 
 @pytest.fixture()
@@ -152,7 +152,7 @@ async def test_llm_failure_silent(home, monkeypatch):
 
 async def test_retracted_turn_race(home, monkeypatch):
     """>>> 竞态对赌：turn 行已删 → 分类完成后零写入、零事件、不建子任务。"""
-    from loadn_webui.engine import ENGINE
+    from helmopc_webui.engine import ENGINE
 
     published = []
     monkeypatch.setattr(ENGINE, "publish", lambda *a, **k: published.append(a))

@@ -80,7 +80,7 @@ async def test_schedule_patch_trigger_matrix_and_done_gate(client):
     assert d_one["cron"] == "0 6 * * *" and not d_one.get("every_s")
     # done 不再是终态（2026-12-13）：改触发照常保存且仍是 done——重新开始走
     # status=active（done 直改模拟；max_fires 耗尽进 done 需真 firing）
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         c.execute("UPDATE scheduled_jobs SET status='done' WHERE id=?",
                   (job["id"],))

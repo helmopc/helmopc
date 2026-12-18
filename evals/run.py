@@ -128,9 +128,9 @@ async def run_scenario(sc: dict) -> dict:
         rounds.append(_text_chunks(sc.get("final_text_text", "(done)")))
 
     provider = H.ScriptedProvider(rounds)
-    from loadn.core.loop import AgentCore, LoopSettings
-    from loadn.core.permissions import PermissionEngine
-    from loadn.core.session import SessionManager
+    from helmopc.core.loop import AgentCore, LoopSettings
+    from helmopc.core.permissions import PermissionEngine
+    from helmopc.core.session import SessionManager
     session = SessionManager.create(ws, home=Path(os.environ["LOADN_HOME"]))
     tools = {}
     for tname in sc.get("tools_enabled",
@@ -170,8 +170,8 @@ async def run_scenario(sc: dict) -> dict:
 
 
 def _text_chunks(text: str):
-    from loadn.providers import Chunk
-    from loadn.providers.fake import _fake_model, _stop_chunk
+    from helmopc.providers import Chunk
+    from helmopc.providers.fake import _fake_model, _stop_chunk
     return [Chunk(kind="text_delta", text=text),
             _stop_chunk({"input_tokens": 50, "output_tokens": 10},
                         "end_turn", _fake_model())]

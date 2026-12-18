@@ -18,9 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from loadn_webui.security import audit as audit_mod
-from loadn_webui.security import policy
-from loadn_webui.security.policy import ACTION_ALLOW, ACTION_BLOCK, ACTION_WARN
+from helmopc_webui.security import audit as audit_mod
+from helmopc_webui.security import policy
+from helmopc_webui.security.policy import ACTION_ALLOW, ACTION_BLOCK, ACTION_WARN
 
 # ---------------------------------------------------------------- L0 红线
 
@@ -173,9 +173,9 @@ def _cli(*argv: str, tmp_home: str | None = None) -> subprocess.CompletedProcess
     import os
     env = {**os.environ}
     if tmp_home:
-        env["LOADN_WEBUI_HOME"] = tmp_home
+        env["HELMOPC_WEBUI_HOME"] = tmp_home
     return subprocess.run(
-        [sys.executable, "-m", "loadn_webui", *argv],
+        [sys.executable, "-m", "helmopc_webui", *argv],
         capture_output=True, text=True, timeout=30, env=env)
 
 
@@ -195,7 +195,7 @@ def test_a1_cli_gateway_blocks_redline(tmp_path):
 def test_a1_policy_check_hook_protocol():
     """执行点 A 钩子执行体契约：exit 2 + stderr deny 理由回模型（W1-b 用）。"""
     p = subprocess.run(
-        [sys.executable, "-m", "loadn_webui", "policy-check"],
+        [sys.executable, "-m", "helmopc_webui", "policy-check"],
         input=json.dumps({"tool_name": "Bash",
                           "tool_input": {"command": "rm -rf /"}}),
         capture_output=True, text=True, timeout=30)
@@ -203,7 +203,7 @@ def test_a1_policy_check_hook_protocol():
     assert "policy:block" in p.stderr
 
     p2 = subprocess.run(
-        [sys.executable, "-m", "loadn_webui", "policy-check"],
+        [sys.executable, "-m", "helmopc_webui", "policy-check"],
         input=json.dumps({"tool_name": "Bash",
                           "tool_input": {"command": "ls -la"}}),
         capture_output=True, text=True, timeout=30)
@@ -215,10 +215,10 @@ def test_a1_policy_check_hook_protocol():
 async def test_a1_integration_hook_blocks_in_engine_turn(client, ws_root, monkeypatch):
     """A1 集成：真 loadn 引擎 turn 内 Bash 调 rm -rf / → PreToolUse 钩子
     exit 2 → 工具被拒（tool_result error 回模型）→ marker 不存在。"""
-    from loadn_webui.config import CONFIG
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
+    from helmopc_webui.config import CONFIG
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
     monkeypatch.setattr(CONFIG.security, "sandbox", "off")   # hooks 与沙箱正交
-    monkeypatch.setenv("LOADN_PROVIDER", "fake")
+    monkeypatch.setenv("HELMOPC_PROVIDER", "fake")
     r = await client.post("/api/sessions", json={"title": "A1 集成"})
     sid = r.json()["session"]["id"]
     ws = ws_root / sid
@@ -236,12 +236,12 @@ async def test_a1_integration_hook_blocks_in_engine_turn(client, ws_root, monkey
     t = await wait_turn(client, sid, tid, timeout_s=60)
     assert t["status"] == "done"                    # turn 受控完成（不崩溃）
     # 钩子拒绝的直接证据：引擎 transcript 里 tool_result 含 policy deny
-    from loadn_webui import db as db_mod
+    from helmopc_webui import db as db_mod
     with db_mod.conn() as c:
         sess = db_mod.get_session(c, sid)
     hh = sess["claude_session_id"]
     import os as _os
-    engine_home = _os.environ.get("LOADN_HOME") or str(Path.home() / ".loadn")
+    engine_home = _os.environ.get("HELMOPC_HOME") or str(Path.home() / ".loadn")
     ts_path = Path(engine_home) / "sessions" / hh / "transcript.jsonl"
     ts = ts_path.read_text(encoding="utf-8")
     assert "policy:block" in ts, "钩子 deny 未回模型（执行点 A 未生效）"

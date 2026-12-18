@@ -3,8 +3,8 @@ import json
 import os
 import stat
 
-from loadn_webui.cli import main
-from loadn_webui.security import vault
+from helmopc_webui.cli import main
+from helmopc_webui.security import vault
 
 
 def test_put_get_mask_delete():
@@ -56,12 +56,12 @@ def test_file_permissions_atomic():
 def test_cli_roundtrip(capsys, monkeypatch):
     # 写入 → 单字段（脚本取值模式，stdout 只有值）→ 概览
     # （审批门单测另见 test_a3；此处测 vault 本体——终端直调形态）
-    from loadn_webui.config import CONFIG
+    from helmopc_webui.config import CONFIG
     monkeypatch.setattr(CONFIG.security, "approval_enforce", "warn")
-    monkeypatch.delenv("LOADN_SESSION_ID", raising=False)
-    monkeypatch.delenv("LOADN_SESSION_ID", raising=False)
-    monkeypatch.delenv("LOADN_PROJECT_ID", raising=False)
-    monkeypatch.delenv("LOADN_PROJECT_ID", raising=False)
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
+    monkeypatch.delenv("HELMOPC_PROJECT_ID", raising=False)
+    monkeypatch.delenv("HELMOPC_PROJECT_ID", raising=False)
     assert main(["r", "account", "--platform", "hubspot",
                  "--set", "password=Hs!2026", "--set", "username=me@x.com"]) == 0
     capsys.readouterr()
@@ -79,7 +79,7 @@ def test_cli_roundtrip(capsys, monkeypatch):
 # ---------------------------------------------------------------- 管理面编辑端点
 async def test_admin_vault_editor_roundtrip(client):
     """安全中心可视化编辑：掩码视图 / merge 写（留空不改·空串清除）/ 删除。"""
-    from loadn_webui.security import vault as v
+    from helmopc_webui.security import vault as v
     v.put("editor-test", username="old@x.com", password="S3cret!", notes="n1")
 
     d = (await client.get("/api/admin/vault/editor-test")).json()
@@ -119,7 +119,7 @@ def test_decrypt_min_frame_boundary():
     import pytest as _pytest
     from cryptography.exceptions import InvalidTag
 
-    from loadn_webui.security.vault import _decrypt
+    from helmopc_webui.security.vault import _decrypt
     blob = b"LDV1" + b"\x00\x00" + b"\x00" * 12 + b"\x00" * 16   # =34B
     assert len(blob) == 34
     with _pytest.raises(InvalidTag):
@@ -129,7 +129,7 @@ def test_decrypt_min_frame_boundary():
 # ----------------------------------------------------- 凭证库统一批（分类+资源密钥区）
 async def test_admin_vault_category_roundtrip(client):
     """category 进白名单：put/列表概览/PUT 端点 merge 全链放行。"""
-    from loadn_webui.security import vault as v
+    from helmopc_webui.security import vault as v
     v.put("cat-test", username="u@x.com", password="p",
           category="邮箱", notes="工作主邮箱")
     row = [r for r in v.list_platforms() if r["platform"] == "cat-test"]
@@ -144,8 +144,8 @@ async def test_admin_vault_category_roundtrip(client):
 
 async def test_admin_vault_resource_secrets_view(client):
     """资源密钥区推导：svc: 键带来源卡 title/category，值不出 HTTP。"""
-    from loadn_webui.config import CONFIG
-    from loadn_webui.security import vault as v
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.security import vault as v
     svcs = list(CONFIG.resources.custom_services or []) + [
         {"name": "cat-svc", "title": "测试搜索服务", "category": "搜索", "desc": "供测试"}]
     old = CONFIG.resources.custom_services

@@ -18,6 +18,6 @@ repomap 降级正则地图且诚实标注）。
 
 - 正面：`pip install loadn` 无冲突面；供应链审计（pip-audit）只盯一个
   传递树；fake provider 使测试零 token 零网络
-- 代价：常见便利（yaml/富文本）手写或放平台侧 `loadn_webui`（它的
+- 代价：常见便利（yaml/富文本）手写或放平台侧 `helmopc_webui`（它的
   依赖面宽松）
 - 新增任何其他运行时依赖须先停手记录理由等人工确认（宪法红线）

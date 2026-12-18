@@ -8,10 +8,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from loadn_webui import archive as arch
-from loadn_webui import db as db_mod
-from loadn_webui import maintenance as maint
-from loadn_webui.security import audit as audit_mod
+from helmopc_webui import archive as arch
+from helmopc_webui import db as db_mod
+from helmopc_webui import maintenance as maint
+from helmopc_webui.security import audit as audit_mod
 
 from .test_perf_sessions import _mk_session
 
