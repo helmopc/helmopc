@@ -16,7 +16,7 @@
 
 > **一个人，一支团队。**
 
-> **更名说明。** HelmOPC 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`，旧名保留为 alias 至 v1.0；环境变量 `HELMOPC_*` 与 `HELMOPC_*` 等价。
+> **更名说明。** HelmOPC 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`；自 v0.9.0 起包名 `helmopc` / `helmopc_webui`（导入名）、引擎 id `helmopc`、环境变量 `HELMOPC_*`，新装数据根为 `~/.helmopc` / `~/.helmopc-data`（老安装不搬家，自动补一条指回旧目录的软链）。旧名（`loadn`、`loadn-web`、`import loadn`、`LOADN_*`）保留为 alias 至 v1.0。
 > `helmopc` 引擎 / `helmopc-web` 平台 / `helmopc desktop` 桌面版。
 
 **一人公司的 AI 团队平台。** HelmOPC 让一个人拥有过去需要一个团队才能做的事：
@@ -48,7 +48,7 @@ agent 引擎，CLI 原生使用 Claude Code 的 `stream-json` 方言（任何为
 
 | 路径 | 内容 | 启动方式 |
 |---|---|---|
-| `loadn/` | agent 引擎（本文档的主体） | `pip install helmopc` |
+| `helmopc/` | agent 引擎（本文档的主体） | `pip install helmopc` |
 | `helmopc_webui/` | Web 平台：会话 / 组织架构 / 资源 Hub / 安全 / 调度 / 成本核算 | `pip install -e ".[webui]"` → `helmopc-web init` → `helmopc-web serve` |
 | `desktop/` | 桌面发行版：Tauri 壳 + Debian rootfs，整个执行域运行在 macOS / Windows 内的 Linux 虚拟机中 | `desktop/image/` 构建流水线 |
 | `ui/` | 管理中心 React 前端（安全 / 资源 / 组织面板） | `cd ui && npm run build` |
@@ -263,7 +263,7 @@ pip install helmopc          # 或：pip install git+https://github.com/helmopc/
 
 **2 · 配置端点** —— 无需配置文件；端点按以下顺序解析：
 
-1. `$HELMOPC_HOME/config.json` —— 用户覆盖（`HELMOPC_HOME` 默认 `~/.loadn`）
+1. `$HELMOPC_HOME/config.json` —— 用户覆盖（`HELMOPC_HOME` 默认 `~/.helmopc`；改名前的老安装仍是 `~/.loadn`，自动补 `~/.helmopc` 软链）
 2. 环境变量：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`HELMOPC_MODEL`、
    `HELMOPC_PROVIDER`（`anthropic` | `openai` | `fake`）
 3. `~/.claude/settings.json` 的 `env` 块（若存在）——已有 Claude CLI 网关
@@ -312,13 +312,13 @@ helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --mod
 一句话），不会再让 turn 空转。
 
 **脚本调 API / 交互式文档**：建过账号之后 `/api/*` 都要凭证——请求头带
-`Authorization: Bearer $(cat ~/.loadn-data/var/server_token)`（或 `X-Helmopc-Token` 头）。
+`Authorization: Bearer $(cat ~/.helmopc-data/var/server_token)`（或 `X-Helmopc-Token` 头）。
 `/docs` 的交互式文档有 **Authorize** 按钮填同一个 token；先在首页登录再打开 `/docs`
 （或 `/docs?token=<token>`）。
 
 **已经在用 Claude Code？模型档位直接复用**（v0.7.90）：Claude Code 在 `~/.claude/settings.json` 里用
 `ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` 把「档位别名」指到网关模型，HelmOPC 认同一套别名
-（单一真源 `loadn/model_tiers.py`）：会话属性面板的「模型」可以填 `sonnet` / `opus` / `haiku`；
+（单一真源 `helmopc/model_tiers.py`）：会话属性面板的「模型」可以填 `sonnet` / `opus` / `haiku`；
 轻量模型通道（自动标题、自动续跑判定、子任务打标等）在管理面点「跟 Claude Code 的 haiku 档」即切到
 小快档（不点则保持原配置）；规划轮默认用 opus 档（`plan.model_tier`，会话显式选了模型时以会话为准）。
 `helmopc-web models tiers` 打印档位表与解析结果。聊天框底栏（内核胶囊旁）有模型胶囊：列出档位模型与
@@ -463,7 +463,7 @@ Anthropic）与任意 OpenAI 兼容端点（DeepSeek、vLLM、LiteLLM 等）。�
 永不触发。
 
 **会话存在哪里？**
-`$HELMOPC_HOME/sessions/<session-id>/`（默认 `~/.loadn`）：append-only
+`$HELMOPC_HOME/sessions/<session-id>/`（默认 `~/.helmopc`；改名前的老安装为 `~/.loadn`）：append-only
 JSONL 转写 + SQLite 索引。replay 从最近压缩点续起。
 
 **HelmOPC 能替换现有 supervisor 里的 `claude -p` 吗？**

@@ -16,7 +16,7 @@ English | **[简体中文](README.zh-CN.md)**
 
 > **One person. A full crew.**
 
-> **Renamed.** HelmOPC was previously called **loadn** (repo `loadn-ai/loadn`, domain `loadn.net` — both redirect). From v0.8.0 the commands are `helmopc` / `helmopc-web`; the old names stay as aliases until v1.0, and `HELMOPC_*` environment variables mirror `HELMOPC_*`.
+> **Renamed.** HelmOPC was previously called **loadn** (repo `loadn-ai/loadn`, domain `loadn.net` — both redirect). From v0.8.0 the commands are `helmopc` / `helmopc-web`; from v0.9.0 the packages are `helmopc` / `helmopc_webui` (import names), the engine id is `helmopc`, environment variables are `HELMOPC_*`, and a fresh install keeps its data under `~/.helmopc` / `~/.helmopc-data` (an existing install is not moved — a symlink to the old directory is added). The old names (`loadn`, `loadn-web`, `import loadn`, `LOADN_*`) stay as aliases until v1.0.
 
 **The AI workforce platform for one-person companies.** HelmOPC gives a company of one
 what used to take a team: a self-hosted crew of digital employees — engineers,
@@ -50,7 +50,7 @@ commanding a digital crew, with cost accounting that keeps a solo budget solo.
 
 | Path | Contents | How to start |
 |---|---|---|
-| `loadn/` | The agent engine (main subject of this document) | `pip install helmopc` |
+| `helmopc/` | The agent engine (main subject of this document) | `pip install helmopc` |
 | `helmopc_webui/` | Web platform: sessions, organization, resource hub, security, scheduling, cost accounting | `pip install -e ".[webui]"` → `helmopc-web init` → `helmopc-web serve` |
 | `desktop/` | Desktop distribution: Tauri shell with a Debian rootfs; the whole execution domain runs inside a Linux VM on macOS and Windows | `desktop/image/` build pipeline |
 | `ui/` | React frontend for the administration center (security, resource, and organization panels) | `cd ui && npm run build` |
@@ -296,7 +296,7 @@ pip install helmopc          # or: pip install git+https://github.com/helmopc/he
 **2 · Configure an endpoint** — no config file required; endpoints resolve
 in this order:
 
-1. `$HELMOPC_HOME/config.json` — user overrides (`HELMOPC_HOME` defaults to `~/.loadn`)
+1. `$HELMOPC_HOME/config.json` — user overrides (`HELMOPC_HOME` defaults to `~/.helmopc`; an install that predates the rename keeps `~/.loadn` and gets a `~/.helmopc` symlink)
 2. Environment variables: `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`,
    `HELMOPC_MODEL`, `HELMOPC_PROVIDER` (`anthropic` | `openai` | `fake`)
 3. The `env` block of `~/.claude/settings.json`, if present — existing
@@ -348,14 +348,14 @@ rejected on the spot with the exact fix (the UI shows *未配置模型端点…*
 prints the same line as `endpoint:`) instead of letting the turn spin.
 
 **Calling the API from scripts / interactive docs**: once the first account exists,
-`/api/*` requires credentials — send `Authorization: Bearer $(cat ~/.loadn-data/var/server_token)`
+`/api/*` requires credentials — send `Authorization: Bearer $(cat ~/.helmopc-data/var/server_token)`
 (or the `X-Helmopc-Token` header). The interactive docs at `/docs` have an **Authorize**
 button for the same token; open `/docs` after logging in on the home page (or
 `/docs?token=<token>`).
 
 **Already on Claude Code? Reuse its model tiers** (v0.7.90): Claude Code maps tier aliases to gateway
 models via `ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` in `~/.claude/settings.json`; HelmOPC understands
-the same aliases (single source of truth `loadn/model_tiers.py`): the session "Model" field accepts
+the same aliases (single source of truth `helmopc/model_tiers.py`): the session "Model" field accepts
 `sonnet` / `opus` / `haiku`; the light-model channel (auto titles, auto-continue judge, subtask tagging, …)
 follows the haiku tier with one click in Settings ("Follow Claude Code's haiku tier" — your existing config is
 kept otherwise); plan rounds default to the opus tier (`plan.model_tier`; an explicit per-session model wins).
@@ -510,7 +510,7 @@ interactive onboarding wizard and writes `$HELMOPC_HOME/config.json`. The
 `fake` provider never triggers it.
 
 **Where are sessions stored?**
-Under `$HELMOPC_HOME/sessions/<session-id>/` (default `~/.loadn`):
+Under `$HELMOPC_HOME/sessions/<session-id>/` (default `~/.helmopc`; pre-rename installs keep `~/.loadn`):
 append-only JSONL transcripts plus a SQLite index. Replay resumes from the
 last compaction point.
 

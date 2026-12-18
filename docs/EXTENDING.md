@@ -313,8 +313,8 @@ WebSearch/WebFetch/Task——落会话 `.claude/settings.json`
     原子写；`description` 的职责截断 160（与 `_type_help` 一致）。
   - 技能/资源绑定是**软边界**（子代理与主会话同 cwd 同进程，目录与 env 全量
     可见，绑定靠 system_add 约束；硬边界 = 独立 workspace，backlog）。
-  - def 与 `temp_pool.json` 落引擎 home（`loadn.loadn_home()`，通常
-    `~/.loadn`），**不在** `HELMOPC_WEBUI_HOME` 内；备份/恢复以
+  - def 与 `temp_pool.json` 落引擎 home（`helmopc.loadn_home()`，通常
+    `~/.helmopc`；改名前老装为 `~/.loadn`），**不在** `HELMOPC_WEBUI_HOME` 内；备份/恢复以
     `engine-home/{agents,temp_pool.json}` 单独纳入。
   - 临时工池：`recruit` 同名守卫（活跃池已有名跳过）；池文件按最久未出勤
     重排，引擎 FIFO 取名并注入档案人设；宿主在 Task 结果卡处回写

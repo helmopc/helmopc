@@ -10,6 +10,7 @@
 
 | 状态 | 组件 | 问题 | 首现 | 根治/绕过 | 备注 |
 |---|---|---|---|---|---|
+| 待观察 | 回滚到 ≤v0.8.0 | v0.9.0 首启把 `var/loadn.db` 改名为 `helmopc.db`；回滚到不认识新名的旧版会新建空库（升级 healthcheck 失败的自动回滚路径同样经过这里） | v0.9.0 | docs/RELEASE.md 改名过渡节写明：回滚前停服务、把 `helmopc.db`（含 -wal/-shm）改回 `loadn.db`；自动回滚发生后立即停服务、挪走空库、改回文件名再起 | 生产 v0.9.0 升级窗口人工盯守；v1.0 去别名时一并评估是否给 rollback 加 DB 文件名门禁 |
 | 已根治 | README 演示 GIF | `docs/assets/demo-workbench.gif`、`demo-admin-center.gif` 是对生产实例真实会话连拍裁侧栏合成的（与同批 13 张 PNG 同一问题：内容是用户私人项目） | 2026-11-06（cb9ff2a） | 2026-12-17：临时实例 + 零真实数据 seed 对同一会话滚动/切 tab 连拍重录（760 宽、去重静止帧，823KB/307KB） | 复现脚本 `work/shots25/make_gifs.py`（任务工作区）；重拍任何截图前先确认数据源不是生产实例 |
 | 已根治 | WORKDADDY_CLI（现名 `HELMOPC_CLI`，品牌清理批已全切） | `python3 $WORKDADDY_CLI` 用系统解释器跑 venv console script → `ModuleNotFoundError: helmopc_webui` | v0.7.30（10-17，绕过=绝对路径）；v0.7.42（10-22，a060 任务再中招） | v0.7.43 `16b2cad`：console script 自举 re-exec + 宪法模板改直接执行写法 | 教训：首次就该根治，绕过让 a060 又花 ~2 分钟排障 |
 | 已根治 | r fetch / _extract_main | bs4≥4.13 `decompose()` 清空元素属性 × `find_all(True)` 快照残留已销毁后代 → `el.get()` 崩 `AttributeError`（github.com 全域必现） | v0.7.43 生产实证（10-22，a060 复盘发现） | `333c55d`：循环首跳过 `attrs is None/_decomposed` | 4.10 无此行为故部分环境潜伏；回归测试 + 336KB 真实样本验证 |

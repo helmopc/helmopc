@@ -257,18 +257,24 @@ helmopc-web rollback v0.7.82
 
 ### 改名过渡期的运维步骤（2026-12-18 loadn → HelmOPC）
 
-代码层零改动即可升级（命令/环境变量/目录全双轨，见 `docs/CONFIG.md`「改名过渡」）。部署层在**下一次升级窗口**顺手做：
+v0.9.0 起代码层深度改名（包名 `helmopc` / `helmopc_webui`、引擎 id、`HELMOPC_*`、DB 文件名、部署根），旧名全双轨至 v1.0（见 `docs/CONFIG.md`「改名过渡」）。部署层随 v0.9.0 升级窗口做（① ② 在升级前，③ 升级，④ 之后；顺序不要换——v0.9.0 的 `service_unit()` 优先 `helmopc.service`，提前生成 unit 会让升级的 restart 打到新 unit 上）：
 
 ```bash
-# ① 部署根软链（真实目录仍是 /opt/loadn，不搬）
-ln -s /opt/helmopc /opt/helmopc
-# ② 运维包装新名（与 loadn-ops 同内容）
-install -m 755 release/helmopc-ops /opt/helmopc/bin/helmopc-ops && for a in helm opc; do install -m 755 release/$a-ops /opt/helmopc/bin/$a-ops; done
-# ③ unit 改名（同一 ExecStart，先停旧再起新，不并行）
+# ① 部署根：真实目录改新名 + 旧名软链（v0.9.0 优先 /opt/helmopc、旧根兜底；若 /opt/helmopc 已是软链先摘掉，否则 mv 会搬进软链里）
+[ -L /opt/helmopc ] && sudo rm /opt/helmopc
+sudo mv /opt/loadn /opt/helmopc && sudo ln -s /opt/helmopc /opt/loadn
+# ② 运维包装新名（与 loadn-ops 同内容；loadn-ops 转为指向新包装的软链）
+for a in helmopc helm opc; do install -m 755 release/$a-ops /opt/helmopc/bin/$a-ops; done && ln -sfn /opt/helmopc/bin/helmopc-ops /opt/helmopc/bin/loadn-ops
+# ③ 升级到 v0.9.0+（此时仍由 loadn.service 承载；v0.9.0 首启把 var/loadn.db 改名为 helmopc.db）
+/opt/helmopc/bin/helmopc-ops upgrade v0.9.0 --wait-idle 0 --yes
+# ④ unit 改名（升级后做；新 unit 用新包名/新根/新变量名，先停旧再起新，不并行）
 systemctl disable --now loadn.service
-sed 's/^Description=.*/Description=HelmOPC webui/' /etc/systemd/system/loadn.service > /etc/systemd/system/helmopc.service
+sed -e 's#^Description=.*#Description=HelmOPC webui#' -e 's#/opt/loadn/#/opt/helmopc/#g' -e 's#-m loadn_webui serve#-m helmopc_webui serve#' \
+    -e 's#^Environment=LOADN_#Environment=HELMOPC_#' /etc/systemd/system/loadn.service > /etc/systemd/system/helmopc.service
 systemctl daemon-reload && systemctl enable --now helmopc.service && systemctl is-active helmopc.service
-# ④ 分享域切换收尾（config.yaml 的 share.base_url 已指 helmopc.com，重启即生效；旧链接 301）
+# ⑤ 分享域切换收尾（config.yaml 的 share.base_url 已指 helmopc.com，重启即生效；旧链接 301）
 python3 /path/to/nginx_share_migrate.py --with-301     # VPS 上执行：workdaddy.cc/share → 301 helmopc.com
-# ⑤ 复核：loadn-web（旧名）与 helmopc-web（新名）都能 serve；health 的 release 字段为新版本
+# ⑥ 复核：loadn-web（旧名）与 helmopc-web（新名）都能 serve；health 的 release 字段为新版本；var/helmopc.db 就位
+# 回滚注意：v0.9.0 首启已把 DB 改名为 var/helmopc.db——回滚到 ≤v0.8.0 前先停服务并把 var/helmopc.db（含 -wal/-shm）改回 loadn.db，
+# 否则旧版会新建空库（升级 healthcheck 失败触发的自动回滚同样适用：回滚后立即停服务、挪走空库、改回文件名再起）
 ```

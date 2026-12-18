@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
+> 随版生效：**深度改名**——包名 `helmopc` / `helmopc_webui`（`import loadn` / `loadn_webui` 为兼容壳，v1.0 移除）、引擎 id `loadn`→`helmopc`（旧配置键加载期搬迁、DB 旧行启动幂等迁移）、环境变量正式名 `HELMOPC_*`（`LOADN_*` 别名至 v1.0）、新装数据根 `~/.helmopc` / `~/.helmopc-data`（老装自动补软链、不搬数据）、DB 文件 `var/loadn.db`→`helmopc.db`（首启改名）、HTTP 头 `X-Helmopc-Token`、部署根 `/opt/helmopc`（旧根兜底）；回滚到 ≤v0.8.0 前须把 DB 改回旧名（docs/RELEASE.md）。无 schema 变更（仍 rev28）。
+
 - **深度改名：内部不再携带 loadn（2026-12-18，用户「引擎还是叫 loadn……能改的都改」）**：①包名 `loadn`→`helmopc`、`loadn_webui`→`helmopc_webui`（613 文件、约 8800 处引用），保留兼容壳 `loadn`/`loadn_webui`（`sys.modules` 同一对象别名 + 子模块别名 finder，导入即 DeprecationWarning，v1.0 移除）；②环境变量正式名 `HELMOPC_*`（1021 处），别名层反转为旧名 `LOADN_*`→新名同步，会话环境注入旧名镜像（老会话宪法/脚本里的 `$LOADN_CLI` 照常可用）；③引擎 id `loadn`→`helmopc`：注册表/`normalize_engine`/配置键 `engines.helmopc`（旧键 `engines.loadn` 加载期搬迁）/DB 列默认值 + 启动幂等迁移 `migrate_engine_ids`（engine/engine_override/scheduled_jobs/JSON 键）/管理面 PUT 旧名归一/UI 引擎键；④数据根与文件：新装 `~/.helmopc`、`~/.helmopc-data`，老装启动时建 新名→旧名 软链（数据不搬家，新旧路径都有效）；DB 文件 `loadn.db`→`helmopc.db`（`ensure_dirs()` 内改名含 wal/shm，刚被误建的空库会被旧库覆盖）；⑤HTTP 头 `X-Helmopc-Token/Admin`（服务端三名双认）、localStorage `helmopc_token`/`helmopc_sid`（链式读旧键）；⑥部署：`DEPLOY_ROOT` 新根 `/opt/helmopc` 优先旧根兜底、`service_unit()`（`helmopc.service` > `loadn.service`）、包装 `helmopc-ops`/`helm-ops`/`opc-ops`、init 向导生成 `helmopc.service` 与 `engines.helmopc` 模板（旧标记双认）、entry point 组 `helmopc.webui.engines|routers`（旧组仍读）；⑦引擎身份：提示词「你是 HelmOPC」、CC 伪装清扫名单 HelmOPC/helmopc/loadn、自动提交 `HelmOPC(<sid> turn N)` + 署名 `HelmOPC <agent@helmopc.local>`、影子 ref `refs/helmopc/turns/`（undo 兼容旧 `loadn(` 提交）、`helmopc daemon`/`helmopc skills lock`/`helmopc[ast]`/`helmopc[repomap]`；⑧残留清理：宪法模板、init 文案、日志、模块路径注释、文档路径。对赌：别名层新方向/软链迁移/DB 文件名（含空库覆盖）/引擎 id 迁移幂等/argv[0] 判定/架构测试新旧包名都拦。
 
 ## [0.8.0] - 2026-12-18

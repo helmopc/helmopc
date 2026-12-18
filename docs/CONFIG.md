@@ -1,7 +1,7 @@
 # 配置参考（config.yaml）
 
-> 数据根：`$HELMOPC_WEBUI_HOME/config.yaml`（默认 `~/.loadn-data/`；v0.8.0 起新装默认 `~/.helmopc-data`，老装不动）。
-> **改名过渡（v0.8.0 起）**：项目由 loadn 更名 **HelmOPC**。下文所有 `HELMOPC_*` 环境变量均可写 `HELMOPC_*`（别名层在进程启动时同步，显式设置的 `HELMOPC_X` 不被覆盖）；命令 `helmopc` / `helmopc-web`，旧名 `loadn` / `loadn-web` 保留为 alias 至 v1.0。
+> 数据根：`$HELMOPC_WEBUI_HOME/config.yaml`（默认 `~/.loadn-data/`；v0.8.0 起新装默认 `~/.helmopc-data`，v0.9.0 起老装首启自动补 `~/.helmopc-data → ~/.loadn-data` 软链，数据不搬家）。
+> **改名过渡（v0.8.0 起，v0.9.0 深度改名）**：项目由 loadn 更名 **HelmOPC**。v0.9.0 起下文所有环境变量以 `HELMOPC_*` 为正式名，旧名 `LOADN_*` 仍可写（别名层在进程启动时双向同步，显式设置的 `HELMOPC_X` 不被覆盖，v1.0 移除）；引擎配置键 `engines.helmopc`（旧键 `engines.loadn` 加载期搬迁）；命令 `helmopc` / `helmopc-web`，旧名 `loadn` / `loadn-web` 保留为 alias 至 v1.0。
 > 原则：**不存在的键用代码默认值**——升级不破坏既有配置；完整可运行样例见
 > 仓库根 `config.yaml.example`。安全段全部 fail-closed：枚举笔误/非法值
 > **拒绝启动**而非静默降级（`helmopc_webui/config.py` 加载期校验）。
@@ -158,7 +158,7 @@ github.com / arxiv.org / 2captcha.com / opencode.ai / llm-gw.internal 等
 | `HELMOPC_LANG` | 引擎通知文案语言：`zh`/`en`（取前两位，缺省 `zh`） |
 | `HELMOPC_SEARCH_PROVIDER` / `HELMOPC_SEARCH_KEY` | 引擎 WebSearch 工具的后端（`bocha` 等）与密钥；两者缺一即报「搜索后端未配置」。平台会话的搜索走 CLI 资源通道（`helmopc-web r search`），不受此影响 |
 | `HELMOPC_VAULT_KEY` | 保险库主密钥的 env 覆盖（优先级 env > 系统密钥环 > 自动生成密钥文件）：以其 SHA-256 为密钥，**换值后旧条目无法解密**；仅适合容器/无密钥环环境显式注入 |
-| `HELMOPC_DEPLOY_ROOT` | `helmopc-web release/upgrade/rollback` 的部署根（缺省 `/opt/loadn`；`releases/`、`wheelhouse/`、`build/` 都在其下） |
+| `HELMOPC_DEPLOY_ROOT` | `helmopc-web release/upgrade/rollback` 的部署根（缺省 `/opt/helmopc`，不存在时回落旧根 `/opt/loadn`；`releases/`、`wheelhouse/`、`build/` 都在其下） |
 | `HELMOPC_OPENCODE_BIN` | opencode 引擎可执行文件的 env 覆盖（优先级低于 `engines.opencode.bin`） |
 | `HELMOPC_LSP_SERVERS` | LSP 宿主的「文件后缀 → argv 列表」JSON 映射，覆盖内建表（内建：`.py`→`pylsp`、`.ts/.tsx/.js/.jsx`→`typescript-language-server --stdio`） |
 | `HELMOPC_CACHE_WARM` / `HELMOPC_CACHE_WARM_MIN_SAVINGS` | 空闲期缓存保温：总开关（缺省开，`0` 关）/ 触发门槛「预期节省美元」（缺省 `0.05`） |

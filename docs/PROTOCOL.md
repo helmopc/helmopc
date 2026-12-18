@@ -2,7 +2,7 @@
 
 本文档是引擎（`helmopc` 包）与平台（`helmopc_webui` 包）之间**唯一**的接口契约。
 两个包同仓不同进程：webui 永远以子进程 + stream-json 方式驱动引擎，
-`helmopc_webui` 代码禁止 `import loadn.core`（CI 架构测试强制，tests/test_architecture.py）。
+`helmopc_webui` 代码禁止 `import helmopc.*`（引擎内部模块；兼容壳 `loadn.*` 同样拦——新旧包名都不得成为旁路，CI 架构测试强制，tests/test_architecture.py）。
 
 版本：**v1**（2026-09-22，如实固化现行行为，无破坏性变更）。
 改契约 = 独立 PR + 本文件 bump + `tests/contract/` 双侧测试同步。
@@ -135,7 +135,7 @@ effort_flag` 是 webui `engines/base.py` 的适配器知识。PROTOCOL 附表：
 | `--no-compact` | ✗ | ✓ | ✗ |
 | `--task-timeout` | ✗ | ✓（未配置不传） | ✗ |
 | `--disallowedTools` | ✓ | ✓ | ✗（env 通道注入 OPENCODE 配置） |
-| transcript 判死 | `~/.claude/projects/*/<uuid>.jsonl` glob | `~/.loadn/sessions/<id>/transcript.jsonl`（`HELMOPC_HOME` 可覆盖） | ✗（仅 stdout+硬超时） |
+| transcript 判死 | `~/.claude/projects/*/<uuid>.jsonl` glob | `~/.helmopc/sessions/<id>/transcript.jsonl`（`HELMOPC_HOME` 可覆盖） | ✗（仅 stdout+硬超时） |
 
 opencode 配置经 `OPENCODE_CONFIG_CONTENT` env 注入（方言差异详见
 engines/opencode.py 适配器；NDJSON→stream-json 状态适配，result 恒在 finalize 合成）。
@@ -178,13 +178,15 @@ HelmOPC 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持�
 
 | env | 语义 | 默认 | 旧名 fallback |
 |---|---|---|---|
-| `HELMOPC_HOME` | 引擎数据根（sessions/transcript/session.db） | `~/.loadn`（首启从 `~/.agent` 自动搬迁） | `HAHANESS_HOME`（已退役，rev19） |
+| `HELMOPC_HOME` | 引擎数据根（sessions/transcript/session.db） | `~/.helmopc`（v0.9.0 新装；改名前老装仍 `~/.loadn` 并自动建 `~/.helmopc` 软链；更早首启从 `~/.agent` 自动搬迁） | `LOADN_HOME`（alias 至 v1.0）；`HAHANESS_HOME`（已退役，rev19） |
 | `HELMOPC_STEER_FILE` | 插话文件（§5） | —（缺省即功能关闭） | `HAHANESS_STEER_FILE`（已退役，rev19） |
 | `HELMOPC_PROVIDER` | provider 覆盖（fake/anthropic/…） | — | `HAHANESS_PROVIDER`（已退役，rev19） |
 | `HELMOPC_STEALTH` | GLM 通道 CC 伪装 | — | `HAHANESS_STEALTH`（已退役，rev19） |
 | `HELMOPC_BASE_URL` / `HELMOPC_API_KEY` | webui `engines.helmopc.base_url` / `api_key` 配置经 spawn env 注入引擎（`engines/loadn.py build_env`） | — | — |
-| `HELMOPC_WEBUI_HOME` | **平台**数据根（DB/workspace/config） | `~/.loadn-data`（`helmopc_webui/config.py ROOT`） | — |
+| `HELMOPC_WEBUI_HOME` | **平台**数据根（DB/workspace/config） | `~/.helmopc-data`（v0.9.0 新装；改名前老装仍 `~/.loadn-data` 并自动建 `~/.helmopc-data` 软链；`helmopc_webui/config.py ROOT`） | `LOADN_WEBUI_HOME`（alias 至 v1.0） |
 | `HELMOPC_USER_MEMORY` | 用户级跨项目记忆域（P4：`_user/` 全局域，注入 `[user-memory]` 段；归属=第一人称偏好词表∧无项目指称） | `on` | — |
+
+> v0.9.0（深度改名）起：上表所有 `HELMOPC_*` 变量同时接受旧名 `LOADN_*`（alias 层双向映射，会话环境注入旧名镜像；v1.0 移除）；引擎 id 正式名 `helmopc`（配置键 `engines.helmopc`，旧键 `engines.loadn` 加载期搬迁，DB 旧行启动幂等迁移）。
 | `HELMOPC_MCP_LAZY_TOOL_THRESHOLD` | MCP 工具懒加载阈值：单 server 工具数超此值只注入 ToolSearch 索引（enum=name+首句@server），经其按需物化；`0`=关 | `15` | — |
 
 两类 HOME 语义不同（引擎 vs 平台），spawn 传递时互不污染。

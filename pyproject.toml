@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "helmopc"
-version = "0.8.0"
+version = "0.9.0"
 description = "HelmOPC (formerly loadn): the AI workforce platform for one-person companies — self-hosted Claude Code-compatible coding-agent engine (stream-json CLI, pluggable providers, tools, MCP, subagents) + multi-agent WebUI with digital employees, scheduling, cost accounting and a 7-layer security stack. Import packages stay loadn / helmopc_webui until 1.0."
 readme = "README.md"
 license = { file = "LICENSE" }

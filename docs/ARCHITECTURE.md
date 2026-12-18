@@ -95,9 +95,9 @@ tests/          单元+集成+e2e+契约+架构铁律（test_architecture.py）+
 
 ```
 源码仓（开发）          发布实例（生产）                数据根（用户）
-/data/…/loadn    →    /opt/loadn/releases/vX.Y.Z/   ~/.loadn-data/
+/data/…/helmopc   →    /opt/helmopc/releases/vX.Y.Z/  ~/.helmopc-data/
 git tag 驱动           current -> vN（原子符号链）     config.yaml
-release build 出       每 release 自带 venv           var/loadn.db（会话/turn）
+release build 出       每 release 自带 venv           var/helmopc.db（会话/turn）
                        wheelhouse 离线依赖             var/vault.enc + .vault_key
                                                       var/audit.db（哈希链）
                                                       workspace/<sid>/tasks/<NN>-*/
@@ -113,8 +113,8 @@ release build 出       每 release 自带 venv           var/loadn.db（会话/
 数据根里还有 `var/server_token`（机生 API token，0600，14 天宽限计时基准）、
 `var/backups/`（升级前 DB 备份 `db-pre-<目标>.db`，保留 3 份）、
 `skills/`（数据根 skill overlay 首启即建）。
-env：`HELMOPC_WEBUI_HOME`（平台数据根，缺省 `~/.loadn-data`）、`HELMOPC_HOME`
-（引擎数据根）、`HELMOPC_SKILLS_EXTRA`（skill overlay 目录）。
+env：`HELMOPC_WEBUI_HOME`（平台数据根，v0.9.0 新装缺省 `~/.helmopc-data`；改名前老装仍 `~/.loadn-data`，首启自动补 `~/.helmopc-data → ~/.loadn-data` 软链）、`HELMOPC_HOME`
+（引擎数据根，同规则 `~/.helmopc` / `~/.loadn`）、`HELMOPC_SKILLS_EXTRA`（skill overlay 目录）。旧变量名 `LOADN_*` 由 alias 层双认至 v1.0；部署根 `/opt/helmopc` 优先、`/opt/loadn` 兜底。
 
 ## 安全栈一览（哪个文件守哪层）
 
