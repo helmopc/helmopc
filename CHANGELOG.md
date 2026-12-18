@@ -12,6 +12,7 @@
 > 随版生效：**升级预检修复**——用 v0.9+ 的 ops 代码对「DB 仍是 `var/loadn.db`」的老数据根做升级预检（v0.8.0→v0.9.x 迁移升级、回滚到 v0.8.0 后再升级）不再被「数据根缺 helmopc.db」拦住（老装的 DB 要等目标版首启才改名）；运维包装 `helmopc-ops`/`helm-ops`/`opc-ops`/`loadn-ops` 的 python 调用加 `-P`（不把 cwd 塞进 sys.path）。无 schema 变更（仍 rev28）。
 
 - **升级预检认旧库名 + 包装 `-P`（2026-12-18，v0.9.0 生产迁移升级实证）**：在仓库目录下调用 `helmopc-ops` 时，包装里的 `-c "import helmopc_webui"` 与 `-m helmopc_webui` 被工作树影子命中——v0.8.0 的 venv 跑成了 v0.9.0 的 main 代码，预检写死 `var/helmopc.db` 把迁移升级拦在 preflight。修法：预检 DB 项改走 `db_file()` 双认（新旧文件名），包装四处 python 调用加 `-P`。对赌：ops/别名/init 用例 89 passed；修后对生产数据根只读预检 `problems=[]`。另：v0.8.0 的 `_list_releases()` 只认 `loadn_webui/ops.py`，看不到 v0.9.x 目录——**v0.8.0→v0.9.x 的迁移升级必须由目标版（v0.9.1+）的 venv 代码驱动**：`/opt/helmopc/releases/v0.9.1/.venv/bin/python -P -m helmopc_webui upgrade v0.9.1 --wait-idle 0 --yes`（cwd 不在仓库目录）。
+- **桌面链 VM 替身验证认新引擎 id（2026-12-18，v0.9.0 Release 资产=0 的根因）**：`desktop/image/verify-local.sh` 断言 `eng["loadn"]["ok"]`——v0.9.0 起 health 的 engines 以引擎 id `helmopc` 作键，KeyError 让 rootfs 作业「本机全链验证」红、mac/win 跳过、产件门红（immutable 墙修复后的首次 tag push 实战）。改为两代都认（`helmopc` 缺则回落 `loadn`），doctor 过滤加 `helmopc:`，health 契约失败时把现场以 `::error::` 抬进 annotations（job 日志需 admin 才能读）。
 
 ## [0.9.0] - 2026-12-18
 

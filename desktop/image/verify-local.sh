@@ -41,22 +41,28 @@ done
 echo "[verify] 1/5 /api/health 契约（带 token）"
 curl -sf "http://127.0.0.1:$PORT/api/health" -H "X-Loadn-Token: $TOK" > /tmp/vm-health.json
 python3 - <<'EOF'
-import json
+import json, sys
 d = json.load(open("/tmp/vm-health.json"))
-sbx, rel = d["sandbox"], d.get("release", {})
-assert sbx["requested"] == "vm-bwrap", sbx
-assert sbx["effective"] == "vm-bwrap", f"档位降档：{sbx}"
-assert rel.get("version"), rel
-eng = d["engines"]
-assert eng["claude"]["ok"], f"claude 引擎不可用：{eng['claude']}"
-assert eng["loadn"]["ok"], f"loadn 引擎不可用：{eng['loadn']}"
-print(f"  ok release={rel.get('version')} sandbox={sbx['effective']}"
-      f" claude={str(eng['claude'].get('version'))[:24]}")
+try:
+    sbx, rel = d["sandbox"], d.get("release", {})
+    assert sbx["requested"] == "vm-bwrap", sbx
+    assert sbx["effective"] == "vm-bwrap", f"档位降档：{sbx}"
+    assert rel.get("version"), rel
+    eng = d["engines"]
+    assert eng["claude"]["ok"], f"claude 引擎不可用：{eng['claude']}"
+    # v0.9.0 起引擎 id loadn→helmopc（health 的 engines 按引擎 id 作键）；旧版镜像仍是 loadn——两代都认
+    own = eng.get("helmopc") or eng.get("loadn")
+    assert own and own["ok"], f"helmopc 引擎不可用：{own}（engines 键={list(eng)}）"
+    print(f"  ok release={rel.get('version')} sandbox={sbx['effective']}"
+          f" claude={str(eng['claude'].get('version'))[:24]}")
+except Exception as e:  # 把现场抬进 annotations（job 日志需 admin 才能读；exit 1 的 annotation 只有退出码）
+    print(f"::error::verify-local health 契约失败：{e}")
+    sys.exit(1)
 EOF
 
 echo "[verify] 2/5 VM 内 doctor（以服务用户与数据根——exec 通道默认不继承服务 env）"
 docker exec -u loadn -e LOADN_WEBUI_HOME=/home/loadn/.loadn-data \
-    "$NAME" /opt/loadn/current/.venv/bin/loadn-web doctor | grep -E "bwrap|claude:|loadn:|profiles|prompts|skills|result" | head -10
+    "$NAME" /opt/loadn/current/.venv/bin/loadn-web doctor | grep -E "bwrap|claude:|helmopc:|loadn:|profiles|prompts|skills|result" | head -10
 
 echo "[verify] 3/5 带鉴权建会话 + 查详情"
 SID=$(curl -sf -X POST "http://127.0.0.1:$PORT/api/sessions" \
