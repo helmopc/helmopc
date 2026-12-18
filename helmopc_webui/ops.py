@@ -933,13 +933,20 @@ def _preflight(release_dir: Path) -> list[str]:
             cwd=str(release_dir), capture_output=True, text=True, timeout=30)
         if r.returncode != 0:
             problems.append(f"venv import 失败：{r.stderr[-150:]}")
-    # 数据根
-    for f in ("config.yaml", "var/helmopc.db", "var/server_token"):
+    # 数据根（DB 文件名双认：改名前的 var/loadn.db 要等目标版首启才改名——用 v0.9+ 代码对老数据根做
+    # 升级预检（v0.8.0→v0.9.0 的迁移升级、回滚到 v0.8.0 后再升级）必须认旧名；v0.9.0 发版实证：预检写死
+    # helmopc.db 把迁移升级拦在 preflight）
+    for f in ("config.yaml", "var/server_token"):
         p = DATA_ROOT / f
         if not p.exists():
             problems.append(f"数据根缺 {f}（{p}）")
         elif not os.access(p, os.R_OK):
             problems.append(f"不可读：{p}")
+    db = db_file(DATA_ROOT)
+    if not db.exists():
+        problems.append(f"数据根缺 DB（{db} 或 var/loadn.db）")
+    elif not os.access(db, os.R_OK):
+        problems.append(f"不可读：{db}")
     # vault 属主警告（不阻断）
     vault = DATA_ROOT / "var" / "vault.enc"
     if vault.exists() and not os.access(vault, os.R_OK):

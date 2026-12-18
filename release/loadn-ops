@@ -14,8 +14,9 @@ print(d.get('previous',''))" 2>/dev/null || echo "")
         echo "✗ 无可用 venv（L4：repair-venv 或手动恢复）" >&2; exit 4
     fi
 fi
+# -P：不把 cwd 塞进 sys.path——在仓库目录下调用时 -c/-m 会被工作树影子命中（v0.8.0 venv 跑成 v0.9.0 main 代码）
 # 正式包名 helmopc_webui；v0.8.0 及更早的 release 里只有旧名 loadn_webui（过渡期双认）
-if "$PY" -c "import helmopc_webui" >/dev/null 2>&1; then
-    exec "$PY" -m helmopc_webui "$@"
+if "$PY" -P -c "import helmopc_webui" >/dev/null 2>&1; then
+    exec "$PY" -P -m helmopc_webui "$@"
 fi
-exec "$PY" -m loadn_webui "$@"
+exec "$PY" -P -m loadn_webui "$@"
