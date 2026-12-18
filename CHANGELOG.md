@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-18
+
+> 随版生效：**图标 URL 加 cache-bust**（`/icons/*.png?v=20251218`：轨道品牌区、欢迎页、`<link rel=icon>`、apple-touch-icon）——v0.9.2 换了金色舵轮图标但 URL 没变，静态图无 `Cache-Control` 走浏览器启发式缓存，老客户端一直看到旧字母图标。无 schema 变更（仍 rev28）。
+
+- **官网截图重拍**：六张特性截图（hero-workbench / chat-workspace / org-page / resource-hub / security-center / skills-page）以新图标 UI 重拍（@2x 3840×2160 → webp q80），`docs/assets` PNG/GIF 同步；官网引用加 `?v=2`。重拍链修正：临时实例要显式 unset 平台注入的 `HELMOPC_WEBUI_HOME`/`HELMOPC_SKILLS_EXTRA`（正式名优先级高于链脚本设的旧名 `LOADN_*`，否则读到生产根撞 serve.lock 退出）。
+
 ## [0.9.4] - 2026-12-18
 
 > 随版生效：**引擎 id 改名的数据迁移接线**——v0.9.0 宣称「数据库旧行启动幂等迁移」，但 `db.migrate_engine_ids()` 写了、测了，**从未被启动路径调用**（只有 `engines/__init__` 的注释宣称）；v0.9.3 生产实证 248 行 `sessions.engine` 仍为 `loadn`（只有被打开的会话经 `_align_engine` 惰性切换）。本版起 serve 启动（lifespan）调用它：`sessions.engine` / `engine_override` / `turns.engine` / `scheduled_jobs.engine` 的 `loadn → helmopc`、`engine_session_ids` JSON 键重写（`helmopc` 键已在时保其值）；幂等、失败不阻断启动（读取侧本就归一旧名）。无 schema 变更（仍 rev28）。
