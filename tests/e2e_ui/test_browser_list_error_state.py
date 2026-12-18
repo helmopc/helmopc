@@ -13,6 +13,7 @@ loading 态——请求未返回显示「加载中…」，错误态口径不动
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -40,15 +41,6 @@ async def _shot(page, name: str) -> None:
     await page.screenshot(path=str(Path(SHOT_DIR) / f"{name}.png"), full_page=True)
 
 
-async def _list_500(route):
-    """GET /api/sessions → 500；建会话的 POST /api/sessions 放行（创建必须成功）。"""
-    if route.request.method != "GET":
-        await route.continue_()
-        return
-    await route.fulfill(status=500, content_type="application/json",
-                        body=json.dumps({"error": INJECTED}, ensure_ascii=False))
-
-
 async def test_browser_sidebar_list_error_not_empty_and_retry_recovers(
         server_url, logged_context, client):
     from playwright.async_api import async_playwright
@@ -59,6 +51,21 @@ async def test_browser_sidebar_list_error_not_empty_and_retry_recovers(
     before_ids = {s["id"] for s in (await client.get("/api/sessions")).json()["sessions"]}
 
     list_re = re.compile(rf"{re.escape(server_url)}/api/sessions$")
+    # GET /api/sessions → 500（建会话的 POST 放行，创建必须成功）；直到「重试」被点
+    # （armed）才放行。App 的 10s 轮询/回焦 resync 也会调 loadSessions：若靠 unroute
+    # 恢复，轮询可能先于点击自愈、按钮随即卸载（全量并发下实测 click 报 detached 超时），
+    # 所以恢复只能由这次点击触发——页面侧 capture 监听先于 React 的 onClick 回传信号。
+    armed: list[str] = []
+
+    async def _list_500(route):
+        if not armed:
+            await asyncio.sleep(0.05)     # 给「已点重试」回传留余量，点击后紧跟的 GET 不误判
+        if route.request.method != "GET" or armed:
+            await route.continue_()
+            return
+        await route.fulfill(status=500, content_type="application/json",
+                            body=json.dumps({"error": INJECTED}, ensure_ascii=False))
+
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
         try:
@@ -67,6 +74,11 @@ async def test_browser_sidebar_list_error_not_empty_and_retry_recovers(
             page.set_default_timeout(20000)
             page_errors: list[str] = []
             page.on("pageerror", lambda e: page_errors.append(str(e)))
+            await page.expose_function("__armHeal", lambda v: armed.append(v))
+            await page.add_init_script(
+                "document.addEventListener('click', e => {"
+                " if (e.target.closest && e.target.closest('.sidebar-list-error button'))"
+                " window.__armHeal('retry'); }, true);")
 
             # 首载即 500：侧栏须红字「会话列表加载失败：<原因>」+ 重试，不得伪装空态
             await page.route(list_re, _list_500)
@@ -96,10 +108,10 @@ async def test_browser_sidebar_list_error_not_empty_and_retry_recovers(
             assert await page.locator(LIST_ERROR_SEL).count() == 1, "列表仍失败时错误态应保留"
             assert page_errors == [], f"未处理的页面异常：{page_errors}"
 
-            # 故障恢复 → 点「重试」：错误态撤、真会话行回来
-            await page.unroute(list_re)
+            # 点「重试」即恢复（恢复只由这次点击触发）：错误态撤、真会话行回来
             await page.locator(LIST_ERROR_SEL).get_by_role("button", name="重试").click()
             await page.locator(".sidebar .row-title", has_text=title).first.wait_for()
+            assert armed == ["retry"], "「重试」点击未触发列表重拉"
             await _shot(page, "sidebar-P5-list-error-recovered")
             assert await page.locator(LIST_ERROR_SEL).count() == 0, "重试成功后错误态未撤"
             assert await page.get_by_text("会话列表加载失败").count() == 0, "重试成功后仍有错误文案"
