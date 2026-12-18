@@ -36,6 +36,8 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
   const setAgentFilter = useStore(s => s.setAgentFilter);
   const [tabs, setTabs] = useState<MainTab[]>([]);
   const s = useStore(st => st.sessions.find(x => x.id === st.currentSid));
+  // 会话详情加载失败（LB-013）：错误态 + 重试占住会话体，不渲染空的聊天流/右栏
+  const loadError = useStore(st => st.loadError);
   // 子任务 tab 指向已不存在的 id（会话切换残留等）→ 回主控。
   // （hook 必须在早退 return 之前——否则条件 hook 违反规则）
   useEffect(() => {
@@ -132,6 +134,14 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
           </button>
         </div>
       </header>
+      {loadError ? (
+        <div className="session-load-error" role="alert">
+          <p className="admin-msg err">加载失败：{loadError}</p>
+          <p className="muted">会话详情没有拿到，消息与产物暂不可见</p>
+          <button className="btn ghost"
+                  onClick={() => void useStore.getState().openSession(currentSid)}>重试</button>
+        </div>
+      ) : (
       <div className="session-body">
         <div className="chat-col">
           <CompactTimeline />
@@ -200,6 +210,7 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
         {showPanel && <div className="scrim panel" onClick={() => setPanelOpen(false)} />}
         {showPanel && <RightPanel onOpenFile={openFile} />}
       </div>
+      )}
     </div>
   );
 }

@@ -214,6 +214,9 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 
 .session-body { flex: 1; display: flex; min-height: 0; }
 .chat-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+/* 会话详情加载失败（LB-013）：错误态 + 重试占住会话体，不渲染空的聊天流/右栏 */
+.session-load-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 32px 12px; text-align: center; overflow-wrap: break-word; }
 
 /* ---------------- 聊天流 ---------------- */
 .chat-stream { flex: 1; overflow-y: auto; padding: 28px 24px; display: flex;

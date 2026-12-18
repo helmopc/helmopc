@@ -284,6 +284,9 @@ interface Store {
   theme: 'dark' | 'light';
   /** 属性面板（右面板第一 tab）：detail 附加字段 + tab/面板开合 + egress 刷新信号 */
   sessionExtras: SessionExtras | null;
+  /** 会话详情加载失败原因（LB-013）：openSession 的 GET /api/sessions/{sid}
+   *  失败时置文案——页面呈现错误态 + 重试，而非伪装成「空会话」；null=无错 */
+  loadError: string | null;
   rightTab: 'properties' | 'artifacts' | 'files' | 'team' | 'calendar';
   /** 日历/看板跳转：定位到该 turn 的首条消息（ChatStream 滚动+高亮；null=清除） */
   focusTurnId: number | null;
@@ -394,6 +397,7 @@ export const useStore = create<Store>((set, get) => ({
   approvals: [], plan: null, timeline: [], es: null, connected: false,
   theme: initialTheme(),
   sessionExtras: null,
+  loadError: null,
   modelMenu: null,
   rightTab: 'artifacts',
   focusTurnId: null,
@@ -532,14 +536,26 @@ export const useStore = create<Store>((set, get) => ({
     set({ currentSid: sid, messages: [], foldedCount: 0,
           earlierCount: 0, loadingEarlier: false,
           turns: [], artifacts: [], live: null, approvals: [],
-          sessionExtras: null, modelMenu: null, timeline: [], agents: [], subtasks: [],
+          sessionExtras: null, loadError: null, modelMenu: null, timeline: [], agents: [], subtasks: [],
           mainTab: 'chat', agentFilter: null, artifactScope: null, plan: null });
     localStorage.setItem('helmopc_sid', sid);   // 刷新/重开恢复
     localStorage.removeItem('loadn_sid'); localStorage.removeItem('wd_sid');   // 旧键清理
-    const d = await api<{ messages: MessageInfo[]; turns: TurnInfo[];
-                        artifacts: ArtifactInfo[]; subtasks: SubtaskInfo[] } & SessionExtras & {
-                        messages_folded?: number; messages_earlier?: number }>(
-      `/api/sessions/${encodeURIComponent(sid)}`);
+    let d: { messages: MessageInfo[]; turns: TurnInfo[];
+             artifacts: ArtifactInfo[]; subtasks: SubtaskInfo[] } & SessionExtras & {
+             messages_folded?: number; messages_earlier?: number };
+    try {
+      d = await api<typeof d>(`/api/sessions/${encodeURIComponent(sid)}`);
+    } catch (e) {
+      // LB-013：加载失败不吞——详情拿不到时聊天流/产物/属性都是空的，静默会
+      // 伪装成「空会话」。置错误态（与管理页「加载失败：…」同口径）由
+      // SessionView 呈现错误态 + 重试；不连 SSE/不拉时间线（没有详情作底座），
+      // 列表照常刷新（切走的竞态：currentSid 已变则不动新会话的状态）
+      if (get().currentSid === sid) {
+        set({ loadError: e instanceof Error ? e.message : String(e) });
+        void get().loadSessions();
+      }
+      return;
+    }
     set({ messages: applyServerWindow(sid, d.messages, d.turns),
           turns: mergeServerTurns(sid, d.turns),
           artifacts: d.artifacts,
@@ -643,7 +659,7 @@ export const useStore = create<Store>((set, get) => ({
     const { es } = get();
     if (es) { es.close(); }
     localStorage.removeItem('helmopc_sid'); localStorage.removeItem('loadn_sid'); localStorage.removeItem('wd_sid');
-    set({ es: null, connected: false, currentSid: null, sessionExtras: null, modelMenu: null,
+    set({ es: null, connected: false, currentSid: null, sessionExtras: null, loadError: null, modelMenu: null,
           timeline: [], agents: [], subtasks: [], live: null, mainTab: 'chat',
           agentFilter: null, artifactScope: null, plan: null, approvals: [] });
   },
