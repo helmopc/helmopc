@@ -27,13 +27,13 @@ Out of scope for private advisories (file a regular issue instead):
 
 ## Design boundaries relevant to security
 
-- loadn runs under the permission mode **you** declare.
+- helmopc runs under the permission mode **you** declare.
   `--dangerously-skip-permissions` / `--yolo` admits every tool call that is
   not on the deny list — assess the risk yourself before running headless
   workloads outside a container/sandbox.
 - Engine credentials enter via environment variables, `$LOADN_HOME/config.json`
-  (written by `loadn setup`), `$LOADN_HOME/auth.json` (written by
-  `loadn auth login`) — both mode 0600 with atomic writes — or
+  (written by `helmopc setup`), `$LOADN_HOME/auth.json` (written by
+  `helmopc auth login`) — both mode 0600 with atomic writes — or
   `~/.claude/settings.json`; they are never written to transcripts. On the
   platform side resource secrets live in the encrypted vault, not in
   `config.yaml`.

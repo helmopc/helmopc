@@ -499,7 +499,7 @@ function EngineMenu({ sel, engines, defaultEngine, onPick }: {
 
 const MODEL_SOURCE_CN: Record<string, string> = {
   session: '本会话指定', profile: 'profile 默认', engine: '引擎默认',
-  claude: 'Claude Code 默认', loadn: 'loadn 默认',
+  claude: 'Claude Code 默认', loadn: 'helmopc 默认',
 };
 const srcCn = (s: string | null | undefined) => (s && MODEL_SOURCE_CN[s]) || '引擎默认';
 

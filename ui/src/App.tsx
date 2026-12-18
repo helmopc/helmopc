@@ -219,8 +219,8 @@ function Welcome({ onNew, onMenu }: { onNew: () => void; onMenu: () => void }) {
     <div className="welcome">
       <button className="menu-btn welcome-menu" title="任务列表" onClick={onMenu}><Menu size={18} /></button>
       <div className="welcome-card">
-        <img className="welcome-logo" src="/icons/apple-touch-icon.png" alt="loadn" />
-        <h1>loadn</h1>
+        <img className="welcome-logo" src="/icons/apple-touch-icon.png" alt="helmopc" />
+        <h1>helmopc</h1>
         <p>多 agent 任务平台 · 每个对话一个独立工作区 · 底层 Claude Code</p>
         <button className="btn primary" onClick={onNew}><Plus size={15} /> 新建任务</button>
         <div className="welcome-hints">

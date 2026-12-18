@@ -1,7 +1,7 @@
 # PyPI 发布（Trusted Publishing / OIDC——免 token）。
 # 触发：GitHub Release 发布（pre-release 不含资产照常触发，workflow_dispatch 手动）。
 # 生效前提（一次性）：pypi.org → 项目 loadn → Settings → Publishing →
-# Add publisher：owner=loadn-ai, repository=loadn, workflow=publish.yml。
+# Add publisher：owner=helmopc, repository=helmopc, workflow=publish.yml（组织/仓库 2026-12-18 由 loadn-ai/loadn 改名，旧地址重定向）。
 name: publish
 on:
   release:

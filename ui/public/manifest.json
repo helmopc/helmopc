@@ -1,6 +1,6 @@
 {
-  "name": "loadn",
-  "short_name": "loadn",
+  "name": "helmopc",
+  "short_name": "helmopc",
   "description": "多 Agent 任务平台",
   "id": "/",
   "start_url": "/",

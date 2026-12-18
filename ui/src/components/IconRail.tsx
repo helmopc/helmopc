@@ -59,8 +59,8 @@ export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSch
 
   return (
     <div className="icon-rail">
-      <div className="rail-brand" title="loadn">
-        <img src="/icons/apple-touch-icon.png" alt="loadn" />
+      <div className="rail-brand" title="helmopc">
+        <img src="/icons/apple-touch-icon.png" alt="helmopc" />
       </div>
       <div className="rail-spaces">
         <RailBtn iconKey="recent" title="最近" Icon={BUILTIN_ICONS.recent ?? Clock}

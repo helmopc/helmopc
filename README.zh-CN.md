@@ -1,12 +1,12 @@
-# loadn
+# helmopc
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="loadn" width="330">
+  <img src="docs/assets/logo.svg" alt="helmopc" width="330">
 </picture>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/loadn-ai/loadn/ci.yml?branch=main&label=CI)](https://github.com/loadn-ai/loadn/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/loadn-ai/loadn)](https://github.com/loadn-ai/loadn/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/helmopc/helmopc/ci.yml?branch=main&label=CI)](https://github.com/helmopc/helmopc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/helmopc/helmopc)](https://github.com/helmopc/helmopc/releases)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![Code Style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
@@ -14,26 +14,26 @@
 
 **简体中文** | [English](README.md)
 
-> 天行健，OldMan；地势坤，LoadN。
+> 一人公司的掌舵人 —— 自强不息，厚德载物。
 
-> **命名。** loadn（读 *load-n*）是 loadn-ai 平台的引擎包。产品形态：
-> `loadn` 引擎 / `loadn-web` 平台 / `loadn desktop` 桌面版。
+> **更名说明。** helmopc 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`，旧名保留为 alias 至 v1.0；环境变量 `HELMOPC_*` 与 `LOADN_*` 等价。
+> `helmopc` 引擎 / `helmopc-web` 平台 / `helmopc desktop` 桌面版。
 
 **可自托管的 coding-agent 平台，引擎可对 Claude Code 无缝替换。**
-`loadn` 是纯 Python 实现的 agent 引擎，CLI 原生使用 Claude Code 的
+`helmopc` 是纯 Python 实现的 agent 引擎，CLI 原生使用 Claude Code 的
 `stream-json` 方言——任何为 `claude -p` 构建的 harness 无需改动即可驱动
 它；并已成长为完整平台：多会话 Web 工作台、数字员工、资源 Hub、执行前
 规划审批、调度、成本核算与七层执行安全栈。一次 `pip install`，任选
 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。
 
-![loadn-web 工作台演示：会话流（思考卡/工具调用/子代理派发）→ 产物面板 → 工作区文件树](docs/assets/demo-workbench.gif)
+![helmopc-web 工作台演示：会话流（思考卡/工具调用/子代理派发）→ 产物面板 → 工作区文件树](docs/assets/demo-workbench.gif)
 
-## 为什么选 loadn
+## 为什么选 helmopc
 
 | | |
 |---|---|
-| 🔌 **无缝替换引擎** | argv 契约与事件流和 Claude Code 无头模式同构。任何 supervisor 里把 `claude -p` 换成 `loadn -p`——会话、resume、锁、心跳、`usage`/`modelUsage` 计量全部对得上。 |
-| 🏠 **自托管平台** | `loadn-web` 提供会话、项目、调度、定时唤醒、成本看板与审计——模型是你的、机器是你的、数据也是你的。 |
+| 🔌 **无缝替换引擎** | argv 契约与事件流和 Claude Code 无头模式同构。任何 supervisor 里把 `claude -p` 换成 `helmopc -p`——会话、resume、锁、心跳、`usage`/`modelUsage` 计量全部对得上。 |
+| 🏠 **自托管平台** | `helmopc-web` 提供会话、项目、调度、定时唤醒、成本看板与审计——模型是你的、机器是你的、数据也是你的。 |
 | 📋 **先规划后执行** | 规划模式：新会话默认「自动」——复杂任务先产出结构化计划卡，规划轮只读由平台强制（写文件、跑脚本、派子代理都被拦住），批准后才动手；不满意点「打回修改」——计划 v2、v3… 循环修订。 |
 | 🔐 **七层安全** | 保险库（AES-GCM）→ bash-AST 策略 → 出口白名单代理 → 文件系统沙箱 → 不可逆动作审批码 → 蜜罐+哈希链审计 → 供应链信任门。全确定性、fail-closed，执行路径上没有 LLM。 |
 | 🧩 **模型层任意形态** | Anthropic 形态 SSE（GLM、Anthropic）或 OpenAI 兼容（DeepSeek、vLLM、LiteLLM…），一个适配层搞定。引擎运行时单依赖：`httpx`。 |
@@ -43,8 +43,8 @@ Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。
 
 | 路径 | 内容 | 启动方式 |
 |---|---|---|
-| `loadn/` | agent 引擎（本文档的主体） | `pip install loadn` |
-| `loadn_webui/` | Web 平台：会话 / 组织架构 / 资源 Hub / 安全 / 调度 / 成本核算 | `pip install -e ".[webui]"` → `loadn-web init` → `loadn-web serve` |
+| `loadn/` | agent 引擎（本文档的主体） | `pip install helmopc` |
+| `loadn_webui/` | Web 平台：会话 / 组织架构 / 资源 Hub / 安全 / 调度 / 成本核算 | `pip install -e ".[webui]"` → `helmopc-web init` → `helmopc-web serve` |
 | `desktop/` | 桌面发行版：Tauri 壳 + Debian rootfs，整个执行域运行在 macOS / Windows 内的 Linux 虚拟机中 | `desktop/image/` 构建流水线 |
 | `ui/` | 管理中心 React 前端（安全 / 资源 / 组织面板） | `cd ui && npm run build` |
 
@@ -104,7 +104,7 @@ agent **只读**探索工作区（不写、不改、不删——由平台强制�
   在循环内重试——一个 turn 永远不会以假成功收场。
 - 会话持久化：append-only JSONL 转写 + SQLite 索引；replay 从最近压缩点
   续起。重载的会话与直播流逐字节一致。
-- `loadn daemon` 让 AgentCore 跨断连存活（UDS attach），缓存温度与上下文
+- `helmopc daemon` 让 AgentCore 跨断连存活（UDS attach），缓存温度与上下文
   在 UI 重连后仍在。
 - 长任务：前台命令超 60s 自动收编进后台任务表；交互式程序（REPL、安装
   向导）由 pty 支撑的 `InteractiveShell` 工具单次调用脚本化多轮
@@ -166,7 +166,7 @@ agent **只读**探索工作区（不写、不改、不删——由平台强制�
 - **休眠守卫** —— 连续 5 次超短唤醒回复（无事可报）即自动暂停该会话的
   定时任务并通知你；7×24 监控类任务可按任务勾选「豁免休眠」退出该机制。
 - **调度卫生** —— 机器 slug 标签不会出现在面向用户的流里（回退为任务
-  标题）；已完成的任务 7 天后回收；`loadn-web schedule add
+  标题）；已完成的任务 7 天后回收；`helmopc-web schedule add
   --replace-same-label` 会替换带同一标签的活跃任务（已暂停的不动）。
 - **审批**（v0.7.84 起）—— 在 Web 上批准后，一次性确认码由平台替你注入
   会话（插进正在运行的 turn，或排队作为下一个 turn）；打开或回到会话时
@@ -247,9 +247,9 @@ Python 请
 装进 venv）：
 
 ```bash
-python3 -m venv ~/.venvs/loadn
-source ~/.venvs/loadn/bin/activate
-pip install loadn          # 或：pip install git+https://github.com/loadn-ai/loadn
+python3 -m venv ~/.venvs/helmopc
+source ~/.venvs/helmopc/bin/activate
+pip install helmopc          # 或：pip install git+https://github.com/helmopc/helmopc
 ```
 
 > Debian/Ubuntu 的系统 Python 不带 `ensurepip`：`python3 -m venv` 会报
@@ -272,38 +272,38 @@ key），写入 `$LOADN_HOME/config.json`。无头（`-p`）与非 tty stdin 永
 
 ```bash
 # 单发，人类可读输出
-loadn -p --dangerously-skip-permissions "读 ./note.txt 并总结"
+helmopc -p --dangerously-skip-permissions "读 ./note.txt 并总结"
 
 # 无头事件流（Claude Code stream-json 方言）
-loadn -p --verbose --output-format stream-json \
+helmopc -p --verbose --output-format stream-json \
   --session-id 11111111-2222-3333-4444-555555555555 "修复失败的测试"
 
 # 续会话 / 仅结构化结果 / 交互式 REPL
-loadn -p --resume 11111111-2222-3333-4444-555555555555 "继续"
-loadn -p --output-format json "列出 todos"
-loadn                       # REPL：/help /resume /fork /compact /todos
+helmopc -p --resume 11111111-2222-3333-4444-555555555555 "继续"
+helmopc -p --output-format json "列出 todos"
+helmopc                       # REPL：/help /resume /fork /compact /todos
 ```
 
 **想要完整平台？**
 
 ```bash
-pip install "loadn[webui]"
-loadn-web init            # 数据根 + config.yaml 模板 + 访问 token
-loadn-web serve           # http://127.0.0.1:8792 —— /docs 有交互式 API 文档
+pip install "helmopc[webui]"
+helmopc-web init            # 数据根 + config.yaml 模板 + 访问 token
+helmopc-web serve           # http://127.0.0.1:8792 —— /docs 有交互式 API 文档
 ```
 
 `init` 可以一步把端点写进 `config.yaml`（否则按模板注释手填 `engines.loadn` 段）：
 
 ```bash
 # OpenAI 兼容端点（GLM /api/paas/v4、DeepSeek /v1、本地 vLLM …）——provider 按端点形态自动猜
-loadn-web init --force --base-url https://open.bigmodel.cn/api/paas/v4 --model glm-4.6 --api-key <KEY>
+helmopc-web init --force --base-url https://open.bigmodel.cn/api/paas/v4 --model glm-4.6 --api-key <KEY>
 # Anthropic 形态端点——路径含 /anthropic 自动猜 provider: anthropic（也可显式 --provider）
-loadn-web init --force --base-url https://open.bigmodel.cn/api/anthropic --model glm-5.4 --api-key <KEY>
+helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --model glm-5.4 --api-key <KEY>
 ```
 
 `--force` 会连同 API token（`var/server_token`）一起重新生成——手里拿旧 token 的脚本要换新值；
 只想改端点就直接编辑 `config.yaml` 的 `engines.loadn` 段再重启。端点还没配好时，首条消息会
-被当场拒绝并给出修法（界面提示「未配置模型端点…」；`loadn-web doctor` 的 `endpoint:` 行是同
+被当场拒绝并给出修法（界面提示「未配置模型端点…」；`helmopc-web doctor` 的 `endpoint:` 行是同
 一句话），不会再让 turn 空转。
 
 **脚本调 API / 交互式文档**：建过账号之后 `/api/*` 都要凭证——请求头带
@@ -312,11 +312,11 @@ loadn-web init --force --base-url https://open.bigmodel.cn/api/anthropic --model
 （或 `/docs?token=<token>`）。
 
 **已经在用 Claude Code？模型档位直接复用**（v0.7.90）：Claude Code 在 `~/.claude/settings.json` 里用
-`ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` 把「档位别名」指到网关模型，loadn 认同一套别名
+`ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` 把「档位别名」指到网关模型，helmopc 认同一套别名
 （单一真源 `loadn/model_tiers.py`）：会话属性面板的「模型」可以填 `sonnet` / `opus` / `haiku`；
 轻量模型通道（自动标题、自动续跑判定、子任务打标等）在管理面点「跟 Claude Code 的 haiku 档」即切到
 小快档（不点则保持原配置）；规划轮默认用 opus 档（`plan.model_tier`，会话显式选了模型时以会话为准）。
-`loadn-web models tiers` 打印档位表与解析结果。聊天框底栏（内核胶囊旁）有模型胶囊：列出档位模型与
+`helmopc-web models tiers` 打印档位表与解析结果。聊天框底栏（内核胶囊旁）有模型胶囊：列出档位模型与
 当前端点的模型清单（`GET /v1/models`；端点不提供清单时只列档位模型），选中即会话级覆盖、下一轮生效
 ——与属性面板的「模型」是同一个字段。
 
@@ -335,7 +335,7 @@ loadn-web init --force --base-url https://open.bigmodel.cn/api/anthropic --model
   为空时按「未挂载」跳过；装技能=把含 `SKILL.md` 的目录放进 `<数据根>/skills/<name>/`。
 
 从源码跑完整 Web UI：`git clone
-https://github.com/loadn-ai/loadn && cd loadn && pip install -e ".[webui]"`，
+https://github.com/helmopc/helmopc && cd helmopc && pip install -e ".[webui]"`，
 再 `(cd ui && npm ci && npm run build)`。
 
 <details>
@@ -347,7 +347,7 @@ https://github.com/loadn-ai/loadn && cd loadn && pip install -e ".[webui]"`，
 | `repomap` | 仓库地图的符号提取（tree-sitter） |
 | `tui` | 全屏终端 UI（textual）；不装则用基础 REPL |
 | `dev` | 测试与 lint 工具链（pytest、ruff、playwright） |
-| `webui` | `loadn-web` 平台依赖（FastAPI、cryptography 等） |
+| `webui` | `helmopc-web` 平台依赖（FastAPI、cryptography 等） |
 
 > TUI 注：在 Python 3.11 上验证过。Python 3.12 下伪终端环境
 > （pexpect、`script(1)`、部分 CI runner）中 textual 8.x 可能不向输入框
@@ -393,7 +393,7 @@ asyncio.run(main())
 ### 嵌入现有 harness
 
 任何会拉起 `claude -p --output-format stream-json` 的 supervisor 都可以
-直接换成 `loadn`：
+直接换成 `helmopc`：
 
 - 新会话：`--session-id <uuid>`；续跑：`--resume <uuid>`；`--fork` 把
   resume 的会话复制成新 id
@@ -403,7 +403,7 @@ asyncio.run(main())
   看板
 - 每会话转写位于 `$LOADN_HOME/sessions/<sid>/`（append-only JSONL；
   replay 从最近压缩点续起）
-- 长驻托管：`loadn daemon` 让 AgentCore 跨断连存活（UDS attach）
+- 长驻托管：`helmopc daemon` 让 AgentCore 跨断连存活（UDS attach）
 
 ## 配置
 
@@ -417,17 +417,17 @@ asyncio.run(main())
 | 技能 | `.agents/skills/`（agentskills.io 标准，最高优先）/ `.claude/skills/` / `.loadn/skills/` / `$LOADN_HOME/skills`——进系统提示索引，正文经 `Skill` 工具按需加载 |
 | 自定义子代理 | `.claude/agents/*.md` / `$LOADN_HOME/agents`——frontmatter `name/description/tools/model`；平台员工热注入于此 |
 | 宪法链 | 从 git 根到 cwd 的 CLAUDE.md / AGENTS.md，就近在后；`@./file.md` 行内导入；顶层再叠用户级 `$LOADN_HOME/AGENT.md` |
-| 平台配置（50+ 键） | 数据根 `config.yaml`，`loadn-web init` 生成（模板：`config.yaml.example`）；每个键见 [docs/CONFIG.md](docs/CONFIG.md) |
+| 平台配置（50+ 键） | 数据根 `config.yaml`，`helmopc-web init` 生成（模板：`config.yaml.example`）；每个键见 [docs/CONFIG.md](docs/CONFIG.md) |
 | 思考预算 | `LOADN_THINKING_BUDGET` 环境变量或 `extra.thinking_budget`（Anthropic 形态 `thinking.budget_tokens`；默认关） |
 | 提示缓存 | 默认开（三断点）；`extra.disable_prompt_cache` 关闭 |
 
 ## 文档
 
-官网：**[loadn.net](https://loadn.net)**（GitHub Pages 镜像 `loadn-ai.github.io/loadn`）。两处都从仓内 [`site/`](site/) 目录这同一份源发布，官网口径始终与 `main` 一致；两条部署路径见 [docs/RELEASE.md](docs/RELEASE.md)。
+官网：**[helmopc.com](https://helmopc.com)**（GitHub Pages 镜像 `helmopc.github.io/helmopc`）。两处都从仓内 [`site/`](site/) 目录这同一份源发布，官网口径始终与 `main` 一致；两条部署路径见 [docs/RELEASE.md](docs/RELEASE.md)。
 
 | 文档 | 内容 |
 |---|---|
-| [site/](site/) | 官网源（单文件 `index.html` + `assets/` + `media/`）——loadn.net 与 GitHub Pages 的唯一真源 |
+| [site/](site/) | 官网源（单文件 `index.html` + `assets/` + `media/`）——helmopc.com 与 GitHub Pages 的唯一真源 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层、数据布局、测试体系 |
 | [docs/CONFIG.md](docs/CONFIG.md) | 全部配置键 |
 | [docs/EXTENDING.md](docs/EXTENDING.md) | 扩展缝：引擎、provider、技能、MCP、hooks |
@@ -461,7 +461,7 @@ Anthropic）与任意 OpenAI 兼容端点（DeepSeek、vLLM、LiteLLM 等）。�
 `$LOADN_HOME/sessions/<session-id>/`（默认 `~/.loadn`）：append-only
 JSONL 转写 + SQLite 索引。replay 从最近压缩点续起。
 
-**loadn 能替换现有 supervisor 里的 `claude -p` 吗？**
+**helmopc 能替换现有 supervisor 里的 `claude -p` 吗？**
 能。argv 契约与事件流刻意同构，活跃会话锁复刻 `Session ID already in
 use` 错误（stderr、exit 1），supervisor 按字面匹配即可。
 
@@ -477,8 +477,8 @@ use` 错误（stderr、exit 1），supervisor 按字面匹配即可。
 不会。全部 1884 个测试跑在 fake provider 上，零 API 调用。
 
 **引擎、平台、桌面版是什么关系？**
-一个 monorepo 三种形态：`loadn` 引擎、`loadn-web` 平台（CLI 入口
-`loadn-web`；`wd` 为废弃别名）、`desktop/` 构建的桌面发行版。
+一个 monorepo 三种形态：`helmopc` 引擎、`helmopc-web` 平台（CLI 入口
+`helmopc-web`；`wd` 为废弃别名）、`desktop/` 构建的桌面发行版。
 
 **怎么加工具、provider 或技能？**
 见 [docs/EXTENDING.md](docs/EXTENDING.md) 与

@@ -1,10 +1,10 @@
 name: pages
 
-# 官网/文档站发布到 GitHub Pages（2026-12-17）：site/ 是官网唯一真源（loadn.net 与
+# 官网/文档站发布到 GitHub Pages（2026-12-17）：site/ 是官网唯一真源（helmopc.com 与
 # Pages 从同一份文件部署）。main 上 site/ 或本文件有变更即发布；也可手动触发。
 # 首次启用需仓库 Settings → Pages → Source 选「GitHub Actions」（或 API 开启，
 # 需 admin token）；未启用前本工作流以 notice 退出 0（不把 Pages 待启用当成红），
-# 启用后下一次触发即发布 https://loadn-ai.github.io/loadn/。
+# 启用后下一次触发即发布 https://helmopc.github.io/helmopc/。
 on:
   push:
     branches: [main]

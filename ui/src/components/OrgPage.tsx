@@ -219,7 +219,7 @@ export default function OrgPage({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       )}
-      <div className="hint org-engine-note">数字员工（Task 点名派发、岗位主 Skill、@ 提及）仅 loadn 引擎会话可用；claude 引擎会话不读取员工定义。</div>
+      <div className="hint org-engine-note">数字员工（Task 点名派发、岗位主 Skill、@ 提及）仅 helmopc 引擎会话可用；claude 引擎会话不读取员工定义。</div>
 
       {org && org.departments.length > 0 && (
         <div className="org-main">

@@ -14,7 +14,7 @@
         │ spawn 子进程（stream-json 契约，docs/PROTOCOL.md v1；
         │   或 P2-1 daemon：UDS attach 挂起存活引擎——断连重连续作）
 ┌───────▼────────────────── 执行域（引擎）──────────────────────────┐
-│  claude CLI │ loadn CLI │ opencode CLI │ （第三方经 entry point） │
+│  claude CLI │ helmopc CLI │ opencode CLI │ （第三方经 entry point） │
 │  沙箱档 bwrap 下：文件系统白名单挂载 + unshare-net 物理断网         │
 │  （桌面形态 vm-bwrap 同语义；默认档 off=直跑，未隔离，如实标注）   │
 │  唯一网络出口 = 出口代理（uds socket + 沙箱内 socat 桥）            │
@@ -47,7 +47,7 @@ loadn_webui/    平台（FastAPI）
                 （sessions/turns/schedules/approvals/org/memory/models/consolidate/
                 routines/channels_admin/target_policy_admin/auth … + _common 横切件，
                 __init__ 聚合 router——加端点进对应域文件即可）
-  engines/      引擎适配器（claude / loadn / opencode + base：EngineSpec 契约）
+  engines/      引擎适配器（claude / helmopc / opencode + base：EngineSpec 契约）
   security/     安全平面域包：sandbox（bwrap 挂载矩阵）/egress_proxy（出口
                 代理+凭证网关）/policy（L0 红线+审批门+文件快照回滚+规划轮
                 只读门）/vault（AES-GCM 凭证库）/audit（哈希链账本）/approve
@@ -67,11 +67,11 @@ loadn_webui/    平台（FastAPI）
                 （连续超短回复达限即暂停+通知）/done job 回收
   org.py profile.py params.py workspace.py   数字员工 / 角色档案 / 会话级
                 参数覆盖 / 工作区物化（宪法链、.mcp.json、settings、脚手架）
-  db.py config.py cli.py   SQLite（schema_rev 迁移）/ 配置模型 / loadn-web CLI
+  db.py config.py cli.py   SQLite（schema_rev 迁移）/ 配置模型 / helmopc-web CLI
   ops.py        R7 发布系统（release/upgrade/rollback；版本单一真源校验门）
   backup.py     R8 数据备份（手动或 cron 调用：run/list/verify/restore）
-  init_cmd.py   R9 安装向导（loadn init）
-release/        loadn-ops wrapper（current 坏了自动回落 previous）+ nginx 示例
+  init_cmd.py   R9 安装向导（helmopc init）
+release/        helmopc-ops wrapper（current 坏了自动回落 previous）+ nginx 示例
 desktop/        桌面产品形态（Tauri 壳 + Debian rootfs 双产物：
                 WSL2 import tar / mac VZ ext4——整 Linux VM 内跑执行域）
 ui/             React SPA（管理中心：Skills/工具/定时/成本/流量/安全）

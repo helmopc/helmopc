@@ -139,12 +139,12 @@ export default function SystemTab() {
           {data.version.upgrade_available.length > 0 && (
             <div className="admin-msg ok" style={{ marginBottom: 8 }}>
               有可升级版本：{data.version.upgrade_available.join('、')}
-              （当前部署 {data.version.current}——终端执行 loadn-ops upgrade 切换）
+              （当前部署 {data.version.current}——终端执行 helmopc-ops upgrade 切换）
             </div>
           )}
           {data.version.releases.length === 0
             ? <div className="muted" style={{ fontSize: 'var(--fs-md)' }}>
-                无 release 部署结构（开发仓运行）——发布/升级走终端 loadn-ops（build / upgrade / rollback）。
+                无 release 部署结构（开发仓运行）——发布/升级走终端 helmopc-ops（build / upgrade / rollback）。
               </div>
             : <div className="tbl-wrap">
                 <table className="mcp-table">

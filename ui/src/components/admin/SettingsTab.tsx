@@ -560,7 +560,7 @@ export default function SettingsTab() {
             : '该档未映射：规划轮跟普通轮'}；会话显式选了模型时以会话为准</span>
         </div>
         <div className="setting-row">
-          <span className="setting-k">loadn 内压</span>
+          <span className="setting-k">helmopc 内压</span>
           {([['自动', null], ['恒开', true], ['恒关', false]] as [string, boolean | null][]).map(([label, v]) => (
             <button key={label} className={`chip ${eng.no_compact === v ? 'on' : ''}`}
               onClick={() => setEng({ ...eng, no_compact: v })}>{label}</button>
@@ -780,7 +780,7 @@ export default function SettingsTab() {
           )}
         </div>
         <div className="setting-note muted">改 host/port 编辑 config.yaml 后重启；查看/轮换令牌走 CLI
-          <code> loadn-web token show | rotate</code>——界面上改自己正在用的 token 会把前端锁在外面，故不开放网页编辑。</div>
+          <code> helmopc-web token show | rotate</code>——界面上改自己正在用的 token 会把前端锁在外面，故不开放网页编辑。</div>
       </div>}
     </div>
   );

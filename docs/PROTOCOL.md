@@ -1,6 +1,6 @@
-# PROTOCOL v1 — loadn 引擎 ↔ loadn webui 唯一接口
+# PROTOCOL v1 — helmopc 引擎 ↔ helmopc webui 唯一接口
 
-本文档是引擎（`loadn` 包）与平台（`loadn_webui` 包）之间**唯一**的接口契约。
+本文档是引擎（`helmopc` 包）与平台（`loadn_webui` 包）之间**唯一**的接口契约。
 两个包同仓不同进程：webui 永远以子进程 + stream-json 方式驱动引擎，
 `loadn_webui` 代码禁止 `import loadn.core`（CI 架构测试强制，tests/test_architecture.py）。
 
@@ -12,7 +12,7 @@
 ## 1. argv 方言
 
 ```
-loadn -p --verbose --output-format stream-json \
+helmopc -p --verbose --output-format stream-json \
   --dangerously-skip-permissions --permission-mode bypassPermissions \
   --effort E \
   [--session-id <uuid4> | --resume <uuid4>] \
@@ -39,13 +39,13 @@ loadn -p --verbose --output-format stream-json \
   权限由平台策略层（W1 policy，模型之外）接管，引擎侧全放行。
 - `--no-compact`：双重压缩协调——webui 侧外层轮换（profile
   `rotate_input_tokens`）已设时传，禁引擎内压；`engines.no_compact` 显式
-  覆盖两头。**loadn 特有**，claude CLI 无此旗标。
+  覆盖两头。**helmopc 特有**，claude CLI 无此旗标。
 - `--task-timeout SECONDS`（可选，v1 纯增量，2026-12-15）：Task 子代理单次超时。
   webui 侧真源 `TurnCall.task_timeout_s`（档案 `task_timeout_s` / 会话
   `params.task_timeout_s` 合流）；**未配置不传**——缺省路径零漂移，控制面经
   `engines.loadn.bin` / `LOADN_ENGINE_BIN` 指到不认该旗标的旧引擎也不受影响。
   引擎侧优先级：Task 入参 `timeout_s`（只能调小）> 本旗标 > 环境变量
-  `LOADN_TASK_TIMEOUT_S` > 缺省 3600。**loadn 特有**；双侧对赌
+  `LOADN_TASK_TIMEOUT_S` > 缺省 3600。**helmopc 特有**；双侧对赌
   `tests/contract/test_contract_loadn.py::test_protocol_task_timeout_contract`。
 - `--disallowedTools <name>`（可重复，claude CLI 同名同义）：工具黑名单
   四层同拒——内建/MCP 工具面不注入、ToolSearch 延迟索引不广告、物化即拒
@@ -63,8 +63,8 @@ loadn -p --verbose --output-format stream-json \
 | `user` | 软 | tool_result 回填 |
 | `stream_event` | 软 | 仅 `--verbose` 下逐 delta；携 `event` / `parent_tool_use_id`（恒 null） |
 | `steer` | 软 | 插话消费回执（§5）：`{session_id, text}`（text 截 4000 字） |
-| `plan` / `todos` | 软 | loadn 特有。`plan`：`{session_id, parallelizable: bool, subtasks, reason}`（planner 判定随首轮外发）；`todos`：`{session_id, todos: [{id, subject, status∈pending/in_progress/completed, activeForm}]}`（TodoWrite 成功即外发） |
-| `subagent_thinking` / `subagent_text` | 软 | loadn 特有、纯增量（旧宿主不识即跳过；**未收录 manifest**，无 since/durable 位）。`{session_id, n, text}`，thinking 另携 `cum`（累计字数）——webui 渲染「子N 思考中… 已 N 字」折叠卡（engine.py `_consume`） |
+| `plan` / `todos` | 软 | helmopc 特有。`plan`：`{session_id, parallelizable: bool, subtasks, reason}`（planner 判定随首轮外发）；`todos`：`{session_id, todos: [{id, subject, status∈pending/in_progress/completed, activeForm}]}`（TodoWrite 成功即外发） |
+| `subagent_thinking` / `subagent_text` | 软 | helmopc 特有、纯增量（旧宿主不识即跳过；**未收录 manifest**，无 since/durable 位）。`{session_id, n, text}`，thinking 另携 `cum`（累计字数）——webui 渲染「子N 思考中… 已 N 字」折叠卡（engine.py `_consume`） |
 | **`result`** | **硬** | 必含 `usage` / `modelUsage`（每模型 costUSD）/ `num_turns` / `total_cost_usd` / `subtype` / `session_id`；另恒携 `result`（终文）与 `duration_ms` |
 
 真源：`loadn/cli/stream_json.py StreamJsonEmitter`（唯一出口）；契约白名单
@@ -126,7 +126,7 @@ Task 工具（SubagentManager）在 `assistant`/`user` 事件里以三段形状�
 `supports_transcript / session_id_domain("uuid"|"any") / max_turns_flag /
 effort_flag` 是 webui `engines/base.py` 的适配器知识。PROTOCOL 附表：
 
-| 旗标 | claude | loadn | opencode |
+| 旗标 | claude | helmopc | opencode |
 |---|---|---|---|
 | `-p --verbose` | ✓ | ✓ | ✗（`run --format json --auto`） |
 | `--session-id/--resume` | ✓ | ✓ | `--session <id>`（resume 专用） |
@@ -159,7 +159,7 @@ engines/opencode.py 适配器；NDJSON→stream-json 状态适配，result 恒�
 ## 6. 判死兜底（v1 = 家目录约定探测）
 
 - claude：`~/.claude/projects/*/<uuid>.jsonl` 的 mtime。
-- loadn：`$LOADN_HOME/sessions/<uuid>/transcript.jsonl` 的 mtime。
+- helmopc：`$LOADN_HOME/sessions/<uuid>/transcript.jsonl` 的 mtime。
 - `--transcript-path` argv **现状不存在**（v1.1 演进候选：显式传出协商，
   摆脱家目录耦合）。
 - 通用兜底：stdout 静默 + 硬超时（timeout_s）。
@@ -169,10 +169,10 @@ engines/opencode.py 适配器；NDJSON→stream-json 状态适配，result 恒�
 | 引擎 | 声明位置 | 语义 |
 |---|---|---|
 | claude | `<ws>/.claude/settings.json` 的 `hooks` 键 | PreToolUse exit 2 = block（stderr 回模型）；**bypassPermissions 下仍生效**（W1-0 POC 实证，claude 2.1.183） |
-| loadn | `<ws>/.loadn/settings.json`（旧 `.agent/settings.json` 读兜底一版） | 同上；执行序 permissions.check → PreToolUse → execute → PostToolUse |
+| helmopc | `<ws>/.loadn/settings.json`（旧 `.agent/settings.json` 读兜底一版） | 同上；执行序 permissions.check → PreToolUse → execute → PostToolUse |
 | opencode | 无 hooks 面 | 执行点 B（CLI 网关）+ permission map deny 兜底 |
 
-loadn 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持直到补齐）。
+helmopc 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持直到补齐）。
 
 ## 8. 附：数据根与 env 速查
 
@@ -193,7 +193,7 @@ loadn 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持直
 
 ## 7. PROTOCOL v2（P2-3，增量事件 + 版本协商）
 
-**启用**：`loadn --protocol v2`（默认 v1——旧宿主零感知，v2 是纯增量）。
+**启用**：`helmopc --protocol v2`（默认 v1——旧宿主零感知，v2 是纯增量）。
 
 ### 7.1 事件清单（`loadn/protocol/manifest.json`，代码侧 `loadn.protocol`）
 
@@ -229,9 +229,9 @@ v2 事件在 v1 流的映射：`tool_use_failure`→`user`（既有回填行为�
 **方言不动**：本节只换管道不改事件流——§2/§7 的事件字节流在两种传输下
 逐字节一致（桥零改动的根基）。
 
-- 直连（现状）：宿主 spawn `loadn -p --output-format stream-json`，事件流
+- 直连（现状）：宿主 spawn `helmopc -p --output-format stream-json`，事件流
   走 stdout。
-- daemon：`loadn daemon` 监听 `$LOADN_HOME/var/engine.sock`（0600）；
+- daemon：`helmopc daemon` 监听 `$LOADN_HOME/var/engine.sock`（0600）；
   连接级 token 写 `var/engine.token`（0600）。attach 首行
   `{"auth": token, "session_id": sid}`；其后每行 `{"type":"run","prompt":…}`
   为一个 turn 请求，事件流回写该连接并镜像同会话其他连接。
@@ -241,6 +241,6 @@ v2 事件在 v1 流的映射：`tool_use_failure`→`user`（既有回填行为�
 - 请求行：`{"type":"run","prompt":…}`=一个 turn；`{"type":"detach"}`=主动断开。
 - 断连语义：连接断开→引擎收尾当前 turn 后挂起（AgentCore 存活，cache
   warmer 全量生效——P1-6 的长命进程前提）；重连同 sid 续作。
-- 桥：`loadn daemon-bridge`（env `LOADN_ENGINE_SOCK`）——宿主 spawn 桥
+- 桥：`helmopc daemon-bridge`（env `LOADN_ENGINE_SOCK`）——宿主 spawn 桥
   替代直接 spawn 引擎，视角仍是 stdin/stdout NDJSON 子进程（codex
   stdio-to-uds 同构）。

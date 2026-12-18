@@ -328,7 +328,7 @@ export default function SecurityPanel() {
       badge: posture.vault.platforms > 0 ? 'ok' : 'warn',
       top: `${posture.vault.platforms} 组账号 · AES-GCM 加密`,
       sub: '各类账号密码加密落盘，明文不出现在代码、配置和日志里。',
-      hint: posture.vault.platforms > 0 ? undefined : '尚无凭证入库：用 loadn-web r account --set 添加。',
+      hint: posture.vault.platforms > 0 ? undefined : '尚无凭证入库：用 helmopc-web r account --set 添加。',
     },
     {
       key: 'audit', name: '审计账本', ok: true, icon: <FileDoc size={15} />,

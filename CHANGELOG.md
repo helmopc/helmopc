@@ -3,7 +3,11 @@
 本项目的全部显著变更记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+> **更名说明（2026-12-18）**：项目由 **loadn** 更名为 **helmopc**（GitHub 组织与仓库 `loadn-ai/loadn` → `helmopc/helmopc`，官网 `loadn.net` → `helmopc.com`，旧地址重定向）。自 v0.8.0 起分发名 / 命令为新名，旧名保留为 alias 至 v1.0；历史条目保留原名不改写。
+
 ## [Unreleased]
+
+- **项目更名 loadn → helmopc（2026-12-18，用户裁决）**：三层迁移——T1 品牌：README 中英 / docs / 官网 / UI 品牌字串 / 登录页 / logo 字标 / manifest 全部改新名，标语换「一人公司的掌舵人」，外链全部指向 `helmopc/helmopc` 与 `helmopc.com`，加「曾用名 loadn」说明；T2 分发名与别名层（本版随 v0.8.0 发布）：PyPI 分发名 `helmopc`（导入名 `loadn` / `loadn_webui` 到 v1.0 不变），CLI `helmopc` / `helmopc-web`（`loadn*` 保留为 alias），环境变量 `HELMOPC_*` 经别名层同步为 `LOADN_*`（纯函数 `map_env_aliases`，显式旧名优先，111 个变量零逐处改动），默认目录新装 `~/.helmopc` / `~/.helmopc-data`、老装仍用旧名（`resolve_home`：存在即用、不搬数据——326 个会话工作区绝对路径写死），引擎二进制 / serve 进程 / cmdline 判活与 console-script 自举全部认新名（漏改即升级窗口在跑 turn 被判死收尸），桌面 `productName` / `identifier` 改 `helmopc` / `dev.helmopc.desktop`（= 新应用，老版需重装），新增运维包装 `release/helmopc-ops`。T3（v1.0.0）：模块改名、去 alias。对赌 `tests/test_rename_aliases.py` 15 例（别名规则 / 导入即生效 / 目录回落顺序 / 不搬旧数据 / 分发名与 scripts / 包发现不变 / serve 与 cmdline 判活认新名 / `resolve_bin` 新名优先旧名兜底 / 自举覆盖全部 alias）。
 
 - **Release 资产「immutable」墙修复（2026-12-18，v0.7.102 发版实证）**：产件门修好（bef9a2e）后桌面链 rootfs / shell-check / windows / macos 四 job 全绿、dmg/msi 已产出，release job 上传却被「Cannot upload asset to an immutable release」拒——GITHUB_TOKEN 建的 Release 一经 published 即 immutable（v0.7.96–v0.7.102 五个 Release 全是 `immutable=true`、资产 0），而 release.yml 在 tag 推送 11 秒内就把它发了出去，桌面链晚 ~12 分钟。修：release.yml 对 tag push 只建 **draft**（dispatch 补建仍直接 published）；desktop.yml release job 改 `always()`——有产件 `gh release upload --clobber` → `gh release edit --draft=false` 发布（release.yml 没建则补建 draft）→ **最后**过产件门（无 dmg/msi 则红，但 Release 不停在 draft）。两文件 YAML 解析 + 全部 run 块 `bash -n` 通过；真实验证在下一次 tag（v0.7.103）。
 - **官网 v14**：更新日志加 0.7.102 行（回放同构 / 轮次上限根治 / 预算滚动窗口 / 官网入仓 + 截图重拍 + 运维门禁），「最新版」口径 v0.7.102；loadn.net 已切换（线上 21 PASS · 0 FAIL，index sha 与仓内一致）。

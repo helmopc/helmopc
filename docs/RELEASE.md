@@ -1,4 +1,4 @@
-# loadn 发布-升级-回滚手册（R7）
+# helmopc 发布-升级-回滚手册（R7）
 
 ## 架构
 
@@ -44,12 +44,12 @@ git tag v0.7.83
 .venv/bin/python -m loadn_webui release build --tag v0.7.83
 
 # 4. 升级生产（不等 idle：活跃 turn 先优雅停再切；--yes 兜底门禁/超时确认）
-loadn-web upgrade --wait-idle 0 --yes
+helmopc-web upgrade --wait-idle 0 --yes
 # 被优雅停的 turn 在 healthcheck 通过后自动投平台续跑（--no-resume 关）。
-# 在 loadn 会话内发起升级时带上 LOADN_SESSION_ID（sudo env 会清环境）——
+# 在 helmopc 会话内发起升级时带上 LOADN_SESSION_ID（sudo env 会清环境）——
 # 否则升级续跑会给自己也投一条，与仍在运行的执行体并行。
-# 缺省=最新：loadn-web upgrade（默认 --wait-idle 1800，超时仍非 idle 则退出 2）
-# 发版后复核：loadn-web release status（current 应为 v0.7.83）
+# 缺省=最新：helmopc-web upgrade（默认 --wait-idle 1800，超时仍非 idle 则退出 2）
+# 发版后复核：helmopc-web release status（current 应为 v0.7.83）
 
 # 5. 推送（tag 推上去后 GitHub 侧全自动，见下节）
 git push origin main && git push origin v0.7.83
@@ -72,8 +72,8 @@ git push origin main && git push origin v0.7.83
   `/opt/py312|py311/bin/python3.12|3.11` 取首个版本达标的，找不到 exit 2 并打印指引。
   解释器树必须在沙箱可见路径（`/usr`、`/opt`）——uv 家目录树（`~/.local/share/uv`）
   不行，引擎子进程会 exit 126。**Ubuntu 22.04（系统 python 3.10）须显式指定**：
-  `sudo env LOADN_BUILD_PYTHON=/opt/py312/bin/python3.12 … loadn-ops release build --tag …`；
-  选定结果记进 RELEASE.json 的 `python`/`python_version`（`loadn-ops versions` 可见），
+  `sudo env LOADN_BUILD_PYTHON=/opt/py312/bin/python3.12 … helmopc-ops release build --tag …`；
+  选定结果记进 RELEASE.json 的 `python`/`python_version`（`helmopc-ops versions` 可见），
   `repair-venv` 复用（无此键的老 release 走 3.10 旧路径）；
 - 冒烟在临时 HOME 起实例验 `/api/health`，不碰生产数据根；冒烟失败会删掉刚建
   的 release 目录。
@@ -114,9 +114,9 @@ main 上 CI 为绿。
 - 某 job 红了又拿不到日志（日志下载需仓库 admin 权限，匿名 403）时，读该
   job 的 annotations——ci.yml 各 pytest job 的「失败清单上抛」步骤把统计行与
   FAILED 行写在这里，匿名 API 可读：
-  `GET https://api.github.com/repos/loadn-ai/loadn/check-runs/<job_id>/annotations`
+  `GET https://api.github.com/repos/helmopc/helmopc/check-runs/<job_id>/annotations`
   （job_id 取自 `GET .../actions/runs/<run_id>/jobs`）。
-- **不要在 loadn 会话里直接跑全量 pytest 来判断 CI**：平台注入的环境变量
+- **不要在 helmopc 会话里直接跑全量 pytest 来判断 CI**：平台注入的环境变量
   （如 `LOADN_STEALTH=cc`）会污染用例，产出 CI 上并不存在的假红。本地复现
   CI 用清空环境：`env -i PATH="$PATH" HOME=/tmp/x LOADN_PROVIDER=fake pytest …`。
 - **`release build` 之后核一行 RELEASE.json**（2026-12-17 起）：`python3 -c "import json; print(json.load(open('/opt/loadn/releases/vX.Y.Z/RELEASE.json')).get('schema_rev'))"`
@@ -124,8 +124,8 @@ main 上 CI 为绿。
   release 没有它（回滚门禁对它们不比对、只打 ℹ️ 提示）。本批之后的第一个 tag 是首个带键的
   版本，发版时顺手确认 `_release_info` 的接线在真实 build 里生效（单测只到源码级断言）。
 
-前提（一次性）：pypi.org → 项目 `loadn` → Settings → Publishing →
-Add publisher：owner=`loadn-ai`, repository=`loadn`,
+前提（一次性）：pypi.org → 项目 `helmopc` → Settings → Publishing →
+Add publisher：owner=`helmopc`, repository=`helmopc`,
 workflow=`release.yml`（若此前只登记了 publish.yml 需补这一条）。
 未配置时 publish job 会失败——Release 页不受影响。
 
@@ -136,37 +136,37 @@ dispatch 只补 Release 页（publish-pypi 带 `if: github.event_name == 'push'`
 ### 查看状态
 
 ```bash
-loadn-web release versions    # 列全部 release（版本/git_sha/built_at/current·previous 标记/venv ✓✗）
-loadn-web release status      # current/previous/git_sha/部署根磁盘可用/仍引用旧 release 的进程
+helmopc-web release versions    # 列全部 release（版本/git_sha/built_at/current·previous 标记/venv ✓✗）
+helmopc-web release status      # current/previous/git_sha/部署根磁盘可用/仍引用旧 release 的进程
 ```
 
 ### 官网与 GitHub Pages（两条部署路径，一份源）
 
-官网源是仓内 `site/`（单文件 `index.html` + `assets/*.webp` + `media/`），**loadn.net 与 GitHub Pages 都从它发布**——
+官网源是仓内 `site/`（单文件 `index.html` + `assets/*.webp` + `media/`），**helmopc.com 与 GitHub Pages 都从它发布**——
 改官网只改 `site/`，不要在服务器上手改 index。
 
 | 路径 | 触发 | 做什么 |
 |---|---|---|
-| loadn.net（主域） | 发版后手动 | 线上 index 与本地快照逐字节核对 → 备份 `index.v<上一版>.bak.html` → 上传新 webp → `index.html.<v>-new` 指纹核对后 `mv` 原子切换 → 浏览器校验（版本口径 / 唯一「最新」行 / 中英 i18n 键 / 1440·390 零溢出 / console 零 error） |
+| helmopc.com（主域） | 发版后手动 | 线上 index 与本地快照逐字节核对 → 备份 `index.v<上一版>.bak.html` → 上传新 webp → `index.html.<v>-new` 指纹核对后 `mv` 原子切换 → 浏览器校验（版本口径 / 唯一「最新」行 / 中英 i18n 键 / 1440·390 零溢出 / console 零 error） |
 | GitHub Pages（镜像） | `main` 上 `site/**` 变更自动（`.github/workflows/pages.yml`，也可手动 dispatch） | `upload-pages-artifact(path: site)` → `deploy-pages`；权限只有 `pages: write` + `id-token: write` |
 
 首次启用 Pages 需要仓库 admin：Settings → Pages → Source 选 **GitHub Actions**（或 `POST /repos/{owner}/{repo}/pages {"build_type":"workflow"}`）。
-自定义域若要指到 Pages，需加 DNS CNAME 到 `loadn-ai.github.io` 并在 Pages 设置里填 Custom domain——**本仓未做**，loadn.net 仍在自有服务器上。
+自定义域若要指到 Pages，需加 DNS CNAME 到 `helmopc.github.io` 并在 Pages 设置里填 Custom domain——**本仓未做**，helmopc.com 仍在自有服务器上。
 
 发版核对加一条：官网「当前最新版」与 tag 一致（两处都是），否则先改 `site/` 再发。
 
 ### 回滚
 
 ```bash
-loadn-web rollback            # 回到 previous
-loadn-web rollback v0.7.82    # 回到指定版本
+helmopc-web rollback            # 回到 previous
+helmopc-web rollback v0.7.82    # 回到指定版本
 # schema 门禁有警告时需加 --yes 确认（没有 --force 开关）
 ```
 
 ### 清理旧版本
 
 ```bash
-loadn-web release gc --keep 4   # 保留 4 个（保护 current/previous/被进程引用）
+helmopc-web release gc --keep 4   # 保留 4 个（保护 current/previous/被进程引用）
 ```
 
 ## 升级流水线（全自动）
@@ -186,7 +186,7 @@ upgrade（[1/5]…[5/5]）:
   → 等 idle（每 30s 轮询 turns 无 queued/running；--wait-idle 0 跳过；超时加 --yes 强切否则退出 2）
   → 活跃 turn 优雅停（stop，可续）
   → 原子换 current 指针（ln -s 临时名 + mv -T rename(2)）
-  → sudo -n systemctl restart loadn
+  → sudo -n systemctl restart helmopc
   → healthcheck（/api/health 200 + release 版本匹配，默认 90s，带 Bearer token）
   → 升级续跑（v0.7.89）：对 3.5 步优雅停掉的 turn 各投一条「【平台通知】服务刚升级到
             vX…请从中断处继续」（POST /api/sessions/{sid}/messages，mode 随原 turn；
@@ -210,24 +210,24 @@ KillMode=process 幸存 + 收养续跑；沙箱档带 `--die-with-parent`，主�
 ## 应急恢复（L3——current venv 坏了）
 
 ```bash
-# 方法 1：loadn-ops wrapper（源码 release/loadn-ops）自动回落 previous
+# 方法 1：helmopc-ops wrapper（源码 release/loadn-ops）自动回落 previous
 /opt/loadn/bin/loadn-ops rollback
 
 # 方法 2：手动两命令（写死在脑子里的应急卡）
 sudo ln -sfn /opt/loadn/releases/v0.7.82 /opt/loadn/current
-sudo systemctl restart loadn
+sudo systemctl restart helmopc
 
 # 方法 3：venv 重建（L4——所有 venv 都坏；需 wheelhouse/<lock_hash> 仍在）
-loadn-web release repair-venv v0.7.82
+helmopc-web release repair-venv v0.7.82
 ```
 
 ## L5：极端情况（连 DB 一起退）
 
 ```bash
-sudo systemctl stop loadn
+sudo systemctl stop helmopc
 cp /data/code/workdaddy/var/backups/db-pre-v0.7.83.db \
    /data/code/workdaddy/var/loadn.db
-loadn-web rollback v0.7.82
+helmopc-web rollback v0.7.82
 ```
 
 仅在出现破坏性 schema 迁移时需要（additive-only 契约下不应发生）。

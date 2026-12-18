@@ -1,13 +1,13 @@
 # 贡献指南
 
-感谢愿意贡献。loadn 是一个 monorepo（引擎 + 平台 + 前端），新贡献请
+感谢愿意贡献。helmopc 是一个 monorepo（引擎 + 平台 + 前端），新贡献请
 守住两条底线：**契约稳定**（引擎方言/安全语义不悄悄变）与**默认值通用**
 （个人端点/密钥/内网地址不进代码，写进自己的 config.yaml）。
 
 ## 开发环境
 
 ```bash
-git clone <repo> && cd loadn
+git clone <repo> && cd helmopc
 pip install -e ".[dev]"          # 引擎 + 测试工具
 pytest                           # 全绿再提 PR（fake provider，零 token）
 
@@ -84,8 +84,8 @@ evals 场景门（定时，每周一）+ 突变杀伤率门（weekly，8 文件�
 ## 发布
 
 维护者流程：bump 版本（`pyproject.toml` + `loadn/__init__.py`）→ commit →
-`pytest` 全绿 → tag `vX.Y.Z` → `loadn-web release build --tag vX.Y.Z` →
-`loadn-web upgrade` → push（详见 docs/RELEASE.md，含脏树门禁与自动回滚）。
+`pytest` 全绿 → tag `vX.Y.Z` → `helmopc-web release build --tag vX.Y.Z` →
+`helmopc-web upgrade` → push（详见 docs/RELEASE.md，含脏树门禁与自动回滚）。
 
 ## 安全漏洞
 

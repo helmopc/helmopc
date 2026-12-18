@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- loadn 登录页：nginx 直接 alias 服务（免认证），零应用代码依赖。
+<!-- helmopc（曾用名 loadn）登录页：nginx 直接 alias 服务（免认证），零应用代码依赖。
      凭证以 Basic 头发 /ld-grant，由 nginx 对共享 htpasswd 校验后种 wd_auth cookie（90 天）。
      纯静态 + 内联 CSS/JS，勿引入任何外部资源。 -->
 <html lang="zh-CN">
@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="color-scheme" content="dark light" />
 <meta name="theme-color" content="#101216" />
-<title>loadn · 登录</title>
+<title>helmopc · 登录</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -57,7 +57,7 @@
 </head>
 <body>
 <main class="card">
-  <h1>loadn</h1>
+  <h1>helmopc</h1>
   <p class="sub">登录一次，90 天内免登录（PWA 同样生效）</p>
   <form id="f">
     <input name="user" autocomplete="username" placeholder="用户名" autocapitalize="none" required />
