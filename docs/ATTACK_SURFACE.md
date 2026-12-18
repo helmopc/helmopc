@@ -1,4 +1,4 @@
-# helmopc 默认配置攻击面清单 v2 + AI-BOM（W6.5 交付物，1.0.0 终版）
+# HelmOPC 默认配置攻击面清单 v2 + AI-BOM（W6.5 交付物，1.0.0 终版）
 
 日期：2026-09-22 ｜ 基线：monorepo 1.0.0 ｜ 口径：默认配置（factory defaults）逐面盘点
 现状核对（2026-11-29）：版本线已于 2026-09-23 降回 0.x（1.0.0→0.3.0），最新发版 v0.7.83（2026-11-20）；本次仅更新 §三 测试体系数字与 #1 宽限期表述，其余各面未重审。
@@ -80,7 +80,7 @@ webui job `--cov=loadn_webui --cov-fail-under=81`（test job
 `pytest -q --timeout=300` 矩阵 3.11/3.12，LOADN_PROVIDER=fake；3.10 于 v0.7.85 退役），
 实测覆盖率见 CI 运行记录。测试健康（2026-12-01 核对）：main 的 push CI
 9/9 job 绿（lint / test×3 / coverage / webui / secrets / ui / models-catalog）。
-此前记录的「开发机全量 11 例基线失败」已定谳为两类误记：6 例是在 helmopc
+此前记录的「开发机全量 11 例基线失败」已定谳为两类误记：6 例是在 HelmOPC
 会话里跑全量受 `LOADN_STEALTH=cc` 污染的假红（CI 上从不红），5 例是真实的
 测试隔离缺陷（CI 上同样红，v0.7.84 修复，详见 KNOWN-ISSUES）。
 
@@ -123,7 +123,7 @@ webui job `--cov=loadn_webui --cov-fail-under=81`（test job
    详见 KNOWN-ISSUES「命令级策略（heredoc 喂解释器）」行。
 7. 收养/补记账的失败判定（2026-12-15）：daemon 重启后收养的 turn 与停机期间自然
    跑完的 turn 都拿不到引擎退出码——此前 `result=error_*` 一律记 `done`（失败被吞：
-   无报错气泡、无 error 状态；PyPI 0.7.94 净室实证）。现已对齐在线路径的只有 helmopc
+   无报错气泡、无 error 状态；PyPI 0.7.94 净室实证）。现已对齐在线路径的只有 HelmOPC
    内核（`cli/main.py`：`subtype != success → exit 1`，`adopted_result_failed`）；
    **残余如实**：claude / opencode 内核无 rc 可言，`error_*` result 仍按监督器判定
    （stop/timeout/stall 才记 error），要关掉这条缺口需要引擎侧把退出码落到宿主可读

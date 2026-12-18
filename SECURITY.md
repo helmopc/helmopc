@@ -27,7 +27,7 @@ Out of scope for private advisories (file a regular issue instead):
 
 ## Design boundaries relevant to security
 
-- helmopc runs under the permission mode **you** declare.
+- HelmOPC runs under the permission mode **you** declare.
   `--dangerously-skip-permissions` / `--yolo` admits every tool call that is
   not on the deny list — assess the risk yourself before running headless
   workloads outside a container/sandbox.

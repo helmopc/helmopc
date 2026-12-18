@@ -1,4 +1,4 @@
-# helmopc 发布-升级-回滚手册（R7）
+# HelmOPC 发布-升级-回滚手册（R7）
 
 ## 架构
 
@@ -12,7 +12,7 @@
 └── logs/ops.log                     # 操作审计
 
 /data/code/loadn                    # 代码仓（开发/构建，不直接跑生产）
-/data/code/workdaddy                # 数据根（LOADN_WEBUI_HOME，永不搬家）
+~/.loadn-data                      # 数据根（LOADN_WEBUI_HOME，永不搬家；老装路径不变）
 ```
 
 ## 日常操作
@@ -116,7 +116,7 @@ main 上 CI 为绿。
   FAILED 行写在这里，匿名 API 可读：
   `GET https://api.github.com/repos/helmopc/helmopc/check-runs/<job_id>/annotations`
   （job_id 取自 `GET .../actions/runs/<run_id>/jobs`）。
-- **不要在 helmopc 会话里直接跑全量 pytest 来判断 CI**：平台注入的环境变量
+- **不要在 HelmOPC 会话里直接跑全量 pytest 来判断 CI**：平台注入的环境变量
   （如 `LOADN_STEALTH=cc`）会污染用例，产出 CI 上并不存在的假红。本地复现
   CI 用清空环境：`env -i PATH="$PATH" HOME=/tmp/x LOADN_PROVIDER=fake pytest …`。
 - **`release build` 之后核一行 RELEASE.json**（2026-12-17 起）：`python3 -c "import json; print(json.load(open('/opt/loadn/releases/vX.Y.Z/RELEASE.json')).get('schema_rev'))"`
@@ -225,8 +225,8 @@ helmopc-web release repair-venv v0.7.82
 
 ```bash
 sudo systemctl stop helmopc
-cp /data/code/workdaddy/var/backups/db-pre-v0.7.83.db \
-   /data/code/workdaddy/var/loadn.db
+cp ~/.loadn-data/var/backups/db-pre-v0.7.83.db \
+   ~/.loadn-data/var/loadn.db
 helmopc-web rollback v0.7.82
 ```
 
@@ -254,3 +254,21 @@ helmopc-web rollback v0.7.82
 | 2 | preflight/参数失败（未切换）；含脏树门禁、版本未对齐、ops.lock 被持有、门禁未 `--yes` |
 | 3 | 已切换但 healthcheck 失败，**已自动回滚** |
 | 4 | 回滚也失败（走 L3 应急卡）；rollback 命令 restart/复验失败亦为 4 |
+
+### 改名过渡期的运维步骤（2026-12-18 loadn → HelmOPC）
+
+代码层零改动即可升级（命令/环境变量/目录全双轨，见 `docs/CONFIG.md`「改名过渡」）。部署层在**下一次升级窗口**顺手做：
+
+```bash
+# ① 部署根软链（真实目录仍是 /opt/loadn，不搬）
+ln -s /opt/loadn /opt/helmopc
+# ② 运维包装新名（与 loadn-ops 同内容）
+install -m 755 release/helmopc-ops /opt/loadn/bin/helmopc-ops && for a in helm opc; do install -m 755 release/$a-ops /opt/loadn/bin/$a-ops; done
+# ③ unit 改名（同一 ExecStart，先停旧再起新，不并行）
+systemctl disable --now loadn.service
+sed 's/^Description=.*/Description=HelmOPC webui/' /etc/systemd/system/loadn.service > /etc/systemd/system/helmopc.service
+systemctl daemon-reload && systemctl enable --now helmopc.service && systemctl is-active helmopc.service
+# ④ 分享域切换收尾（config.yaml 的 share.base_url 已指 helmopc.com，重启即生效；旧链接 301）
+python3 /path/to/nginx_share_migrate.py --with-301     # VPS 上执行：workdaddy.cc/share → 301 helmopc.com
+# ⑤ 复核：loadn-web（旧名）与 helmopc-web（新名）都能 serve；health 的 release 字段为新版本
+```

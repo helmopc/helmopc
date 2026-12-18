@@ -1,8 +1,8 @@
-# helmopc
+# HelmOPC
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="helmopc" width="330">
+  <img src="docs/assets/logo.svg" alt="HelmOPC" width="330">
 </picture>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/helmopc/helmopc/ci.yml?branch=main&label=CI)](https://github.com/helmopc/helmopc/actions/workflows/ci.yml)
@@ -14,21 +14,28 @@
 
 English | **[简体中文](README.zh-CN.md)**
 
-> Take the helm of your one-person company — 自强不息，厚德载物.
+> **One person. A full crew.**
 
-> **Renamed.** helmopc was previously called **loadn** (repo `loadn-ai/loadn`, domain `loadn.net` — both redirect). From v0.8.0 the commands are `helmopc` / `helmopc-web`; the old names stay as aliases until v1.0, and `HELMOPC_*` environment variables mirror `LOADN_*`.
+> **Renamed.** HelmOPC was previously called **loadn** (repo `loadn-ai/loadn`, domain `loadn.net` — both redirect). From v0.8.0 the commands are `helmopc` / `helmopc-web`; the old names stay as aliases until v1.0, and `HELMOPC_*` environment variables mirror `LOADN_*`.
 
-**A drop-in, self-hostable coding-agent platform.** `helmopc` is a pure-Python
-agent engine whose CLI speaks the Claude Code `stream-json` dialect — any
-harness built for `claude -p` can drive it unchanged — grown into a full
-platform: multi-session web workbench, digital employees, a resource hub,
-plan-before-execute approval, scheduling, cost accounting, and a
-seven-layer execution-security stack. One `pip install`, any
-Anthropic-form or OpenAI-compatible endpoint, zero external services.
+**The AI workforce platform for one-person companies.** HelmOPC gives a company of one
+what used to take a team: a self-hosted crew of digital employees — engineers,
+analysts, designers, operators — that plans before it acts, executes with real
+tools, reviews its own work and reports back, while you hold the helm. Underneath
+sits a pure-Python agent engine whose CLI speaks the Claude Code `stream-json`
+dialect (any harness built for `claude -p` drives it unchanged), plus a
+multi-session workbench, a resource hub, scheduling and wake-ups, cost accounting,
+and a seven-layer execution-security stack. One `pip install`, any Anthropic-form
+or OpenAI-compatible endpoint, zero external services.
 
 ![helmopc-web workbench tour: session stream with thinking cards, tool calls, subagent dispatch, then the artifacts and workspace panels](docs/assets/demo-workbench.gif)
 
-## Why helmopc
+## Why HelmOPC
+
+**Helm** — you hold the wheel: every task is plan-before-execute, nothing irreversible
+happens without your approval, and every action is auditable. **OPC** — built for
+one-person companies: not seats and roles for an enterprise, but one operator
+commanding a digital crew, with cost accounting that keeps a solo budget solo.
 
 | | |
 |---|---|
@@ -347,7 +354,7 @@ button for the same token; open `/docs` after logging in on the home page (or
 `/docs?token=<token>`).
 
 **Already on Claude Code? Reuse its model tiers** (v0.7.90): Claude Code maps tier aliases to gateway
-models via `ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` in `~/.claude/settings.json`; helmopc understands
+models via `ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` in `~/.claude/settings.json`; HelmOPC understands
 the same aliases (single source of truth `loadn/model_tiers.py`): the session "Model" field accepts
 `sonnet` / `opus` / `haiku`; the light-model channel (auto titles, auto-continue judge, subtask tagging, …)
 follows the haiku tier with one click in Settings ("Follow Claude Code's haiku tier" — your existing config is
@@ -375,7 +382,7 @@ What a fresh machine still needs to know (all of it is printed by `init`):
   skill drop a directory containing `SKILL.md` into `<data root>/skills/<name>/`.
 
 From source with the full web UI: `git clone
-https://github.com/helmopc/helmopc && cd helmopc && pip install -e ".[webui]"`
+https://github.com/helmopc/helmopc && cd HelmOPC && pip install -e ".[webui]"`
 then `(cd ui && npm ci && npm run build)`.
 
 <details>
@@ -507,7 +514,7 @@ Under `$LOADN_HOME/sessions/<session-id>/` (default `~/.loadn`):
 append-only JSONL transcripts plus a SQLite index. Replay resumes from the
 last compaction point.
 
-**Can helmopc replace `claude -p` in an existing supervisor?**
+**Can HelmOPC replace `claude -p` in an existing supervisor?**
 Yes. The argv contract and event stream are deliberately isomorphic, and
 the live session lock reproduces the `Session ID already in use` error
 (stderr, exit 1) that supervisors match on.

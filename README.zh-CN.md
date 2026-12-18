@@ -1,8 +1,8 @@
-# helmopc
+# HelmOPC
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="helmopc" width="330">
+  <img src="docs/assets/logo.svg" alt="HelmOPC" width="330">
 </picture>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/helmopc/helmopc/ci.yml?branch=main&label=CI)](https://github.com/helmopc/helmopc/actions/workflows/ci.yml)
@@ -14,21 +14,26 @@
 
 **简体中文** | [English](README.md)
 
-> 一人公司的掌舵人 —— 自强不息，厚德载物。
+> **一个人，一支团队。**
 
-> **更名说明。** helmopc 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`，旧名保留为 alias 至 v1.0；环境变量 `HELMOPC_*` 与 `LOADN_*` 等价。
+> **更名说明。** HelmOPC 曾用名 **loadn**（仓库 `loadn-ai/loadn`、域名 `loadn.net` 均已重定向）。自 v0.8.0 起命令为 `helmopc` / `helmopc-web`，旧名保留为 alias 至 v1.0；环境变量 `HELMOPC_*` 与 `LOADN_*` 等价。
 > `helmopc` 引擎 / `helmopc-web` 平台 / `helmopc desktop` 桌面版。
 
-**可自托管的 coding-agent 平台，引擎可对 Claude Code 无缝替换。**
-`helmopc` 是纯 Python 实现的 agent 引擎，CLI 原生使用 Claude Code 的
-`stream-json` 方言——任何为 `claude -p` 构建的 harness 无需改动即可驱动
-它；并已成长为完整平台：多会话 Web 工作台、数字员工、资源 Hub、执行前
-规划审批、调度、成本核算与七层执行安全栈。一次 `pip install`，任选
-Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。
+**一人公司的 AI 团队平台。** HelmOPC 让一个人拥有过去需要一个团队才能做的事：
+一支自托管的数字员工团队——工程师、分析师、设计师、运营——先出计划再动手，
+用真实工具执行，自我评审后汇报，而舵柄始终在你手里。底层是纯 Python 实现的
+agent 引擎，CLI 原生使用 Claude Code 的 `stream-json` 方言（任何为 `claude -p`
+构建的 harness 无需改动即可驱动），再加上多会话工作台、资源 Hub、定时与唤醒、
+成本核算和七层执行安全栈。一次 `pip install`，任选 Anthropic 形态或 OpenAI 兼容
+端点，不依赖任何外部服务。
 
 ![helmopc-web 工作台演示：会话流（思考卡/工具调用/子代理派发）→ 产物面板 → 工作区文件树](docs/assets/demo-workbench.gif)
 
-## 为什么选 helmopc
+## 为什么选 HelmOPC
+
+**Helm**——你掌舵：每个任务先出计划再执行，不可逆动作必须经你批准，每一步可审计。
+**OPC**——为一人公司而建：不是按席位和角色设计的企业平台，而是一个人带一支数字团队，
+成本核算让一个人的预算还是一个人的。
 
 | | |
 |---|---|
@@ -312,7 +317,7 @@ helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --mod
 （或 `/docs?token=<token>`）。
 
 **已经在用 Claude Code？模型档位直接复用**（v0.7.90）：Claude Code 在 `~/.claude/settings.json` 里用
-`ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` 把「档位别名」指到网关模型，helmopc 认同一套别名
+`ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` 把「档位别名」指到网关模型，HelmOPC 认同一套别名
 （单一真源 `loadn/model_tiers.py`）：会话属性面板的「模型」可以填 `sonnet` / `opus` / `haiku`；
 轻量模型通道（自动标题、自动续跑判定、子任务打标等）在管理面点「跟 Claude Code 的 haiku 档」即切到
 小快档（不点则保持原配置）；规划轮默认用 opus 档（`plan.model_tier`，会话显式选了模型时以会话为准）。
@@ -335,7 +340,7 @@ helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --mod
   为空时按「未挂载」跳过；装技能=把含 `SKILL.md` 的目录放进 `<数据根>/skills/<name>/`。
 
 从源码跑完整 Web UI：`git clone
-https://github.com/helmopc/helmopc && cd helmopc && pip install -e ".[webui]"`，
+https://github.com/helmopc/helmopc && cd HelmOPC && pip install -e ".[webui]"`，
 再 `(cd ui && npm ci && npm run build)`。
 
 <details>
@@ -461,7 +466,7 @@ Anthropic）与任意 OpenAI 兼容端点（DeepSeek、vLLM、LiteLLM 等）。�
 `$LOADN_HOME/sessions/<session-id>/`（默认 `~/.loadn`）：append-only
 JSONL 转写 + SQLite 索引。replay 从最近压缩点续起。
 
-**helmopc 能替换现有 supervisor 里的 `claude -p` 吗？**
+**HelmOPC 能替换现有 supervisor 里的 `claude -p` 吗？**
 能。argv 契约与事件流刻意同构，活跃会话锁复刻 `Session ID already in
 use` 错误（stderr、exit 1），supervisor 按字面匹配即可。
 

@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>helmopc — Coding Agent Engine and Self-Hostable Platform</title>
-<meta name="description" content="helmopc: a self-contained coding-agent engine in pure Python, grown into a self-hostable multi-session agent platform. Tools, MCP, subagents, plan mode, digital employees, session persistence, context compaction — speaking the Claude Code stream-json dialect.">
+<title>HelmOPC — AI Workforce Platform for One-Person Companies</title>
+<meta name="description" content="HelmOPC: the AI workforce platform for one-person companies — a self-hosted coding-agent engine (Claude Code-compatible) with digital employees that plan, execute, review and report, plus scheduling, cost accounting and a seven-layer security stack.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='22' fill='%230a0f1e'/%3E%3Ctext x='50' y='68' font-size='52' font-family='ui-monospace,monospace' font-weight='700' text-anchor='middle' fill='url(%23g)'%3En%3C/text%3E%3C/svg%3E">
 <style>
 :root{
@@ -279,7 +279,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 
 <nav id="nav">
   <div class="wrap nav-in">
-    <a class="logo" href="#top"><span class="logo-mark">n</span>helmopc</a>
+    <a class="logo" href="#top"><span class="logo-mark">n</span>HelmOPC</a>
     <div class="nav-links">
       <a href="#architecture" data-i18n="nav_arch">架构</a>
       <a href="#showcase" data-i18n="nav_case">平台实景</a>
@@ -305,12 +305,12 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
   <div class="bg-grid"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
   <div class="wrap">
     <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.7.102 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+</span></div>
-    <h1 data-i18n-html="h1">自研编码 Agent 引擎，<br><span class="grad">可自托管的多会话 Agent 平台</span></h1>
-    <p class="hero-sub" data-i18n-html="hero_sub">一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，获得具备工具、MCP、子代理、会话持久化与上下文压缩的完整 agent。CLI 原生兼容 Claude Code <b>stream-json</b> 契约，既有宿主可作为子进程引擎直接替换。</p>
+    <h1 data-i18n-html="h1">一个人，<br><span class="grad">一支 AI 团队。</span></h1>
+    <p class="hero-sub" data-i18n-html="hero_sub">HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。</p>
     <p class="hero-formerly" data-i18n-html="formerly">曾用名 <b>loadn</b>——仓库与旧域名均已重定向。</p>
-    <div class="motto" data-i18n="motto">一人公司的掌舵人 —— 自强不息，厚德载物。</div>
+    <div class="motto" data-i18n="motto">一人公司 · 一支 AI 团队</div>
     <div class="install-bar" id="installbar" title="Copy">
-      <span class="ps">$</span><span class="pip">pip install</span><span class="pkg">"helmopc[webui]"</span>
+      <span class="ps">$</span><span class="pip">pip install</span><span class="pkg">"HelmOPC[webui]"</span>
       <span class="cpy" id="cpy" data-i18n="copy">复制</span>
     </div>
     <div class="hero-ctas">
@@ -362,7 +362,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
       <p data-i18n="arch_p">三种产品形态共享同一个引擎内核；Provider 层与模型解耦；安全平面贯穿引擎全程。</p>
     </div>
     <div class="arch-wrap reveal">
-      <svg viewBox="0 0 1240 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="helmopc architecture">
+      <svg viewBox="0 0 1240 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="HelmOPC architecture">
         <defs>
           <linearGradient id="ag" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0" stop-color="#6366f1" stop-opacity=".85"/><stop offset="1" stop-color="#22d3ee" stop-opacity=".7"/>
@@ -375,13 +375,13 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
         <text x="30" y="34" font-family="ui-monospace,monospace" font-size="13" fill="#64748b" letter-spacing="2">PRODUCT FORMS</text>
         <g font-family="-apple-system,'PingFang SC','Noto Sans SC',sans-serif">
           <rect x="30" y="50" width="360" height="92" rx="12" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
-          <text x="54" y="86" font-size="16" font-weight="700" fill="#e6eaf3">helmopc <tspan fill="#818cf8">CLI</tspan></text>
+          <text x="54" y="86" font-size="16" font-weight="700" fill="#e6eaf3">HelmOPC <tspan fill="#818cf8">CLI</tspan></text>
           <text x="54" y="112" font-size="12.5" fill="#94a3b8">TUI / REPL / headless -p · stream-json</text>
           <rect x="440" y="50" width="360" height="92" rx="12" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
           <text x="464" y="86" font-size="16" font-weight="700" fill="#e6eaf3">helmopc-web <tspan fill="#818cf8">平台</tspan></text>
           <text x="464" y="112" font-size="12.5" fill="#94a3b8">多会话工作台 · 组织 · 资源 · 调度 · 成本</text>
           <rect x="850" y="50" width="330" height="92" rx="12" fill="#0d1526" stroke="rgba(148,163,184,.25)"/>
-          <text x="874" y="86" font-size="16" font-weight="700" fill="#e6eaf3">helmopc <tspan fill="#818cf8">desktop</tspan></text>
+          <text x="874" y="86" font-size="16" font-weight="700" fill="#e6eaf3">HelmOPC <tspan fill="#818cf8">desktop</tspan></text>
           <text x="874" y="112" font-size="12.5" fill="#94a3b8">Tauri 壳 + Linux VM 执行域</text>
           <!-- 连线 -->
           <line x1="210" y1="142" x2="470" y2="208" stroke="#475569" stroke-width="1.4" marker-end="url(#ar)"/>
@@ -558,7 +558,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
       <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 7V3m6 4V3M8 21v-4a4 4 0 0 1 8 0v4M7 11h.01M17 11h.01"/><rect x="4" y="7" width="16" height="14" rx="3"/></svg></div>
         <h3 data-i18n="ft2h">数字员工</h3><p data-i18n="ft2d">部门树、职责、技能与记忆绑定；@ 提及或按名派发，名单热更新。</p></div>
       <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg></div>
-        <h3 data-i18n="ft3h">引擎可插拔</h3><p data-i18n="ft3d">claude / helmopc / opencode 三引擎逐会话切换。</p></div>
+        <h3 data-i18n="ft3h">引擎可插拔</h3><p data-i18n="ft3d">claude / HelmOPC / opencode 三引擎逐会话切换。</p></div>
       <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div>
         <h3 data-i18n="ft4h">CLI 契约兼容</h3><p data-i18n="ft4d">argv 与 stream-json 方言对齐 claude CLI。</p></div>
       <div class="ft reveal"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></div>
@@ -614,13 +614,13 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
       <div class="term-bar"><i></i><i></i><i></i><span class="ttl">bash</span></div>
       <div class="term-body">
         <div class="step"><span class="no">1&gt;</span><span class="cm" data-i18n="qs1c"># 安装引擎与平台</span></div>
-        <div class="step"><span class="no">&nbsp;</span><span class="in">pip install "helmopc[webui]"</span></div>
+        <div class="step"><span class="no">&nbsp;</span><span class="in">pip install "HelmOPC[webui]"</span></div>
         <div class="step"><span class="no">2&gt;</span><span class="cm" data-i18n="qs2c"># 初始化并完成首跑引导（端点 / 密钥 / 模型）</span></div>
         <div class="step"><span class="no">&nbsp;</span><span class="in">helmopc-web init --base-url https://… --model glm-4.6</span></div>
         <span class="out" data-i18n="qs2o">config.yaml 与 config.json（0600）就绪，配置即刻生效</span>
         <div class="step"><span class="no">3&gt;</span><span class="cm" data-i18n="qs3c"># 启动服务，打开工作台</span></div>
         <div class="step"><span class="no">&nbsp;</span><span class="in">helmopc-web serve</span></div>
-        <span class="out" data-i18n="qs3o">http://127.0.0.1:8792 — 仅需 CLI 时，直接运行 helmopc 进入 TUI</span>
+        <span class="out" data-i18n="qs3o">http://127.0.0.1:8792 — 仅需 CLI 时，直接运行 HelmOPC 进入 TUI</span>
       </div>
     </div>
     <div class="demo-video reveal">
@@ -814,14 +814,14 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
   <div class="wrap">
     <div class="foot">
       <div class="foot-brand">
-        <a class="logo" href="#top"><span class="logo-mark">n</span>helmopc</a>
-        <p data-i18n="foot_d">纯 Python 编码 Agent 引擎与可自托管多会话 Agent 平台。引擎拼搏，平台承载。</p>
-        <div class="fmotto" data-i18n="motto">一人公司的掌舵人 —— 自强不息，厚德载物。</div>
+        <a class="logo" href="#top"><span class="logo-mark">n</span>HelmOPC</a>
+        <p data-i18n="foot_d">一人公司的 AI 团队平台：自托管的数字员工，先出计划再执行，每一步可审计。</p>
+        <div class="fmotto" data-i18n="motto">一人公司 · 一支 AI 团队</div>
       </div>
       <div class="foot-cols">
         <div class="foot-col">
           <h4 data-i18n="fc1">产品</h4>
-          <a href="https://github.com/helmopc/helmopc" target="_blank" rel="noopener" data-i18n="fc1a">helmopc 引擎</a>
+          <a href="https://github.com/helmopc/helmopc" target="_blank" rel="noopener" data-i18n="fc1a">HelmOPC 引擎</a>
           <a href="https://github.com/helmopc/helmopc" target="_blank" rel="noopener" data-i18n="fc1b">helmopc-web 平台</a>
           <a href="#changelog" data-i18n="fc1c">更新日志</a>
           <a href="https://github.com/helmopc/helmopc/releases" target="_blank" rel="noopener">GitHub Releases</a>
@@ -835,12 +835,12 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
         <div class="foot-col">
           <h4 data-i18n="fc3">生态</h4>
           <a href="https://pypi.org/project/helmopc/" target="_blank" rel="noopener">PyPI</a>
-          <a href="https://github.com/helmopc" target="_blank" rel="noopener">helmopc</a>
+          <a href="https://github.com/helmopc" target="_blank" rel="noopener">HelmOPC</a>
         </div>
       </div>
     </div>
     <div class="foot-base">
-      <span>© 2026 helmopc · Apache-2.0</span>
+      <span>© 2026 HelmOPC · Apache-2.0</span>
       <span>v0.7.102 · 2026-12-17</span>
     </div>
   </div>
@@ -850,9 +850,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 const I18N = {
 zh: {
   badge:"v0.7.102 · 2026-12-17 发布 · Apache-2.0 · Python 3.11+",
-  h1:'自研编码 Agent 引擎，<br><span class="grad">可自托管的多会话 Agent 平台</span>',
-  hero_sub:'一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，获得具备工具、MCP、子代理、会话持久化与上下文压缩的完整 agent。CLI 原生兼容 Claude Code <b>stream-json</b> 契约，既有宿主可作为子进程引擎直接替换。',
-  motto:"一人公司的掌舵人 —— 自强不息，厚德载物。",
+  h1:'一个人，<br><span class="grad">一支 AI 团队。</span>',
+  hero_sub:'HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。',
+  motto:"一人公司 · 一支 AI 团队",
   formerly:"曾用名 <b>loadn</b>——仓库与旧域名均已重定向。",
   copy:"复制", cta_start:"快速开始", cta_gh:"源码与文档",
   st1:"一次 pip install，引擎与平台全量", st2:"使用通道：CLI · TUI · Web 工作台",
@@ -889,7 +889,7 @@ zh: {
   ft_h:"能力总览",
   ft1h:"多会话工作台", ft1d:"并发会话、排队消息、产物交付与回放同构；文件预览支持内联编辑。",
   ft2h:"数字员工", ft2d:"部门树、职责、技能与记忆绑定；@ 提及或按名派发，名单热更新。",
-  ft3h:"引擎可插拔", ft3d:"claude / helmopc / opencode 三引擎逐会话切换。",
+  ft3h:"引擎可插拔", ft3d:"claude / HelmOPC / opencode 三引擎逐会话切换。",
   ft4h:"CLI 契约兼容", ft4d:"argv 与 stream-json 方言对齐 claude CLI。",
   ft5h:"MCP 原生", ft5d:"stdio / streamable HTTP 懒加载，与内建工具同权限治理。",
   ft6h:"记忆三域", ft6d:"用户 / 项目 / 工作区，git 版本化可回滚。",
@@ -907,10 +907,10 @@ zh: {
   qs_h:"快速开始", qs_p:"Linux / macOS，Python 3.11+。",
   qs1c:"# 安装引擎与平台", qs2c:"# 初始化：端点 / 模型一步给齐，provider 按端点形态自动识别",
   qs2o:"config.yaml 就绪（0600）— 填入 api_key 即可；沙箱与出口白名单已按本机环境写好",
-  qs3c:"# 启动服务，打开工作台", qs3o:"http://127.0.0.1:8792 — 仅需 CLI 时，直接运行 helmopc 进入 TUI",
+  qs3c:"# 启动服务，打开工作台", qs3o:"http://127.0.0.1:8792 — 仅需 CLI 时，直接运行 HelmOPC 进入 TUI",
   cta_h:"开始自托管部署", cta_p:"数据不出你的机器；任选端点与模型。一条命令起步。", cta_btn:"前往 GitHub",
-  foot_d:"纯 Python 编码 Agent 引擎与可自托管多会话 Agent 平台。引擎拼搏，平台承载。",
-  fc1:"产品", fc1a:"helmopc 引擎", fc1b:"helmopc-web 平台", fc1c:"更新日志", fc2:"文档", fc2a:"配置参考", fc3:"生态",
+  foot_d:"一人公司的 AI 团队平台：自托管的数字员工，先出计划再执行，每一步可审计。",
+  fc1:"产品", fc1a:"HelmOPC 引擎", fc1b:"helmopc-web 平台", fc1c:"更新日志", fc2:"文档", fc2a:"配置参考", fc3:"生态",
   cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.7.102（PyPI 同步）。完整历史见仓库 CHANGELOG。",
   rel_latest:"最新", rel_batch:"稳定性止血批", rel_more:"完整更新日志（仓库 CHANGELOG）",
   r84a:"<b>审批批准即注码</b>：在 Web 上批准后，一次性确认码由平台自动送进会话（插进正在运行的轮次或排到下一轮）；打开或回到会话时自动补拉待处理审批。",
@@ -968,13 +968,13 @@ zh: {
   r53b:"搜索资源通道扩展（DeepSeek / Kimi / Tavily）；技能学习卡 LLM 精判；首响限时兜底修复。",
   r35a:"<b>PyPI 包内嵌完整 Web UI</b>（v0.7.38）；工作区文件管理写面；资源 Hub v2 → 统一资源模型 v3；凭证库统一管理面。",
   r35b:"搜索资源按供应商拆分；历史会话分页加载；前端偶发「吞消息」根治；品牌标记 WORKDADDY_* → LOADN_*。",
-  title:"helmopc — 编码 Agent 引擎与可自托管多会话 Agent 平台"
+  title:"HelmOPC — 一人公司的 AI 团队平台"
 },
 en: {
   badge:"v0.7.102 · released 2026-12-17 · Apache-2.0 · Python 3.11+",
-  h1:'A self-contained coding-agent engine,<br><span class="grad">grown into a self-hostable platform</span>',
-  hero_sub:'One <b>pip install</b>, any Anthropic-form or OpenAI-compatible endpoint, and you get a full agent with tools, MCP, subagents, session persistence, and context compaction. The CLI natively speaks the Claude Code <b>stream-json</b> dialect — existing harnesses can drive it as a drop-in subprocess engine.',
-  motto:"Take the helm of your one-person company.",
+  h1:'One person.<br><span class="grad">A full crew.</span>',
+  hero_sub:'HelmOPC is the AI workforce platform for one-person companies: a self-hosted crew of digital employees — engineers, analysts, designers, operators — that plans before it acts, executes with real tools, reviews its own work and reports back, while you hold the helm. One <b>pip install</b>, any Anthropic-form or OpenAI-compatible endpoint, zero external services.',
+  motto:"One person. A full crew.",
   formerly:"Formerly known as <b>loadn</b> — repo and domain redirect.",
   copy:"Copy", cta_start:"Get Started", cta_gh:"Source & Docs",
   st1:"pip install ships engine + platform", st2:"interfaces: CLI · TUI · Web workbench",
@@ -1011,7 +1011,7 @@ en: {
   ft_h:"Capabilities",
   ft1h:"Multi-session workbench", ft1d:"Concurrent sessions, queued messages, artifacts, identical replay; in-place editing in file preview.",
   ft2h:"Digital employees", ft2d:"Org tree, duties, skills and memory bindings; dispatch by @mention or name, roster hot-reloads.",
-  ft3h:"Pluggable engines", ft3d:"claude / helmopc / opencode, switchable per session.",
+  ft3h:"Pluggable engines", ft3d:"claude / HelmOPC / opencode, switchable per session.",
   ft4h:"CLI contract compat", ft4d:"argv and stream-json dialect aligned with claude CLI.",
   ft5h:"Native MCP", ft5d:"stdio / streamable HTTP, lazy-loaded, governed like built-ins.",
   ft6h:"Three memory scopes", ft6d:"User / project / workspace, git-versioned, rollback-able.",
@@ -1029,11 +1029,11 @@ en: {
   qs_h:"Quick Start", qs_p:"Linux / macOS, Python 3.11+.",
   qs1c:"# install engine + platform", qs2c:"# init: endpoint and model in one go, provider auto-detected from the endpoint shape",
   qs2o:"config.yaml ready (0600) — add your api_key; sandbox and egress allow-list already match this machine",
-  qs3c:"# start the server, open the workbench", qs3o:"http://127.0.0.1:8792 — CLI only? run helmopc for the TUI",
+  qs3c:"# start the server, open the workbench", qs3o:"http://127.0.0.1:8792 — CLI only? run HelmOPC for the TUI",
   cta_h:"Start Self-Hosting", cta_p:"Your data never leaves your machine; any endpoint, any model. One command to begin.",
   cta_btn:"GitHub", 
-  foot_d:"A pure-Python coding-agent engine and self-hostable multi-session agent platform. The engine strives; the platform bears.",
-  fc1:"Product", fc1a:"helmopc engine", fc1b:"helmopc-web platform", fc1c:"Changelog", fc2:"Docs", fc2a:"Configuration reference", fc3:"Ecosystem",
+  foot_d:"The AI workforce platform for one-person companies: self-hosted digital employees that plan before they act, with every step auditable.",
+  fc1:"Product", fc1a:"HelmOPC engine", fc1b:"helmopc-web platform", fc1c:"Changelog", fc2:"Docs", fc2a:"Configuration reference", fc3:"Ecosystem",
   cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.7.102 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
   rel_latest:"Latest", rel_batch:"Stability batch", rel_more:"Full changelog (repository CHANGELOG)",
   r84a:"<b>Approvals inject the code for you</b>: approving on the Web delivers the one-time confirm code into the session automatically (steered into the running turn or queued next); pending approvals are re-pulled when you open or return to a session.",
@@ -1091,7 +1091,7 @@ en: {
   r53b:"Search resource channels expanded (DeepSeek / Kimi / Tavily); LLM-judged skill-learning cards; first-response timeout fallback fixed.",
   r35a:"<b>PyPI package ships the full Web UI</b> (v0.7.38); workspace file-management writes; resource hub v2 → unified resource model v3; consolidated credential vault.",
   r35b:"Search resources split per provider; paginated session history; front-end message-swallowing fixed for good; WORKDADDY_* marks renamed to LOADN_*.",
-  title:"helmopc — Coding Agent Engine and Self-Hostable Platform"
+  title:"HelmOPC — AI Workforce Platform for One-Person Companies"
 }};
 
 // 语言应用
@@ -1125,7 +1125,7 @@ document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
 // 复制
 const bar = document.getElementById('installbar'), cpy = document.getElementById('cpy');
 bar.addEventListener('click', async ()=>{
-  try{ await navigator.clipboard.writeText('pip install "helmopc[webui]"');
+  try{ await navigator.clipboard.writeText('pip install "HelmOPC[webui]"');
     const t = cpy.textContent; cpy.textContent = I18N[document.documentElement.lang==='en'?'en':'zh'].copy === t ? (document.documentElement.lang==='en'?'Copied':'已复制') : 'OK';
     setTimeout(()=>applyLang(document.documentElement.lang==='en'?'en':'zh'), 1400);
   }catch(e){}

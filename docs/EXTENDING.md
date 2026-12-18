@@ -1,6 +1,6 @@
 # 扩展与定制指南
 
-> helmopc 的定制面全部是**数据/声明式优先**：能用配置和内容文件解决的不写代码；
+> HelmOPC 的定制面全部是**数据/声明式优先**：能用配置和内容文件解决的不写代码；
 > 要写代码的每一条缝都有稳定契约。按「想改什么」查表。
 
 | 想定制什么 | 途径 | 章节 |
@@ -78,7 +78,7 @@ mydist = "mydist_web.api:router"        # APIRouter 实例或返回它的零参 
 
 ## 1c. 换前端（白标发行版：`server.frontend_dist`）
 
-下游发行版用自己的前端构建产物替换平台 UI，不改代码、不重打包 helmopc：
+下游发行版用自己的前端构建产物替换平台 UI，不改代码、不重打包 HelmOPC：
 
 ```yaml
 server:
@@ -102,7 +102,7 @@ yaml；空白=未设置）。解析链：`loadn_webui/config.py` 加载期规范
   各异），按本仓笔误纪律**拒绝启动**；空值=未覆盖，不会被当成 cwd 当静态根。
 - 属启动期配置，改后重启生效（同 `host`/`port`）。
 
-**发行版最小配方**（不改 helmopc 源码）：§1c 换前端 + §1b 挂自有 API + 数据根/环境
+**发行版最小配方**（不改 HelmOPC 源码）：§1c 换前端 + §1b 挂自有 API + 数据根/环境
 变量覆盖行为资产（§3 `LOADN_SKILLS_EXTRA`、§6 profiles、§7 prompts）+ §1 引擎按需；
 品牌文案随前端产物走，平台不内置任何发行版专名。
 
@@ -119,7 +119,7 @@ yaml；空白=未设置）。解析链：`loadn_webui/config.py` 加载期规范
 
 模型档位（v0.7.90，与 Claude Code 同口径；单一真源 `loadn/model_tiers.py`）：
 
-- `--model` / `LOADN_MODEL` 认 Claude Code 档位别名 `sonnet`/`opus`/`haiku`/`fable`（及 helmopc 语义名
+- `--model` / `LOADN_MODEL` 认 Claude Code 档位别名 `sonnet`/`opus`/`haiku`/`fable`（及 HelmOPC 语义名
   `main`/`strong`/`fast`/`flagship`、`inherit`）；解析序 `$LOADN_HOME/config.json` 的 `tiers` 段 >
   环境变量 `ANTHROPIC_DEFAULT_{SONNET,OPUS,HAIKU,FABLE}_MODEL` / `ANTHROPIC_SMALL_FAST_MODEL` >
   `~/.claude/settings.json` env；未映射别名直接报错（不把 `"haiku"` 原样发网关）。
@@ -129,7 +129,7 @@ yaml；空白=未设置）。解析链：`loadn_webui/config.py` 加载期规范
   同款），都没有才落主模型——「主线用 opus 档、子代理默认用 haiku 档」不必逐个 agent 写 `model:`。
 - `[1m]` 等窗口变体后缀解析时保留（取窗口），发请求前剥掉（`providers.api_model_name`）。
 
-凭据管理子命令：`helmopc auth login|refresh|logout|status|check
+凭据管理子命令：`HelmOPC auth login|refresh|logout|status|check
 [--credentials]`——token 经 getpass 输入（不进 shell 历史），只落
 auth.json（0600，挂载面零命中）+ 平台 vault 加密同步（装了 helmopc-web
 即生效）；`check --credentials` 导出 JSON 供脚本/CI。
@@ -259,7 +259,7 @@ L0 红线/AST 出口域），由平台写进会话 settings，可叠加自己的
 （`loadn_webui/profile.py`）；数据根 `profiles/` 同名文件覆盖代码根默认值
 （`loadn_webui/config.py` `behavior_dirs`）。条目字段（`Profile` dataclass）：
 `description` / `profile`（md 文件名）/ `match_keywords`（自动匹配）/
-`skills`（默认挂载）/ `effort` / `model` / `engine`（claude|helmopc|opencode，
+`skills`（默认挂载）/ `effort` / `model` / `engine`（claude|HelmOPC|opencode，
 缺省继承 config.yaml `engines.default`）/ `timeout_s` / `stall_timeout_s` /
 `max_turns` / `task_timeout_s`（Task 子代理单次超时，秒；留空=引擎缺省 3600
 或环境变量 `LOADN_TASK_TIMEOUT_S`，管理面「收敛度」第四键可改）/

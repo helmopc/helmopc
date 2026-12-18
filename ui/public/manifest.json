@@ -1,6 +1,6 @@
 {
-  "name": "helmopc",
-  "short_name": "helmopc",
+  "name": "HelmOPC",
+  "short_name": "HelmOPC",
   "description": "多 Agent 任务平台",
   "id": "/",
   "start_url": "/",

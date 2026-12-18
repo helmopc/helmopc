@@ -1,7 +1,7 @@
 # 配置参考（config.yaml）
 
 > 数据根：`$LOADN_WEBUI_HOME/config.yaml`（默认 `~/.loadn-data/`；v0.8.0 起新装默认 `~/.helmopc-data`，老装不动）。
-> **改名过渡（v0.8.0 起）**：项目由 loadn 更名 **helmopc**。下文所有 `LOADN_*` 环境变量均可写 `HELMOPC_*`（别名层在进程启动时同步，显式设置的 `LOADN_X` 不被覆盖）；命令 `helmopc` / `helmopc-web`，旧名 `loadn` / `loadn-web` 保留为 alias 至 v1.0。
+> **改名过渡（v0.8.0 起）**：项目由 loadn 更名 **HelmOPC**。下文所有 `LOADN_*` 环境变量均可写 `HELMOPC_*`（别名层在进程启动时同步，显式设置的 `LOADN_X` 不被覆盖）；命令 `helmopc` / `helmopc-web`，旧名 `loadn` / `loadn-web` 保留为 alias 至 v1.0。
 > 原则：**不存在的键用代码默认值**——升级不破坏既有配置；完整可运行样例见
 > 仓库根 `config.yaml.example`。安全段全部 fail-closed：枚举笔误/非法值
 > **拒绝启动**而非静默降级（`loadn_webui/config.py` 加载期校验）。
@@ -42,19 +42,19 @@ plan:
 
 ## 模型档位（与 Claude Code 同口径，v0.7.90）
 
-Claude Code 用四个**档位别名**描述模型，每个别名经环境变量指向第三方网关的模型 ID；helmopc 认同一套别名，单一真源 `loadn/model_tiers.py`：
+Claude Code 用四个**档位别名**描述模型，每个别名经环境变量指向第三方网关的模型 ID；HelmOPC 认同一套别名，单一真源 `loadn/model_tiers.py`：
 
-| 档位别名 | helmopc 语义 | Claude Code 环境变量 | 典型用途 |
+| 档位别名 | HelmOPC 语义 | Claude Code 环境变量 | 典型用途 |
 |---|---|---|---|
-| `sonnet`（`default` 同义） | `main` 主对话 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | 日常主模型；helmopc 引擎的主模型口径 |
+| `sonnet`（`default` 同义） | `main` 主对话 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | 日常主模型；HelmOPC 引擎的主模型口径 |
 | `opus` | `strong` 高强度 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | 规划轮默认档（`plan.model_tier`） |
-| `haiku` | `fast` 小快 | `ANTHROPIC_DEFAULT_HAIKU_MODEL`（旧名 `ANTHROPIC_SMALL_FAST_MODEL`） | 轻量通道（`titlegen.model: haiku`）、helmopc 引擎小模型（压缩摘要/记忆抽取/标题） |
-| `fable` | `flagship` 旗舰 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | 仅解析，helmopc 不主动使用 |
+| `haiku` | `fast` 小快 | `ANTHROPIC_DEFAULT_HAIKU_MODEL`（旧名 `ANTHROPIC_SMALL_FAST_MODEL`） | 轻量通道（`titlegen.model: haiku`）、HelmOPC 引擎小模型（压缩摘要/记忆抽取/标题） |
+| `fable` | `flagship` 旗舰 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | 仅解析，HelmOPC 不主动使用 |
 | `inherit` / `CLAUDE_CODE_SUBAGENT_MODEL` | `subagent` 子代理 | `CLAUDE_CODE_SUBAGENT_MODEL`（`inherit`=跟随主） | 子代理/数字员工 frontmatter `model:` 缺省 |
 
 - **解析序**：`$LOADN_HOME/config.json` 的 `tiers` 段 > 进程环境变量 > `~/.claude/settings.json` 的 `env` 块。未映射别名 → 不可用/回落（不臆造内置模型 ID，也不把 `"haiku"` 原样发给网关）。
-- **实测口径（2026-12-11，本机 claude CLI）**：档位变量 > `ANTHROPIC_MODEL` > 内置默认；`--model default` ≡ sonnet 档。settings 顶层 `"model"`（/model 选的档）是 Claude Code「不带 --model」时的主模型——若它是未映射别名（如 `fable`），Claude Code 会用其内置模型，**helmopc 引擎不跟随**（仍取 sonnet 档）；诊断命令会如实提示。
-- **`[1m]` 后缀**是客户端窗口变体标记（1M 上下文）：解析时保留（helmopc 引擎按它取窗口），发请求前剥掉（`providers.api_model_name` / 轻量通道同）。
+- **实测口径（2026-12-11，本机 claude CLI）**：档位变量 > `ANTHROPIC_MODEL` > 内置默认；`--model default` ≡ sonnet 档。settings 顶层 `"model"`（/model 选的档）是 Claude Code「不带 --model」时的主模型——若它是未映射别名（如 `fable`），Claude Code 会用其内置模型，**HelmOPC 引擎不跟随**（仍取 sonnet 档）；诊断命令会如实提示。
+- **`[1m]` 后缀**是客户端窗口变体标记（1M 上下文）：解析时保留（HelmOPC 引擎按它取窗口），发请求前剥掉（`providers.api_model_name` / 轻量通道同）。
 
 **各处怎么用档位**：
 
@@ -63,9 +63,9 @@ Claude Code 用四个**档位别名**描述模型，每个别名经环境变量�
 | 会话属性面板「模型」/ `profile.model` / `engines.<e>.model` / `claude.model` | 别名或具体模型名 | 下一 turn 下发解析后的具体模型（`--model`）；未映射别名沿用原值并打日志 |
 | `titlegen.model` | 别名（如 `haiku`） | 轻量通道的模型+端点+密钥都跟该档；协议按端点形态自动（`…/api/anthropic` → Anthropic Messages，否则 OpenAI 兼容）；管理面有「跟 Claude Code 的 haiku 档」一键按钮，改回具体模型名即回退 |
 | `plan.model_tier` | `strong`/`main`/`fast`/`flagship` | 规划轮模型档（见 plan 段） |
-| 子代理/数字员工 `model:` | 别名或 `inherit` | helmopc 引擎解析；claude 引擎由 CLI 自己解析 |
-| `helmopc --model` / `LOADN_MODEL` | 别名 | helmopc 引擎：`--model sonnet` 认别名；未映射别名当场报错 |
-| helmopc 引擎小模型 | （无需配置） | `small_model` 未显式配置时自动取 haiku 档；`$LOADN_HOME/config.json` 的 `small_model` 仍最高优先 |
+| 子代理/数字员工 `model:` | 别名或 `inherit` | HelmOPC 引擎解析；claude 引擎由 CLI 自己解析 |
+| `helmopc --model` / `LOADN_MODEL` | 别名 | HelmOPC 引擎：`--model sonnet` 认别名；未映射别名当场报错 |
+| HelmOPC 引擎小模型 | （无需配置） | `small_model` 未显式配置时自动取 haiku 档；`$LOADN_HOME/config.json` 的 `small_model` 仍最高优先 |
 
 **诊断**：`helmopc-web models tiers` 打印档位表（来源与解析链）、轻量通道与规划轮档位的解析结果；`GET /api/models/tiers` 同内容（不含密钥）；管理面「设置 → 基础」的轻量模型卡内嵌档位表与解析结果。
 
@@ -163,7 +163,7 @@ github.com / arxiv.org / 2captcha.com / opencode.ai / llm-gw.internal 等
 | `LOADN_LSP_SERVERS` | LSP 宿主的「文件后缀 → argv 列表」JSON 映射，覆盖内建表（内建：`.py`→`pylsp`、`.ts/.tsx/.js/.jsx`→`typescript-language-server --stdio`） |
 | `LOADN_CACHE_WARM` / `LOADN_CACHE_WARM_MIN_SAVINGS` | 空闲期缓存保温：总开关（缺省开，`0` 关）/ 触发门槛「预期节省美元」（缺省 `0.05`） |
 | `LOADN_BROWSER_SID` | 浏览器 MCP 进程所属会话 id（宿主注入；敏感页冻结时据此向该会话发审批请求） |
-| `ANTHROPIC_API_KEY` | helmopc 引擎 provider 的密钥覆盖（与 `ANTHROPIC_AUTH_TOKEN` 同义，同时存在时以它为准；`ANTHROPIC_BASE_URL`/`ANTHROPIC_MODEL` 同组，见 [compat](compat.md)） |
+| `ANTHROPIC_API_KEY` | HelmOPC 引擎 provider 的密钥覆盖（与 `ANTHROPIC_AUTH_TOKEN` 同义，同时存在时以它为准；`ANTHROPIC_BASE_URL`/`ANTHROPIC_MODEL` 同组，见 [compat](compat.md)） |
 | `LOADN_CASSETTE_DIR` / `LOADN_CASSETTE_MODE` | 开发用：provider 录制回放（`record`/`replay`，缺省 `replay`；目录空=关闭） |
 | `LOADN_FAKE_DIR` / `LOADN_FAKE_MODEL` | 开发用：`LOADN_PROVIDER=fake` 的控制文件目录（缺省 `./.fake`）与模型名（缺省 `fake`） |
 | `LOADN_TEST_NO_SCHEDULER` | 测试用：置位则 `serve` 不启动调度器线程（测试进程自己 tick） |

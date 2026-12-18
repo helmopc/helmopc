@@ -70,7 +70,7 @@ loadn_webui/    平台（FastAPI）
   db.py config.py cli.py   SQLite（schema_rev 迁移）/ 配置模型 / helmopc-web CLI
   ops.py        R7 发布系统（release/upgrade/rollback；版本单一真源校验门）
   backup.py     R8 数据备份（手动或 cron 调用：run/list/verify/restore）
-  init_cmd.py   R9 安装向导（helmopc init）
+  init_cmd.py   R9 安装向导（HelmOPC init）
 release/        helmopc-ops wrapper（current 坏了自动回落 previous）+ nginx 示例
 desktop/        桌面产品形态（Tauri 壳 + Debian rootfs 双产物：
                 WSL2 import tar / mac VZ ext4——整 Linux VM 内跑执行域）

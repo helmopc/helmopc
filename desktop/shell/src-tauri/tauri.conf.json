@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "helmopc",
+  "productName": "HelmOPC",
   "version": "0.1.0",
   "identifier": "dev.helmopc.desktop",
   "build": {
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "helmopc",
+        "title": "HelmOPC",
         "label": "main",
         "width": 1440,
         "height": 900,

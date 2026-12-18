@@ -8,16 +8,16 @@
 
 ## 这是什么
 
-helmopc 是独立实现的客户端，不是官方 SDK。部分 Anthropic 形网关（尤其
+HelmOPC 是独立实现的客户端，不是官方 SDK。部分 Anthropic 形网关（尤其
 聚合型网关）会校验请求的客户端指纹（UA/`anthropic-beta` flags/
 `x-stainless-*`/metadata 结构）——非官方形态的请求可能被拒绝或进入
-降级路径。本层让 helmopc 的请求在线格式上与官方 Claude Code CLI 对齐，
+降级路径。本层让 HelmOPC 的请求在线格式上与官方 Claude Code CLI 对齐，
 属于**协议兼容工程**，与 egress 网关的凭证注入（docs/ARCHITECTURE W5）
 配合使用。
 
 开关：`LOADN_STEALTH=cc`（env）或 config.json `extra.stealth`——
 `fingerprint.py` 的 `active()` 解析；`cc` 对齐请求头与 metadata，
-`cc-all` 仅用于测试（含 system 块身份行）。不开启则发 helmopc 原生形态。
+`cc-all` 仅用于测试（含 system 块身份行）。不开启则发 HelmOPC 原生形态。
 
 ## 指纹档案（CC_PROFILE，2026-09-17 真机校准快照）
 
@@ -25,7 +25,7 @@ helmopc 是独立实现的客户端，不是官方 SDK。部分 Anthropic 形网
 形态为准（UA 版本串、beta flag 集、SDK 版本号、metadata JSON 结构、
 thinking/output_config/context_management 块）。
 
-**已知形状差异**（刻意保留）：helmopc 的工具集含 Grep/Glob/MultiEdit/
+**已知形状差异**（刻意保留）：HelmOPC 的工具集含 Grep/Glob/MultiEdit/
 TodoWrite（官方 Agent 形态用内部搜索替代）——砍掉会瘫痪引擎检索能力；
 工具集合是弱信号，请求头/metadata 才是校验重点。
 
@@ -42,7 +42,7 @@ TodoWrite（官方 Agent 形态用内部搜索替代）——砍掉会瘫痪引�
    ```
 3. 回填 `loadn/providers/fingerprint.py` 的 `CC_PROFILE`（版本串←UA、
    SDK 版本←x-stainless、beta flags 全串、metadata/body 块结构）
-4. helmopc 指向同一捕获服务跑一 turn，与官方捕获**逐字段 diff**
+4. HelmOPC 指向同一捕获服务跑一 turn，与官方捕获**逐字段 diff**
 5. `pytest tests/test_fingerprint.py` 全绿
 
 ## 版本跟追

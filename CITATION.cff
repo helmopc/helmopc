@@ -2,14 +2,14 @@
 # 抢先版阶段：version 与 date-released 随每次发布同步更新。
 cff-version: 1.2.0
 message: >-
-  If you use helmopc in your research, please cite it using the
+  If you use HelmOPC in your research, please cite it using the
   metadata from this file.
-title: helmopc
+title: HelmOPC
 type: software
 authors:
-  - name: helmopc contributors
+  - name: HelmOPC contributors
     website: 'https://github.com/helmopc'
-identifier: helmopc
+identifier: HelmOPC
 repository-code: 'https://github.com/helmopc/helmopc'
 url: 'https://github.com/helmopc/helmopc'
 abstract: >-
