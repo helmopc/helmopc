@@ -91,6 +91,12 @@ dmg / windows 出 msi（资产按平台裁剪注入 resources）→ tag 时挂 R
 
 ## 真机联调备忘
 
+**2026-12-19 首次 Apple Silicon 真机验证（macOS 27.2.1 / vfkit 0.6.4）结论**：
+1. 随包 `vfkit` 无 x 位（Tauri resources 不保留权限）→ 已修：置备时复制到数据目录工作副本并 chmod（`vz.rs ensure_vfkit_work_copy`）。
+2. 此前 CI 的 mac 资产是 amd64（内核 bzImage amd64）→ 已修：`rootfs-arm64` 作业 + `build-rootfs-arm64.sh`，macos 作业加「内核必须 ARM64 Image」门；`Dockerfile.rootfs-arm64` 须与 `Dockerfile.rootfs` 逐行同步（脚本内置漂移门，只允许内核包不同）。
+3. **仍未解**：arm64 资产下 VM「Running」但 guest 内核不执行（0 CPU、串口零输出、vsock socket 不现）——复现与排查线索见 docs/KNOWN-ISSUES「桌面版 mac：guest 内核不执行」行。
+真机复测脚本（SSH 到 Mac：装 .app/dmg → 首装置备 → open → 轮询 8792 → 进程/VM 日志）在任务工作区 `work/mac_desktop_test.sh`。
+
 - mac：vfkit vsock 设备参数与 socketURL 语义以真机为准——收敛在
   `core/src/vm/vz.rs vfkit_args()`，现场只改一处；VM 日志 `/tmp/loadn-desktop-vm.log`
 - win：WSL ≥ 0.67.2（systemd）；`wsl --list` 输出 UTF-16 由 `Wsl::decode` 处理

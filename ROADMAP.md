@@ -64,7 +64,9 @@
   真构建待下个 tag 验证（KNOWN-ISSUES「待观察」行）；真机引导验证仍是空白。
   2026-12-18 订正：v0.9.1 起桌面链自动跑通，v0.9.3–v0.9.5 每个 tag 都产出 dmg+msi；
   v0.9.6 的 macos job 因 GitHub 托管 arm64 运力不足排队 15 min 被平台取消，Release
-  只挂了 msi（补齐路线见 KNOWN-ISSUES）；真机引导验证仍是空白。
+  只挂了 msi（补齐路线见 KNOWN-ISSUES）。**2026-12-19 首次 Apple Silicon 真机验证**：随包 vfkit 无 x 位、
+  CI mac 资产是 amd64——两处已修（v0.9.8）；guest 内核在 macOS 27.2.1 + vfkit 0.6.4 上不执行（阻塞，KNOWN-ISSUES）——
+  **真机引导验证：已做、未过**；Windows 真机引导验证仍是空白。
 - [ ] 文档站（GitHub Pages：README/ARCHITECTURE/CONFIG/EXTENDING 汇编）——GitHub Pages
   已启用（helmopc.github.io/helmopc，现为官网 site/），文档汇编仍待做
 

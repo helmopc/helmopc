@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-19
+
+> **桌面版 macOS 线首次真机验证（Apple Silicon，macOS 27.2.1）暴露三处问题，本版修两处、第三处登记为阻塞项。**
+- **修：随包 `vfkit` 没有可执行位**——Tauri 把 resources 打进 .app 时不保留 x 位（`vm-assets/vfkit` 0644），壳 spawn 直接 `Permission denied (os error 13)`、引导页落 Error。现在置备时把 vfkit 复制到数据目录工作副本并加执行位，`start` 前幂等补齐（老安装不必重做 8.6GB ext4），`vfkit_bin` 优先工作副本；报错带实际路径。对赌 `loadn-shell-core` +3（macOS-only 模块，Mac 上 `cargo test` 6 passed）。
+- **修：mac 资产是 amd64**——CI 只构建 amd64 rootfs，macos 作业从同一份 `vm-assets` 裁剪，随包 `vmlinuz` 是 `6.1.0-59-cloud-amd64` bzImage，Apple Silicon（VZ 不能跨架构）根本不可引导。新增 `rootfs-arm64` 作业（binfmt → aarch64 payload → buildx → 未压缩 arm64 Image → ext4 → vfkit/SHA256SUMS，脚本 `desktop/image/build-rootfs-arm64.sh`），macos 作业改用 `vm-assets-arm64` 并加「内核必须 ARM64 Image」门；`Dockerfile.rootfs-arm64` 与 amd64 版逐行同步（补 10-14 真机修的 vsock 模块自动加载 + guest HTTP vsock 桥，此前漏同步）。
+- **未解（阻塞，KNOWN-ISSUES）**：换成 arm64 资产后 VZ 报 VM Running、vfkit 日志「Exposing vsock port 8792 … (listening)」，但 vsock 的 unix socket 文件不出现、vfkit 20 秒只用 0.04s CPU、串口（`virtio-serial,logFilePath=`）连 `earlycon` 都零输出——guest 内核在这台 macOS 27.2.1 + vfkit 0.6.4（最新，2026-07）上没有执行。复现命令见 KNOWN-ISSUES。
+- 官网 v23/v24 同步。
+
 ## [0.9.7] - 2026-12-19
 
 > 随版生效：**左侧列表的分类标签**（用户「所有加入了分组的任务，在左侧列表里，要展示分组标签」）——任务行标题后带一枚分类胶囊（图标 + 名称，与左轨分类空间同源渲染）：「最近」时间线、置顶、收藏、归档与搜索结果里常显，分类自身空间里不重复；点胶囊直接切到该分类空间。分类被删后后端连坐清 `category_id`，行上标签随之消失。对赌 `tests/e2e_ui/test_browser.py::test_browser_session_row_shows_category_chip`（最近空间有标签 → 点切空间 → 自身空间无 → 搜索结果有）。
