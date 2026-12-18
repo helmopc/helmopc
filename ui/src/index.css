@@ -747,10 +747,12 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   display: flex; align-items: center; gap: 6px;
 }
 .props-section .setting-row { margin: 8px 0; }
-/* PP-1：参数行——label 固定窄列、输入弹性、单行不换行（hint 进 placeholder） */
+/* PP-1：参数行——label 固定窄列、输入弹性、单行不换行（hint 进 placeholder）
+   选择器带 .setting-row 抬到 (0,2,1)：下方 `.setting-row input{min-width:220px}` 与源码序在本规则之后，
+   平手时压掉 min-width:0 → 输入撑到 220px，有覆盖值时 ↺ 恢复按钮被顶出面板（LB-001）。 */
 .props-param { flex-wrap: nowrap !important; gap: 6px !important; }
 .props-k { width: 64px; flex-shrink: 0; font-size: var(--fs-sm); color: var(--text-dim); }
-.props-param input, .props-param select { flex: 1; min-width: 0; width: auto; }
+.setting-row.props-param input, .setting-row.props-param select { flex: 1; min-width: 0; width: auto; }
 /* PP-5：kv 值可复制（长标识 hover 提示） */
 .kv code.copyable { cursor: copy; }
 .kv code.copyable:hover { color: var(--accent2); }
