@@ -189,8 +189,9 @@ def wrap_loadn(cmd: list[str], env: dict, *, sid_session: str,
         str(Path(sys.executable).parent / n) for n in ("helmopc", "loadn", "helm", "opc")]
     engine_bin = next((b for b in _bins if b and Path(b).exists()), _bins[-1])   # 取首个存在者
     venv_dir = Path(engine_bin).resolve().parent.parent      # bin/ → venv 根
-    # editable 安装指回源码树：包目录必须 ro 挂（不暴露 webui/config）
-    pkg_src = venv_dir.parent / "loadn"
+    # editable 安装指回源码树：包目录必须 ro 挂（不暴露 webui/config）。改名过渡：正式包
+    # helmopc/helmopc_webui 与兼容壳 loadn/loadn_webui 四个目录都挂（缺哪个哪个 import 断）
+    pkg_dirs = [venv_dir.parent / n for n in ("helmopc", "loadn", "helmopc_webui", "loadn_webui")]
 
     ws = Path(cwd)
     # 档案根 env 感知（测试隔离/部署重定位走 HELMOPC_HOME；沙箱内同路径 bind）
@@ -213,9 +214,9 @@ def wrap_loadn(cmd: list[str], env: dict, *, sid_session: str,
             # helmopc_webui 树也必须挂：PreToolUse hook 子进程（policy-check）
             # 在沙箱内 import helmopc_webui——漏挂则 hook 静默失效（E2E 实测教训）
             "--ro-bind", str(venv_dir), str(venv_dir),
-            "--ro-bind-try", str(pkg_src), str(pkg_src),
-            "--ro-bind-try", str(venv_dir.parent / "helmopc_webui"),
-            str(venv_dir.parent / "helmopc_webui"),
+            # helmopc_webui 树也必须挂：PreToolUse hook 子进程（policy-check）
+            # 在沙箱内 import helmopc_webui——漏挂则 hook 静默失效（E2E 实测教训）
+            *[a for d in pkg_dirs for a in ("--ro-bind-try", str(d), str(d))],
             # workspace 同路径 rw（inputs 子目录 ro 由策略层后续收紧）
             ]
     _project_binds(argv, project_root)

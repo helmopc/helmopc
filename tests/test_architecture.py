@@ -64,7 +64,7 @@ def test_no_string_form_bypass():
 
 # 引擎与 webui 的共用件（webui 允许 import）：自身必须保持引擎中立——
 # 它若 import 引擎内部模块，等于给 webui 开了一条绕过铁律的旁路。
-SHARED_MODULES = ("loadn/model_tiers.py",)
+SHARED_MODULES = ("helmopc/model_tiers.py",)
 
 
 def test_shared_modules_stay_engine_neutral():

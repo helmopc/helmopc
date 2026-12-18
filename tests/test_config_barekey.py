@@ -12,19 +12,19 @@ from helmopc_webui.config import EnginesConfig, PerEngineConfig, _apply_section
 
 def test_bare_key_keeps_default_instance():
     cfg = EnginesConfig()
-    _apply_section(cfg, {"default": "loadn", "loadn": None})
-    assert cfg.default == "loadn"
+    _apply_section(cfg, {"default": "helmopc", "helmopc": None})
+    assert cfg.default == "helmopc"
     # 裸键（无子键）= 未配置：保留默认实例，不得变 None
-    assert isinstance(cfg.loadn, PerEngineConfig)
-    assert cfg.loadn.bin is None and cfg.loadn.enabled is True
+    assert isinstance(cfg.helmopc, PerEngineConfig)
+    assert cfg.helmopc.bin is None and cfg.helmopc.enabled is True
 
 
 def test_nested_dict_still_overrides():
     cfg = EnginesConfig()
-    _apply_section(cfg, {"loadn": {"model": "glm-4.6", "base_url": "https://x"}})
-    assert cfg.loadn.model == "glm-4.6"
-    assert cfg.loadn.base_url == "https://x"
-    assert cfg.loadn.api_key is None       # 未给的键保持默认
+    _apply_section(cfg, {"helmopc": {"model": "glm-4.6", "base_url": "https://x"}})
+    assert cfg.helmopc.model == "glm-4.6"
+    assert cfg.helmopc.base_url == "https://x"
+    assert cfg.helmopc.api_key is None       # 未给的键保持默认
 
 
 def test_scalar_none_unchanged():
@@ -34,11 +34,11 @@ def test_scalar_none_unchanged():
     assert cfg.opencode_provider is None
 
 
-def test_engines_loadn_resolvable_after_bare_key():
+def test_engines_helmopc_resolvable_after_bare_key():
     # 对赌：模板形态构造后 resolve_bin 可走（修复前 AttributeError）
     from helmopc_webui.engines.helmopc import HelmopcSpec
     cfg = EnginesConfig()
-    _apply_section(cfg, {"default": "loadn", "loadn": None})
+    _apply_section(cfg, {"default": "helmopc", "helmopc": None})
     spec = HelmopcSpec()
     bin_ = spec.resolve_bin()
     assert isinstance(bin_, (str, list))   # 不抛即过（兜底 python -m loadn）

@@ -72,7 +72,8 @@ load_entrypoint_engines()   # import 即挂载（含测试收集路径）
 
 
 def default_engine() -> str:
-    return CONFIG.engines.default if CONFIG.engines.default in ENGINES else "claude"
+    d = normalize_engine(CONFIG.engines.default) or "claude"     # 配置里写旧名 loadn 也认
+    return d if d in ENGINES else "claude"
 
 
 LEGACY_ENGINE_ALIASES = {"loadn": "helmopc"}     # 旧引擎名（0.8.x 过渡；DB/配置里的 loadn 归一到 helmopc）

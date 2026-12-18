@@ -14,4 +14,8 @@ print(d.get('previous',''))" 2>/dev/null || echo "")
         echo "✗ 无可用 venv（L4：repair-venv 或手动恢复）" >&2; exit 4
     fi
 fi
+# 正式包名 helmopc_webui；v0.8.0 及更早的 release 里只有旧名 loadn_webui（过渡期双认）
+if "$PY" -c "import helmopc_webui" >/dev/null 2>&1; then
+    exec "$PY" -m helmopc_webui "$@"
+fi
 exec "$PY" -m loadn_webui "$@"

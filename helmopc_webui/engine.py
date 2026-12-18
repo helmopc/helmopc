@@ -428,7 +428,9 @@ def _turn_model(engine_name: str, explicit: str | None, plan_round: bool,
             if not quiet:
                 log.info("规划轮用模型档位 %s → %s", tier, m)
             return m
-    default = CONFIG.claude.model or getattr(CONFIG.engines, engine_name).model
+    from .engines import normalize_engine
+    _eng = getattr(CONFIG.engines, normalize_engine(engine_name) or engine_name, CONFIG.engines.helmopc)
+    default = CONFIG.claude.model or _eng.model
     return _one(default, "引擎默认模型")
 
 

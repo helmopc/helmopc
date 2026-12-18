@@ -46,7 +46,7 @@ async def test_tasks_aggregates_and_filters(client, ws_root):
     assert by_id[s2]["running"] and by_id[s2]["n_turns"] == 1
 
     # 筛选：engine / 搜索 / 状态（全量套件共享库——断言按本用例 id 收敛）
-    d = (await client.get("/api/admin/tasks?engine=loadn")).json()
+    d = (await client.get("/api/admin/tasks?engine=helmopc")).json()
     ids = {t["id"] for t in d["tasks"]}
     assert s1 in ids and s2 not in ids
     d = (await client.get("/api/admin/tasks?q=闲聊")).json()

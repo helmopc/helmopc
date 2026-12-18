@@ -33,7 +33,7 @@ STOP = autocont.Verdict(False, "在等用户确认方案", "")
 
 @pytest.fixture()
 def loadn_engine(tmp_path, monkeypatch):
-    monkeypatch.setattr(CONFIG.engines, "default", "loadn")
+    monkeypatch.setattr(CONFIG.engines, "default", "helmopc")
     home = tmp_path / "loadn_home"
     home.mkdir()
     monkeypatch.setenv("HELMOPC_HOME", str(home))

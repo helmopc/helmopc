@@ -163,7 +163,7 @@ async def test_llm_gateway_no_upstream_503(monkeypatch):
         assert r.status_code == 503
         # 2026-12-15 净室实证：空体 503 被引擎当普通 5xx 重试 5 次（空转 64s）——
         # 配置错要带标记（引擎重试层认它）和人话提示（指到 engines.helmopc 段）
-        assert r.headers.get("x-loadn-config-error") == "no-upstream-credentials"
+        assert r.headers.get("x-helmopc-config-error") == "no-upstream-credentials"
         assert "engines.helmopc" in r.json()["hint"]
     finally:
         await px.stop()

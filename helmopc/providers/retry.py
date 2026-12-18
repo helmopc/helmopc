@@ -61,13 +61,14 @@ def is_retriable_status(code: int) -> bool:
 
 # 出口网关（helmopc_webui.security.egress_proxy）的配置错标记：带它的响应不是瞬时
 # 故障——退避重试只是把「没配端点」拖成 64s 空转（2026-12-15 净室实证）
-CONFIG_ERROR_HEADER = "x-loadn-config-error"
+CONFIG_ERROR_HEADER = "x-helmopc-config-error"
+LEGACY_CONFIG_ERROR_HEADERS = ("x-loadn-config-error",)   # 旧出口代理仍可能回旧头
 
 
 def is_retriable_exc(exc: BaseException) -> bool:
     """异常级可重试判定：HTTP 状态类按码（网关配置错标记除外），传输/连接/超时类一律可重试。"""
     if isinstance(exc, httpx.HTTPStatusError):
-        if exc.response.headers.get(CONFIG_ERROR_HEADER):
+        if exc.response.headers.get(CONFIG_ERROR_HEADER) or any(exc.response.headers.get(h) for h in LEGACY_CONFIG_ERROR_HEADERS):
             return False
         return is_retriable_status(exc.response.status_code)
     return isinstance(exc, (httpx.TransportError, ConnectionError, TimeoutError))

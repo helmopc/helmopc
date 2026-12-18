@@ -148,7 +148,7 @@ def _argv_call(**kw):
     return TurnCall(**base)
 
 
-@pytest.mark.parametrize("engine_name", ["loadn", "claude"])
+@pytest.mark.parametrize("engine_name", ["helmopc", "claude"])
 def test_engine_argv_carries_disallowed_tools(engine_name):
     """--disallowedTools 直通（claude CLI 同名同义）：TurnCall 携带即成对
     出现、且在 `--` 终结符之前（argv[-1]=PROMPT 契约不破）。"""

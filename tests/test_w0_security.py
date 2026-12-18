@@ -355,30 +355,30 @@ def test_generated_token_file_0600(server_url):
 # ---------------------------------------------------------------- R9.1 安全中心+头双名
 
 def test_header_dual_name_loadn_primary(w0):
-    """前端 R9 改发 X-Loadn-*——主名必须可用（宽限期掩盖过失配）。"""
-    r = _get(w0, "/api/health", headers={"X-Loadn-Token": w0["token"]})
+    """前端改发 X-Helmopc-*——主名必须可用（宽限期掩盖过失配）。"""
+    r = _get(w0, "/api/health", headers={"X-Helmopc-Token": w0["token"]})
     assert r.status_code == 200
 
 
 def test_header_dual_name_admin(w0):
-    """X-Loadn-Admin 也要过管理面（kill-all POST）。"""
+    """X-Helmopc-Admin 也要过管理面（kill-all POST）。"""
     r = httpx.post(w0["url"] + "/api/admin/audit/verify", timeout=10,
-                   headers={"X-Loadn-Token": w0["token"],
-                            "X-Loadn-Admin": w0["token"]})
+                   headers={"X-Helmopc-Token": w0["token"],
+                            "X-Helmopc-Admin": w0["token"]})
     assert r.status_code == 200
 
 
 def test_admin_prefix_now_gated(w0):
     """回归：/api/admin/* 非 GET 必须吃 admin 双头（曾漏在前缀表外）。"""
     r = httpx.post(w0["url"] + "/api/admin/audit/verify", timeout=10,
-                   headers={"X-Loadn-Token": w0["token"]})
+                   headers={"X-Helmopc-Token": w0["token"]})
     assert r.status_code == 403
 
 
 def test_session_kill_gated(w0):
     """会话级 kill（后缀判定）也要 admin 双头。"""
     r = httpx.post(w0["url"] + "/api/sessions/nonexistent/kill", timeout=10,
-                   headers={"X-Loadn-Token": w0["token"]})
+                   headers={"X-Helmopc-Token": w0["token"]})
     assert r.status_code == 403          # admin 门先于 404
 
 

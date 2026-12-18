@@ -20,10 +20,10 @@ def test_init_creates_structure(tmp_path):
     assert len(token) >= 30
     assert (root / "var" / "server_token").stat().st_mode & 0o777 == 0o600
     # systemd unit
-    unit = (root / "var" / "loadn.service").read_text()
+    unit = (root / "var" / "helmopc.service").read_text()
     assert "HELMOPC_WEBUI_HOME" in unit and "helmopc_webui serve" in unit
     # 完成标记
-    assert (root / "var" / ".loadn-init-done").exists()
+    assert (root / "var" / ".helmopc-init-done").exists()
 
 
 def test_init_idempotent(tmp_path):
@@ -81,7 +81,7 @@ def test_init_params_skipped_when_config_exists(tmp_path, capsys):
     """已有 config 传参 → 明示未写入（不覆盖用户配置）。"""
     from helmopc_webui import init_cmd
     init_cmd.cmd_init(str(tmp_path))
-    (tmp_path / "var" / ".loadn-init-done").unlink()   # 撤幂等标记：验证 config 保护
+    (tmp_path / "var" / ".helmopc-init-done").unlink()   # 撤幂等标记：验证 config 保护
     rc = init_cmd.cmd_init(str(tmp_path), model="glm-4.6")
     assert rc == 0
     out = capsys.readouterr().out
@@ -99,7 +99,7 @@ def test_engine_env_injects_config_endpoints(tmp_path, monkeypatch):
         cfg_mod.CONFIG,
         engines=replace(
             cfg_mod.CONFIG.engines,
-            loadn=replace(cfg_mod.CONFIG.engines.helmopc,
+            helmopc=replace(cfg_mod.CONFIG.engines.helmopc,
                           base_url="https://gw.example/v1",
                           api_key="sk-xyz")))
     monkeypatch.setattr(eng_mod, "CONFIG", new_cfg)   # 引擎模块 from-import 绑定
@@ -134,7 +134,7 @@ def test_init_systemd_user_falls_back_to_login_user(tmp_path, monkeypatch):
 
     monkeypatch.delenv("USER", raising=False)
     init_cmd.cmd_init(str(tmp_path))
-    unit = (tmp_path / "var" / "loadn.service").read_text()
+    unit = (tmp_path / "var" / "helmopc.service").read_text()
     user_line = next(ln for ln in unit.splitlines() if ln.startswith("User="))
     assert user_line == f"User={getpass.getuser()}"
     assert user_line != "User=user"

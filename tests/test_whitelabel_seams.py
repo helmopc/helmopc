@@ -6,7 +6,7 @@
       反面对赌：显式覆盖**不回落上游 UI**（发行版配错路径宁可 api-only）；
       空值不得解析成 cwd（否则 spa_fallback 会把进程工作目录当静态根外发）；
       相对路径/非字符串拒绝启动；未覆盖时默认解析链逐环不变。
-缝 B  第三方路由：entry point 组 `loadn.webui.routers` 的 APIRouter 由
+缝 B  第三方路由：entry point 组 `helmopc.webui.routers` 的 APIRouter 由
       `load_entrypoint_routers` 在装配期 include——晚于全部内建路由（遮蔽不了
       内建面）、早于 spa_fallback（否则永远被通配兜底吃掉）。
       反面对赌：坏 entry point / 非 APIRouter / 扫描异常只跳过不炸平台，且
@@ -31,7 +31,7 @@ from fastapi import FastAPI
 REPO = Path(__file__).resolve().parent.parent
 WL_INDEX = "<!doctype html><html><body>WL-DISTRO-INDEX</body></html>"
 HIJACK_MARK = "WJ_HIJACK"
-EP_GROUP = "loadn.webui.routers"       # 契约字面量（不从被测模块取——改组名测试必须红）
+EP_GROUP = "helmopc.webui.routers"       # 契约字面量（不从被测模块取——改组名测试必须红）
 
 
 @pytest.fixture(autouse=True)
@@ -288,7 +288,7 @@ def test_frontend_dist_unset_keeps_default_resolution(tmp_path):
 # ================================================================ 缝 B：第三方路由（entry point）
 
 def _plant_router_pkg(monkeypatch, tmp_path: Path, module_src: str, ep: str) -> str:
-    """最小 dist-info（entry_points.txt 声明 loadn.webui.routers 组）进 sys.path
+    """最小 dist-info（entry_points.txt 声明 helmopc.webui.routers 组）进 sys.path
     ——不真装包（同 test_engines_registry.py 手法）。ep 形如 "views:router"，
     实际值 = <唯一包名>.<ep>。返回 entry point 名。"""
     name = "wl_ep_" + uuid.uuid4().hex[:10]
@@ -346,7 +346,7 @@ def hello():
 
 async def test_entrypoint_router_included_and_served(monkeypatch, tmp_path):
     from helmopc_webui.api import app as app_mod
-    assert app_mod.ROUTERS_ENTRYPOINT_GROUP == "loadn.webui.routers"   # 契约组名
+    assert app_mod.ROUTERS_ENTRYPOINT_GROUP == "helmopc.webui.routers"   # 契约组名
     name = _plant_router_pkg(monkeypatch, tmp_path, _GOOD_ROUTER, "views:router")
     n_global = len(app_mod.app.routes)
     target = FastAPI()
@@ -465,7 +465,7 @@ root_declared_after_index = any(
 
 CONFIG.server.token = "wl-secret-token"
 CONFIG.server.token_grace_until = 0.0           # 立即 enforce（无宽限）
-AUTH = {"X-Loadn-Token": "wl-secret-token"}
+AUTH = {"X-Helmopc-Token": "wl-secret-token"}
 
 
 async def main():
