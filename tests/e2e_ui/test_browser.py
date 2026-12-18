@@ -226,3 +226,54 @@ async def test_browser_subtask_tab_appears(server_url, client, ws_root, logged_c
             CONFIG.titlegen.enabled = old_enabled
             CONFIG.titlegen.api_key = old_key
             await browser.close()
+
+
+async def test_browser_session_row_shows_category_chip(server_url, client, logged_context):
+    """2026-12-19 用户：加入了分类的任务，左侧列表要展示分类标签——「最近」时间线里
+    行上带标签；分类自身空间里不重复；点标签切到该空间；搜索结果跨空间也带标签。"""
+    from playwright.async_api import async_playwright
+
+    name = "e2e分类标签"
+    cats = (await client.get("/api/categories")).json()["categories"]
+    cid = next((c["id"] for c in cats if c["name"] == name), None)
+    if cid is None:
+        r = await client.post("/api/categories", json={"name": name, "icon": "tag"})
+        assert r.status_code == 200, r.text
+        cid = r.json()["category"]["id"]
+    title = "e2e分类标签任务"
+    r = await client.post("/api/sessions", json={"title": title})
+    assert r.status_code == 200, r.text
+    sid = r.json()["session"]["id"]
+    r = await client.patch(f"/api/sessions/{sid}",
+                           json={"pinned": 0, "starred": 0, "category_id": cid})
+    assert r.status_code == 200, r.text
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        try:
+            page = await (await logged_context(browser)).new_page()
+            page.set_default_timeout(20000)
+            # 空间落「最近」（localStorage 可能记着上一用例留下的别的空间）
+            await page.add_init_script("localStorage.setItem('wd_space','recent')")
+            await page.goto(server_url)
+            await page.wait_for_selector("text=新任务")
+            await page.wait_for_selector(".space-name:text-is('最近')")
+            row = page.locator(".sidebar-list .session-row", has_text=title).first
+            await row.wait_for()
+            chip = row.locator(".row-cat")
+            await chip.wait_for()
+            assert (await chip.inner_text()).strip() == name
+            assert await chip.get_attribute("data-cat-id") == str(cid)
+            # 点标签 → 切到该分类空间；自身空间里不重复显示
+            await chip.click()
+            await page.wait_for_selector(f".space-name:text-is('{name}')")
+            row2 = page.locator(".sidebar-list .session-row", has_text=title).first
+            await row2.wait_for()
+            assert await row2.locator(".row-cat").count() == 0
+            # 搜索结果跨空间：带标签
+            await page.fill("input[name=search]", title)
+            hit = page.locator(".search-hit .session-row", has_text=title).first
+            await hit.wait_for()
+            assert (await hit.locator(".row-cat").inner_text()).strip() == name
+        finally:
+            await browser.close()

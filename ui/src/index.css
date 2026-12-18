@@ -131,6 +131,15 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .row-flag { flex: none; display: inline-flex; color: var(--text-dim); }
 .row-flag.pin { color: var(--accent2); }
 .row-flag.star { color: var(--yellow); }
+/* 分类标签（2026-12-19 用户：加入了分组的任务在左侧列表要展示分组标签）——
+   「最近」时间线/置顶/收藏/搜索/归档里常显，分类自身空间不重复；点击切到该空间 */
+.row-cat { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 42%;
+  padding: 1px 7px 1px 5px; border-radius: 999px; background: var(--bg3); color: var(--text-dim);
+  font-size: 11px; line-height: 16px; cursor: pointer; user-select: none;
+  transition: color .15s, background .15s; }
+.row-cat:hover { color: var(--text); background: var(--border); }
+.row-cat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-row.current .row-cat { background: var(--accent-soft); color: var(--accent2); }
 .row-edit { flex: 1; min-width: 0; background: var(--bg2); border: 1px solid var(--accent);
   border-radius: var(--radius-xs); color: var(--text); font-size: var(--fs-lg); padding: 3px 8px; outline: none; }
 .session-row.editing { background: var(--bg3); }

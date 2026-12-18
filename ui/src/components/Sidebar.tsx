@@ -221,13 +221,13 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
   };
 
   const renderRow = (r: TopRow, archived = false) => r.kind === 'session'
-    ? <SessionRow key={r.s.id} sid={r.s.id} archived={archived}
+    ? <SessionRow key={r.s.id} sid={r.s.id} archived={archived} hideCatId={cat?.id}
         onClick={() => openAndLeaveAdmin(r.s.id)} current={r.s.id === currentSid && !overlay} />
     : <ProjectGroup key={r.p.id} project={r.p}
         kids={(archived ? archivedByProject.get(r.p.id) : byProject.get(r.p.id)) ?? []}
         collapsed={archivedByProject.has(r.p.id) && archived ? true : undefined}
         onToggle={() => {}}
-        onOpen={openAndLeaveAdmin} currentSid={currentSid} overlay={overlay} archived={archived} />;
+        onOpen={openAndLeaveAdmin} currentSid={currentSid} overlay={overlay} archived={archived} hideCatId={cat?.id} />;
 
   return (
     <aside className="sidebar">
@@ -317,11 +317,13 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
 
 /** 项目组行：折叠箭头 + 标题 + 计数 + 「…」菜单（子任务/改名/移动/归档）。
  *  子任务行缩进渲染在组内；归档项目在归档分区成组展示。 */
-function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpen, currentSid, overlay, archived = false }: {
+function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpen, currentSid, overlay, archived = false, hideCatId }: {
   project: ProjectInfo; kids: any[];
   collapsed?: boolean; onToggle: () => void;
   onOpen: (sid: string) => void; currentSid: string | null; overlay: boolean;
   archived?: boolean;
+  /** 当前空间自身就是该分类时，子行不再重复显示分类标签 */
+  hideCatId?: number;
 }) {
   const categories = useStore(st => st.categories);
   const renameProject = useStore(s => s.renameProject);
@@ -440,7 +442,7 @@ function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpe
       )}
       {!collapsed && kids.map(k => (
         <div className="proj-kid" key={k.id}>
-          <SessionRow sid={k.id} onClick={() => onOpen(k.id)} current={k.id === currentSid && !overlay} />
+          <SessionRow sid={k.id} onClick={() => onOpen(k.id)} current={k.id === currentSid && !overlay} hideCatId={hideCatId} />
         </div>
       ))}
       {!collapsed && !archived && kids.length === 0 && (
@@ -453,11 +455,16 @@ function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpe
   );
 }
 
-function SessionRow({ sid, onClick, current, archived = false }: {
+function SessionRow({ sid, onClick, current, archived = false, hideCatId }: {
   sid: string; onClick: () => void; current: boolean; archived?: boolean;
+  /** 当前空间自身就是该分类时不重复显示分类标签（2026-12-19 用户：加入了分组的任务在左侧列表要展示分组标签） */
+  hideCatId?: number;
 }) {
   const s = useStore(st => st.sessions.find(x => x.id === sid))!;
   const categories = useStore(st => st.categories);
+  const setActiveSpace = useStore(s => s.setActiveSpace);
+  // 分类标签：任务所属分类仍存在才显示（分类被删后后端连坐清 category_id，这里兑底不见）
+  const catChip = s.category_id != null ? categories.find(c => c.id === s.category_id) : undefined;
   const archiveSession = useStore(s => s.archiveSession);
   const restoreSession = useStore(s => s.restoreSession);
   const purgeSession = useStore(s => s.purgeSession);
@@ -525,6 +532,14 @@ function SessionRow({ sid, onClick, current, archived = false }: {
             }}
             onBlur={e => commit(e.target.value)}  autoComplete="off"/>
         : <span className="row-title">{s.title}</span>}
+      {!editing && catChip && catChip.id !== hideCatId && (
+        <span className="row-cat" title={`分类：${catChip.name}（点击切到该空间）`}
+              data-cat-id={catChip.id}
+              onClick={e => { e.stopPropagation(); setActiveSpace(`cat:${catChip.id}`); }}>
+          <CategoryIcon icon={catChip.icon} name={catChip.name} size={11} />
+          <span className="row-cat-name">{catChip.name}</span>
+        </span>
+      )}
       {!editing && !archived && s.pinned ? <Pin size={11} className="row-flag pin" /> : null}
       {!editing && !archived && s.starred ? <Star size={11} filled className="row-flag star" /> : null}
       {running && !editing && <span className="row-status run" title={s.active_turn!.status} />}

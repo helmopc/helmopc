@@ -7,7 +7,13 @@
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-19
+
+> 随版生效：**左侧列表的分类标签**（用户「所有加入了分组的任务，在左侧列表里，要展示分组标签」）——任务行标题后带一枚分类胶囊（图标 + 名称，与左轨分类空间同源渲染）：「最近」时间线、置顶、收藏、归档与搜索结果里常显，分类自身空间里不重复；点胶囊直接切到该分类空间。分类被删后后端连坐清 `category_id`，行上标签随之消失。对赌 `tests/e2e_ui/test_browser.py::test_browser_session_row_shows_category_chip`（最近空间有标签 → 点切空间 → 自身空间无 → 搜索结果有）。
+
 - **运维：`release gc` 三处修正**（2026-12-19 生产清理实证）：①`--keep` 语义此前反了——`_list_releases` 升序而实现切的是 `deletable[keep:]`，留下的竟是最旧的几个、删掉的是较新的回滚候选（生产 keep=4 会删 v0.9.2–v0.9.4 而留 v0.9.0/v0.9.1）；现在非保护项里保留最新的。②新增 `--include-legacy`：v0.8.0 及更早的旧布局目录（只有 `loadn_webui/ops.py`）对 upgrade/rollback 不可见，默认 gc 也看不见——生产 148 个目录里 140 个清不到；纳入候选后仍受 current/previous/进程引用保护。③新增 `--dry-run`（只列清单与体积）；单目录 `PermissionError`（root 跑过 CLI 留下的 root 属主 `__pycache__`）改为跳过点名并以非零退出，不再整条中断留下半删目录。对赌 `tests/test_ops.py` +4（方向 / dry-run / 旧布局 / 权限跳过；撤修复 3 例全红）。
+- **CI：覆盖率作业 `--cov=loadn` → `--cov=helmopc`**——v0.9.0 深度改名后 `loadn/` 只剩兼容壳，门禁一直没把引擎计入；干净环境实测双包 85.36%（28893 行），门禁 83 不动。
+- **文档：品牌调性对齐**（27 文件）——展示名一律 HelmOPC、命令/包名代码体 `helmopc`，`loadn` 只留在曾用名/别名/兼容壳说明与真实代码标识；纠正 14 处失实（PROTOCOL/EXTENDING/CONFIG 引用已改名的 `engines/helmopc.py`、`helmopc_home()`、`helmopc.webui.routers` 等）；README 用例数 2396 / 状态 v0.9.x / 覆盖率 85% 实测；SECURITY 支持版本 0.9.x；CITATION 0.9.6 + 平台定位摘要；`ui/README` 从 Vite 样板文重写；desktop/README、ADR、CoC、issue/PR 模板、CODEOWNERS、config.yaml.example 同步。
 
 ## [0.9.6] - 2026-12-18
 
