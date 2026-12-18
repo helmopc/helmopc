@@ -860,7 +860,11 @@ def main(argv: list[str] | None = None) -> int:
     rel_sub.add_parser("versions", help="列出全部 release")
     rel_sub.add_parser("status", help="当前版本/磁盘/引用状态")
     _pgc = rel_sub.add_parser("gc", help="清理旧 release")
-    _pgc.add_argument("--keep", type=int, default=4, help="保留数（默认 4）")
+    _pgc.add_argument("--keep", type=int, default=4,
+                      help="总保留数下限（含 current/previous，默认 4）；非保护项里留最新的")
+    _pgc.add_argument("--dry-run", action="store_true", help="只列待删清单与体积，不动文件")
+    _pgc.add_argument("--include-legacy", action="store_true",
+                      help="连 v0.8.0 及更早的旧布局目录（只有 loadn_webui/ops.py）也纳入清理")
     _prv = rel_sub.add_parser("repair-venv", help="从 wheelhouse 重建 venv（L4 恢复）")
     _prv.add_argument("version", help="版本名（vX.Y.Z）")
 
@@ -1017,7 +1021,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.relcmd == "status":
             return ops_mod.cmd_status()
         if args.relcmd == "gc":
-            return ops_mod.cmd_gc(args.keep)
+            return ops_mod.cmd_gc(args.keep, dry_run=args.dry_run,
+                                  include_legacy=args.include_legacy)
         if args.relcmd == "repair-venv":
             return ops_mod.cmd_repair_venv(args.version)
     if args.cmd == "upgrade":

@@ -166,8 +166,12 @@ helmopc-web rollback v0.7.82    # 回到指定版本
 ### 清理旧版本
 
 ```bash
-helmopc-web release gc --keep 4   # 保留 4 个（保护 current/previous/被进程引用）
+helmopc-web release gc --dry-run --include-legacy --keep 4   # 先看清单（keep = 总保留数下限，含 current/previous）
+helmopc-web release gc --include-legacy --keep 4             # 实删：保护 current/previous/被进程引用/最新版，非保护项里留最新的
 ```
+
+- `--include-legacy`：连 v0.8.0 及更早的旧布局目录（只有 `loadn_webui/ops.py`）一起清——它们对 upgrade/rollback 不可见，默认 gc 也看不见（2026-12-19 生产实证：148 个目录里 140 个是旧布局）。
+- 某个目录因 root 属主文件（历史上 root 跑过 CLI 留下的 `__pycache__`）删不掉时，gc 跳过并点名、以非零退出：用 `sudo` 重跑同一命令即可。
 
 ## 升级流水线（全自动）
 

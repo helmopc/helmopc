@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- **运维：`release gc` 三处修正**（2026-12-19 生产清理实证）：①`--keep` 语义此前反了——`_list_releases` 升序而实现切的是 `deletable[keep:]`，留下的竟是最旧的几个、删掉的是较新的回滚候选（生产 keep=4 会删 v0.9.2–v0.9.4 而留 v0.9.0/v0.9.1）；现在非保护项里保留最新的。②新增 `--include-legacy`：v0.8.0 及更早的旧布局目录（只有 `loadn_webui/ops.py`）对 upgrade/rollback 不可见，默认 gc 也看不见——生产 148 个目录里 140 个清不到；纳入候选后仍受 current/previous/进程引用保护。③新增 `--dry-run`（只列清单与体积）；单目录 `PermissionError`（root 跑过 CLI 留下的 root 属主 `__pycache__`）改为跳过点名并以非零退出，不再整条中断留下半删目录。对赌 `tests/test_ops.py` +4（方向 / dry-run / 旧布局 / 权限跳过；撤修复 3 例全红）。
+
 ## [0.9.6] - 2026-12-18
 
 > 随版生效：**左栏品牌图标铺满磁贴**（用户反馈「希望这里能够把图片充满」）——`.rail-brand img` 由 26×26 居中改为 100% 铺满（`object-fit: cover`），容器去掉渐变底色（图标自带海军蓝磁贴，34×34 圆角遮罩保留）。官网六张特性截图同步重拍（`?v=3`）。无 schema 变更（仍 rev28）。

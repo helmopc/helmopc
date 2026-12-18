@@ -139,6 +139,95 @@ def test_gc_protects_referenced_by_process(fake_env):
     assert "v0.9.0" in ops._list_releases()   # 被引用不删
 
 
+def test_gc_keeps_newest_non_protected(fake_env, monkeypatch):
+    monkeypatch.setattr(ops, "_count_procs_referencing", lambda v: 0)  # 上一个用例直接改了模块属性未还原
+    """keep 是总保留数下限：非保护项里保留最新的、删更旧的。
+    2026-12-19 生产实证反向：旧实现 `deletable[keep:]` 在升序列表上留 v0.9.0/v0.9.1、
+    删 v0.9.2–v0.9.4（回滚候选）。"""
+    for v in ("v0.9.0", "v0.9.1", "v0.9.2", "v0.9.3", "v0.9.4", "v0.9.5", "v0.9.6"):
+        _make_release(fake_env, v)
+    ops._switch_current("v0.9.6")
+    ops._write_deploy_json(
+        {"current": "v0.9.6", "previous": "v0.9.5", "history": []})
+    ops.cmd_gc(keep=4)
+    assert ops._list_releases() == ["v0.9.3", "v0.9.4", "v0.9.5", "v0.9.6"]
+
+
+def test_gc_dry_run_deletes_nothing(fake_env, monkeypatch):
+    monkeypatch.setattr(ops, "_count_procs_referencing", lambda v: 0)
+    for v in ("v0.9.0", "v0.9.1", "v0.9.2"):
+        _make_release(fake_env, v)
+    ops._switch_current("v0.9.2")
+    ops._write_deploy_json(
+        {"current": "v0.9.2", "previous": "v0.9.1", "history": []})
+    assert ops.cmd_gc(keep=2, dry_run=True) == 0
+    assert ops._list_releases() == ["v0.9.0", "v0.9.1", "v0.9.2"]   # 一个没删
+    ops.cmd_gc(keep=2)                                                # 实删才动
+    assert ops._list_releases() == ["v0.9.1", "v0.9.2"]
+
+
+def _make_legacy_release(env: dict, version: str):
+    """v0.8.0 及更早的旧布局目录：只有 loadn_webui/ops.py，没有 helmopc_webui/。"""
+    d = env["deploy"] / "releases" / version
+    (d / "loadn_webui").mkdir(parents=True)
+    (d / "loadn_webui" / "ops.py").write_text("# stub")
+    (d / ".venv").mkdir()
+    (d / ".venv" / "x").write_text("0")
+
+
+def test_gc_include_legacy_layout(fake_env, monkeypatch):
+    monkeypatch.setattr(ops, "_count_procs_referencing", lambda v: 0)
+    """旧布局目录对 upgrade/rollback 不可见（_list_releases 不收）：默认 gc 不碰；
+    --include-legacy 纳入候选，且仍受 current/previous 保护。"""
+    _make_release(fake_env, "v0.9.5")
+    _make_release(fake_env, "v0.9.6")
+    _make_legacy_release(fake_env, "v0.7.101")
+    _make_legacy_release(fake_env, "v0.8.0")
+    ops._switch_current("v0.9.6")
+    ops._write_deploy_json(
+        {"current": "v0.9.6", "previous": "v0.9.5", "history": []})
+    assert ops._list_releases() == ["v0.9.5", "v0.9.6"]
+    assert ops._list_gc_candidates() == ["v0.9.5", "v0.9.6"]
+    assert ops._list_gc_candidates(include_legacy=True) == [
+        "v0.7.101", "v0.8.0", "v0.9.5", "v0.9.6"]
+    ops.cmd_gc(keep=2)                       # 默认：旧布局不在候选里
+    assert (fake_env["deploy"] / "releases" / "v0.7.101").exists()
+    ops.cmd_gc(keep=2, include_legacy=True)  # 旧布局纳入；current/previous 仍受保护
+    assert not (fake_env["deploy"] / "releases" / "v0.7.101").exists()
+    assert not (fake_env["deploy"] / "releases" / "v0.8.0").exists()
+    assert ops._list_releases() == ["v0.9.5", "v0.9.6"]
+    # 旧布局若是 previous（理论上的迁移窗口），照样受保护
+    _make_legacy_release(fake_env, "v0.8.0")
+    ops._write_deploy_json(
+        {"current": "v0.9.6", "previous": "v0.8.0", "history": []})
+    ops.cmd_gc(keep=2, include_legacy=True)
+    assert (fake_env["deploy"] / "releases" / "v0.8.0").exists()
+
+
+def test_gc_skips_undeletable_and_reports(fake_env, monkeypatch, capsys):
+    """单目录 PermissionError（root 属主文件）不再炸整条：跳过、继续删其余、非零退出点名。
+    2026-12-19 生产实证：v0.9.2 半删、GC_EXIT=1。"""
+    monkeypatch.setattr(ops, "_count_procs_referencing", lambda v: 0)
+    for v in ("v0.9.0", "v0.9.1", "v0.9.2", "v0.9.3"):
+        _make_release(fake_env, v)
+    ops._switch_current("v0.9.3")
+    ops._write_deploy_json(
+        {"current": "v0.9.3", "previous": "v0.9.2", "history": []})
+    real_rmtree = ops.shutil.rmtree
+
+    def rmtree(path, *a, **kw):
+        if path.name == "v0.9.1":
+            raise PermissionError(13, "Permission denied", str(path / "loadn/__pycache__"))
+        return real_rmtree(path, *a, **kw)
+
+    monkeypatch.setattr(ops.shutil, "rmtree", rmtree)
+    rc = ops.cmd_gc(keep=2)                    # 受保护 2 个（current+previous）→ 非保护项 v0.9.0、v0.9.1 全删
+    assert rc == ops.EXIT_PRECONDITION
+    assert ops._list_releases() == ["v0.9.1", "v0.9.2", "v0.9.3"]   # v0.9.0 删了，v0.9.1 跳过
+    out = capsys.readouterr().out
+    assert "v0.9.1" in out and "sudo" in out and "1 个因权限跳过" in out
+
+
 # ---------------------------------------------------------------- schema gate
 
 def test_schema_gate_downgrade_warns(fake_env):

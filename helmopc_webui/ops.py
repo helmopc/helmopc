@@ -1276,10 +1276,37 @@ def _schema_gate(target: str) -> list[str]:
 
 # ---------------------------------------------------------------- GC
 
-def cmd_gc(keep: int = 4) -> int:
-    """清理旧 release（保护 current/previous/被进程引用/schema_rev 兜底）。"""
+def _list_gc_candidates(include_legacy: bool = False) -> list[str]:
+    """gc 的候选目录（版本升序）。默认同 _list_releases（新布局 helmopc_webui/ops.py）。
+
+    include_legacy=True 时把 v0.8.0 及更早的旧布局目录（只有 loadn_webui/ops.py）也纳入
+    ——它们对 upgrade/rollback 不可见（_list_releases 不收），却长期占盘（2026-12-19 生产
+    实证：148 个目录里 ~140 个是旧布局，gc 一个都清不到）。不改变 _list_releases 的语义。
+    """
+    if not RELEASES_DIR.exists():
+        return []
+    names = []
+    for d in RELEASES_DIR.iterdir():
+        if not (d.is_dir() and d.name.startswith("v")):
+            continue
+        if (d / "helmopc_webui" / "ops.py").exists():
+            names.append(d.name)
+        elif include_legacy and (d / "loadn_webui" / "ops.py").exists():
+            names.append(d.name)
+    return sorted(names, key=_ver_key)
+
+
+def cmd_gc(keep: int = 4, *, dry_run: bool = False,
+           include_legacy: bool = False) -> int:
+    """清理旧 release（保护 current/previous/被进程引用/最新版）。
+
+    keep = 总保留数下限（含受保护项）；非保护项里**保留最新的**、删更旧的。
+    2026-12-19 修正：此前 `deletable[keep:]` 在升序列表上留下的是最旧的几个、删掉的是
+    较新的回滚候选（生产 keep=4 会删 v0.9.2–v0.9.4 而留 v0.9.0/v0.9.1）——方向反了。
+    dry_run=True 只列清单不动文件；include_legacy=True 见 _list_gc_candidates。
+    """
     with _ops_lock():
-        rels = _list_releases()
+        rels = _list_gc_candidates(include_legacy)
         dep = _read_deploy_json()
         cur = _current_version()
         prev = dep.get("previous")
@@ -1302,17 +1329,40 @@ def cmd_gc(keep: int = 4) -> int:
         # keep = 总保留数下限；protected 数已超 keep 则全可删非保护项
         protected_count = len(protected & set(rels))
         to_keep_non_protected = max(0, keep - protected_count)
-        to_delete = deletable[to_keep_non_protected:]
+        # deletable 按版本升序：切掉尾部（最新的）保留，头部（最旧的）删除
+        to_delete = (deletable[:-to_keep_non_protected]
+                     if to_keep_non_protected else list(deletable))
         if not to_delete:
             print("无待清理 release（全受保护或在保留数内）")
             return 0
+        total_mb = 0
+        failed: list[str] = []
         for v in to_delete:
             d = RELEASES_DIR / v
             size_mb = sum(f.stat().st_size for f in d.rglob("*")
                           if f.is_file()) >> 20
-            shutil.rmtree(d)
+            total_mb += size_mb
+            if dry_run:
+                print(f"  [dry-run] 将删除 {v}（~{size_mb}MB）")
+                continue
+            try:
+                shutil.rmtree(d)
+            except PermissionError as e:
+                # 2026-12-19 生产实证：v0.9.2 里有 root 属主的 loadn/__pycache__（root 跑过
+                # upgrade CLI 留下的），非 root 的 gc 整条中断、目录半删。改为单目录跳过。
+                failed.append(v)
+                print(f"  ✗ {v}: 权限不足，跳过（{e}）——含 root 属主文件时用 sudo 重跑")
+                continue
             print(f"  删除 {v}（~{size_mb}MB）")
-        _log(f"gc keep={keep} deleted={','.join(to_delete)}")
+        if dry_run:
+            print(f"dry-run：{len(to_delete)} 个待删除，合计 ~{total_mb}MB；未改动任何文件"
+                  f"（实删请去掉 --dry-run）")
+            return 0
+        _log(f"gc keep={keep} deleted={','.join(to_delete)} failed={','.join(failed)}")
+        if failed:
+            print(f"gc：{len(to_delete) - len(failed)} 个已删，{len(failed)} 个因权限跳过："
+                  f"{','.join(failed)}")
+            return EXIT_PRECONDITION
     return 0
 
 
