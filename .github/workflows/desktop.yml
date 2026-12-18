@@ -11,6 +11,11 @@ name: desktop
 # `npm ci` 必 exit 1）——现已入库并前置 shell-check 门，壳编不过不排 mac/win 队。
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: '为已存在的 vX.Y.Z tag 补建桌面资产并发布 Release（如 release job 失败后；留空=按 main 构建但不发布）'
+        required: false
+        type: string
   push:
     tags: ['v*']
 
@@ -157,21 +162,21 @@ jobs:
     # published 即 immutable，而本链比 release.yml 晚 ~12 分钟。故 release.yml 对 tag push
     # 只建 draft，由本 job 上传后 publish。always()：macos/windows 失败也跑——先把
     # Release 发布出去（不停在 draft），产件门放在 publish 之后红出来。
-    if: always() && startsWith(github.ref, 'refs/tags/v')
+    if: always() && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '')
     needs: [macos, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: write }
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
+      GH_REPO: ${{ github.repository }}   # 无 checkout：gh 不能靠 git 推断仓库（v0.8.0 首跑 fatal: not a git repository）
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 #v8
         with:
           pattern: loadn-*
           merge-multiple: true
           path: dist
-          if-no-files-found: ignore
       - name: 上传 dmg/msi 到 draft Release（有则传）
         run: |
           ls -la dist/ || true
