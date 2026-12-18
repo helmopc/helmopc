@@ -71,7 +71,7 @@ jobs:
         env:
           VM_VERSION: ${{ inputs.tag || github.ref_name }}
         run: bash desktop/image/build-rootfs-arm64.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd4 #v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7
         with:
           name: vm-assets-arm64
           path: desktop/image/dist-arm64/

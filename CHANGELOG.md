@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-19
+
+- **桌面资产链**：修正 `rootfs-arm64` 作业里 `actions/upload-artifact` 的钉版 SHA（v0.9.8 的 desktop run 因此 2 秒红、macos skipped、Release 无 dmg）；其余同 v0.9.8。
+
 ## [0.9.8] - 2026-12-19
 
 > **桌面版 macOS 线首次真机验证（Apple Silicon，macOS 27.2.1）暴露三处问题，本版修两处、第三处登记为阻塞项。**
@@ -14,6 +18,7 @@
 - **修：mac 资产是 amd64**——CI 只构建 amd64 rootfs，macos 作业从同一份 `vm-assets` 裁剪，随包 `vmlinuz` 是 `6.1.0-59-cloud-amd64` bzImage，Apple Silicon（VZ 不能跨架构）根本不可引导。新增 `rootfs-arm64` 作业（binfmt → aarch64 payload → buildx → 未压缩 arm64 Image → ext4 → vfkit/SHA256SUMS，脚本 `desktop/image/build-rootfs-arm64.sh`），macos 作业改用 `vm-assets-arm64` 并加「内核必须 ARM64 Image」门；`Dockerfile.rootfs-arm64` 与 amd64 版逐行同步（补 10-14 真机修的 vsock 模块自动加载 + guest HTTP vsock 桥，此前漏同步）。
 - **未解（阻塞，KNOWN-ISSUES）**：换成 arm64 资产后 VZ 报 VM Running、vfkit 日志「Exposing vsock port 8792 … (listening)」，但 vsock 的 unix socket 文件不出现、vfkit 20 秒只用 0.04s CPU、串口（`virtio-serial,logFilePath=`）连 `earlycon` 都零输出——guest 内核在这台 macOS 27.2.1 + vfkit 0.6.4（最新，2026-07）上没有执行。复现命令见 KNOWN-ISSUES。
 - 官网 v23/v24 同步。
+- **v0.9.8 的 desktop run 教训**：新作业 `rootfs-arm64` 的 `actions/upload-artifact` 钉的 SHA 抄错一位（`…cd4` 应为 `…cd9`），作业 2 秒在 Set up job 红、macos 被 skip、Release 只挂了 msi——v0.9.9 修正后重跑。
 
 ## [0.9.7] - 2026-12-19
 
