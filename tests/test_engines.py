@@ -64,7 +64,9 @@ def test_loadn_argv_snapshot():
     spec = ENGINES["loadn"]
     call = _call()
     cmd, env = spec.build_argv(call)
-    assert cmd[0].endswith("/loadn") or cmd[:3] == [sys.executable, "-m", "loadn"]
+    # T2 改名：装了新入口点时优先 helmopc console script；否则旧名 loadn / -m loadn 兜底
+    assert (cmd[0].endswith("/helmopc") or cmd[0].endswith("/loadn")
+            or cmd[:3] == [sys.executable, "-m", "loadn"])
     # R1 起：console_script/venv 解析，不再注入 PYTHONPATH hack
     assert "-p" in cmd and "--verbose" in cmd
     assert _flag_value(cmd, "--output-format") == "stream-json"

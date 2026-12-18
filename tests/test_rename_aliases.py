@@ -159,6 +159,7 @@ def test_resolve_bin_prefers_new_name(monkeypatch):
 def test_console_script_bootstrap_covers_all_aliases(name):
     """release build 的 console-script 自举必须覆盖新旧名（漏了新名＝任意解释器调用形态炸）。"""
     import inspect
+
     from loadn_webui import ops
     src = inspect.getsource(ops._patch_entry_scripts)
     assert f'"{name}"' in src
