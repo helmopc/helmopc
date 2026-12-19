@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-19
+
+- **修：移动端（≤600px）会话页横向溢出**（用户 iPhone 390pt 截图：插话卡正文比卡片宽、整列消息列表出现横向滚动、顶栏「自动续跑 / 工作区」与唤醒徽章折成多行）。根因：`.steer-text` 是 flex 行的子项且无 `min-width:0`，`white-space:pre-wrap` + `overflow-wrap:break-word` 不影响 min-content——正文里 55 字符无断点串（`HELMOPC_WEBUI_HOME/HELMOPC_SKILLS_EXTRA/HELMOPC_STEALTH`）把它撑到 498px。修：`.steer-text` / `.msg.user .bubble` / `.todo` 文本加 `min-width:0` + `overflow-wrap:anywhere`（长串在卡内断开）；`.chat-stream` 加 `overflow-x:hidden` 兜底；窄屏顶栏按钮与徽章 `nowrap` + `flex:none`，自动续跑按钮只留 ⟳ 图标（开关态看配色，加 `aria-label`），标题区自己省略。对赌 `tests/e2e_ui/test_browser.py::test_browser_mobile_long_steer_no_horizontal_overflow`（撤修复红：横滚 172px / 按钮 50px / 徽章 44px）。
+- **v0.9.9 收尾事实**（只读核对）：desktop run 50369352502 success——`rootfs-arm64` 首跑 ✓（14 分钟）、macos ✓，Release v0.9.9 **dmg + msi 两资产**（dmg 首次为真 arm64 资产；guest 引导阻塞未解，仍实验性）；官网 v24 同步到 v0.9.9。
+
 ## [0.9.9] - 2026-12-19
 
 - **桌面资产链**：修正 `rootfs-arm64` 作业里 `actions/upload-artifact` 的钉版 SHA（v0.9.8 的 desktop run 因此 2 秒红、macos skipped、Release 无 dmg）；其余同 v0.9.8。
