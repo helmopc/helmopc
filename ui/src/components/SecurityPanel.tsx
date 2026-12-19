@@ -186,16 +186,29 @@ export default function SecurityPanel() {
   const openSession = useStore(s => s.openSession);
 
   const [loadErr, setLoadErr] = useState('');   // 主姿态加载失败原因（''=无错）
+  const [auditErr, setAuditErr] = useState(''); // 审计账本加载失败原因（''=无错）
+  const loadAudit = async () => {
+    try {
+      setEvents((await api<{ events: AuditEvent[] }>('/api/admin/audit?n=60')).events);
+      setAuditErr('');
+    } catch (e) {
+      // 审计账本单独记错（LB-029）：此前与 posture 同一 try——audit 失败时 posture
+      // 已非空、主错误态不渲染，「审计账本」子 tab 静默落空态「（该类型暂无记录）」。
+      // 401 同样静默交登录门；重试 / 10s 轮询成功后清除
+      if (!isUnauthorized(e)) setAuditErr(String(e));
+    }
+  };
   const load = async () => {
     try {
       setPosture(await api<Posture>('/api/admin/security'));
-      setEvents((await api<{ events: AuditEvent[] }>('/api/admin/audit?n=60')).events);
       setLoadErr('');
     } catch (e) {
       // 401 静默交登录门；其余失败置错误态——不得永驻「加载中…」，
       // 10s 轮询失败保持错误态、成功后清除（LB-019）
       if (!isUnauthorized(e)) setLoadErr(String(e));
+      return;
     }
+    await loadAudit();
   };
   // tab 计数徽章（轻量补拉，失败静默——徽章只是辅助信息）
   const loadCounts = () => {
@@ -450,7 +463,17 @@ export default function SecurityPanel() {
               {tab === 'canary' && <CanaryDetail locked={posture.canary.locked_sessions} reload={load} jump={jump} />}
             </div>
           )}
-          {tab === 'audit' && (<>
+          {/* 审计账本拉取失败：整卡替换为错误态（口径同出口管控/保险库子 tab）——
+              失败不得落到空态行「（该类型暂无记录）」（LB-029）；重试=只重拉 audit */}
+          {tab === 'audit' && (auditErr ? (
+            <div className="sh-card">
+              <div className="sh-card-body">
+                <div className="admin-msg err">审计账本加载失败：{auditErr}
+                  <button className="link" style={{ marginLeft: 8 }} onClick={() => void loadAudit()}>重试</button>
+                </div>
+              </div>
+            </div>
+          ) : (<>
             <div className="sh-card">
               <div className="sh-card-head">
                 <div className="sh-card-titlewrap">
@@ -489,7 +512,7 @@ export default function SecurityPanel() {
                 </table>
               </div>
             </div>
-          </>)}
+          </>))}
         </>);
       })() : (<>
       {/* ---- 总览：态势 hero + 六大卡（点击直达子 tab） ---- */}
