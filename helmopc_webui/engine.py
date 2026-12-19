@@ -1837,6 +1837,15 @@ class Engine:
                 check_await_gate(sid, content)
             except Exception:                          # noqa: BLE001 — 不炸收尾
                 log.exception("await 门检测异常")
+            # ---- 待确认记账（v0.9.13）：同一块标记里的条目入账（首页逐项/统一回复；
+            # 同题重提只更新 last_seen，不重复建行）
+            try:
+                from .confirmations import record_from_reply
+                n_new = record_from_reply(sid, tid, content)
+                if n_new:
+                    log.info("待确认入账 %d 条（sid=%s tid=%s）", n_new, sid, tid)
+            except Exception:                          # noqa: BLE001 — 不炸收尾
+                log.exception("待确认记账异常")
 
         # ---- 值守轮平台兜底（DORMANT）：定时唤醒轮连续极短回复 → 达限自动
         # 暂停+推送（GC-2 是软指令，深惯性下 agent 会无视——平台确定性兜底；

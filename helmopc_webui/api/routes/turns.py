@@ -93,7 +93,15 @@ async def post_message(sid: str, body: dict):
         db_mod.kv_del(c, f"autocont:{sid}")
         db_mod.kv_del(c, f"autocont_prev:{sid}")
         turn = db_mod.to_dict(db_mod.get_turn(c, tid))
-    return {"turn": turn, "await_resumed": await_resumed}
+    # 待确认记账（v0.9.13）：用户在会话里回话 = 对该会话全部待确认条目的裁决本身
+    # （与上面 resume_await_jobs 同语义）→ 标 replied（via=session，reply=这条消息）
+    try:
+        from ...confirmations import mark_session_replied
+        confirmations_replied = mark_session_replied(sid, text, tid)
+    except Exception:                       # noqa: BLE001 — 记账不炸发消息
+        confirmations_replied = 0
+    return {"turn": turn, "await_resumed": await_resumed,
+            "confirmations_replied": confirmations_replied}
 @router.post("/turns/{tid}/stop")
 async def stop_turn(tid: int):
     # LB-053：stop 也过属主门（修前 B 可停 A 的回合）；引擎侧本就以 DB 行为准

@@ -68,6 +68,11 @@ EXPECTED = [
     ("/api/auth/users/{uid}", "patch"),
     ("/api/categories", "get,post"),
     ("/api/categories/{cid}", "delete,patch"),
+    ("/api/confirmations", "get"),                        # v0.9.13 待确认记账：列表（属主过滤）
+    ("/api/confirmations/{item_id}", "patch"),             # 草稿
+    ("/api/confirmations/{item_id}/dismiss", "post"),      # 标已过时
+    ("/api/confirmations/{item_id}/reply", "post"),        # 回复并发送回会话
+    ("/api/confirmations/send-drafts", "post"),            # 统一发送（按会话合并一条）
     ("/api/health", "get"),
     ("/api/home/layout", "get,put"),      # v0.9.12 首页布局（每用户，kv home_layout:<uid>）
     ("/api/hooks", "get,post"),

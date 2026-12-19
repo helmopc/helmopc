@@ -18,7 +18,7 @@ UA = {"id": 707, "role": "user", "username": "home-user-a"}
 UB = {"id": 808, "role": "user", "username": "home-user-b"}
 ADMIN = {"id": 701, "role": "admin", "username": "home-admin"}
 PATH = "/api/home/layout"      # 不走 /api/settings/（管理面前缀，普通用户 403）
-GOOD = {"v": 1, "template": "default", "layout": [
+GOOD = {"v": 2, "template": "default", "layout": [   # v2：不做 v1→v2「待确认」迁移（迁移对赌见 test_confirmations）
     {"id": "q1", "type": "quick", "w": 4, "h": 2, "props": {}},
     {"id": "r1", "type": "recent", "w": 8, "h": 2, "props": {"limit": 5}},
     {"id": "n1", "type": "notes", "w": 4, "h": 2, "props": {"text": "hello"}},
@@ -86,7 +86,7 @@ async def test_home_layout_isolation_per_user_and_global_token_channel(client, m
     _as(monkeypatch, UB)
     r = await client.get(PATH)
     assert r.status_code == 200 and r.json() is None, f"B 读到了 A 的布局：{r.text}"
-    r = await _put(client, {"template": "minimal", "layout": [{"id": "b1", "type": "recent", "w": 6, "h": 2}]})
+    r = await _put(client, {"v": 2, "template": "minimal", "layout": [{"id": "b1", "type": "recent", "w": 6, "h": 2}]})
     assert r.status_code == 200, r.text
     _as(monkeypatch, ADMIN)
     r = await client.get(PATH)
@@ -94,7 +94,7 @@ async def test_home_layout_isolation_per_user_and_global_token_channel(client, m
     _as(monkeypatch, None)                      # token / 宽限通道 → global
     r = await client.get(PATH)
     assert r.status_code == 200 and r.json() is None, r.text
-    r = await _put(client, {"template": "ops", "layout": [{"id": "g1", "type": "system", "w": 4, "h": 1}]})
+    r = await _put(client, {"v": 2, "template": "ops", "layout": [{"id": "g1", "type": "system", "w": 4, "h": 1}]})
     assert r.status_code == 200, r.text
     _as(monkeypatch, UA)
     r = await client.get(PATH)

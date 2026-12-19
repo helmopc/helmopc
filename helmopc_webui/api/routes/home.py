@@ -26,7 +26,8 @@ router = APIRouter(prefix="/api")
 
 # 与前端 registry 同步：新增 widget 时两边各加一项（前端 widgets.tsx 顶部注释写了拓展点）
 HOME_WIDGET_TYPES = frozenset({
-    "quick", "recent", "artifacts", "schedule", "cost", "team", "system", "notes", "links"})
+    "quick", "recent", "artifacts", "schedule", "cost", "team", "system", "notes", "links",
+    "confirmations"})            # v0.9.13：待确认记账 widget
 WIDTHS = frozenset({3, 4, 6, 8, 12})
 MAX_ITEMS = 24
 MAX_BYTES = 64 * 1024
@@ -43,7 +44,9 @@ def validate_layout(body) -> dict:
     """校验并归一化 PUT 体；非法抛 ValueError（路由映射 400）。"""
     if not isinstance(body, dict):
         raise ValueError("body 须为对象")
-    out = {"v": 1}
+    # v2（v0.9.13）= 已含「待确认」迁移语义：PUT 保留前端回传的 v2，否则用户删掉该 widget 后
+    # 下一次 GET 又会被加回（迁移只在 v1 记录上做一次）
+    out = {"v": 2 if type(body.get("v")) is int and body.get("v") == 2 else 1}
     template = body.get("template", "default")
     if not isinstance(template, str) or not _TEMPLATE_RE.match(template):
         raise ValueError("template 非法（≤32 字符的 [a-z0-9_-]）")
@@ -97,9 +100,22 @@ def get_home_layout():
     if not raw:
         return None
     try:
-        return json.loads(raw)
+        rec = json.loads(raw)
     except ValueError:
         return None
+    # v1 → v2 一次性迁移（v0.9.13）：老布局没有「待确认」widget → 头部插入一个（8×2），升 v2 落库；
+    # 之后用户删掉它不会被加回（PUT 保留 v2）。已满 24 项不加。
+    if isinstance(rec, dict) and rec.get("v", 1) == 1 and isinstance(rec.get("layout"), list):
+        lay = rec["layout"]
+        if not any(isinstance(x, dict) and x.get("type") == "confirmations" for x in lay) and len(lay) < MAX_ITEMS:
+            wid = "confirm-v13"
+            while any(isinstance(x, dict) and x.get("id") == wid for x in lay):
+                wid += "x"
+            rec["layout"] = [{"id": wid, "type": "confirmations", "w": 8, "h": 2, "props": {}}] + lay
+        rec["v"] = 2
+        with db_mod.conn() as c:
+            db_mod.kv_set(c, _key(u), json.dumps(rec, ensure_ascii=False))
+    return rec
 
 
 @router.put("/home/layout")

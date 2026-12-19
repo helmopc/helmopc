@@ -56,7 +56,9 @@ from .config import PATHS
 # rev28：团队流程修复 A 批（2026-12-16）——agent_runs 幂等键补 sub_session_id：同一 turn
 #       同 prompt 的不同派单（双评审同 prompt / 失败后同 prompt 重试）此前被合并成一行
 #       （参与者「不全」、用量少记、关联派单丢）；UNIQUE 是表级约束 → 旧库重建表（列不变）
-SCHEMA_REV = 28
+# rev29：首页「待确认」记账（2026-12-19）——confirmations：各会话回复末尾【等待用户裁决】块里的
+#       条目（engine._finish 提取），首页逐项/统一回复送回会话或用户在会话内回复，都记 replied
+SCHEMA_REV = 29
 from .util import iso
 
 # PERF-1：已完成 executescript+_migrate 的库路径（进程内短路，见 conn()）
@@ -376,6 +378,23 @@ CREATE TABLE IF NOT EXISTS models (              -- T10：模型库（多模型�
   notes TEXT DEFAULT '',
   created_at TEXT, updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS confirmations (     -- rev29：首页「待确认」记账（各会话【等待用户裁决】条目）
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT REFERENCES sessions(id),  -- 提出条目的会话（属主经 sessions.owner_id 判）
+  turn_id INTEGER,                     -- 最近一次提出/重提该条目的 turn
+  qhash TEXT NOT NULL,                 -- 问题文本归一化 sha1[:16]——同题重提只更新不重复建行
+  question TEXT NOT NULL,              -- 条目原文（≤2000）
+  note TEXT,                           -- 标记行同行的前言（可空）
+  status TEXT CHECK(status IN ('pending','replied','dismissed')) DEFAULT 'pending',
+  draft TEXT,                          -- 首页写的回复草稿（随行落库）
+  reply TEXT,                          -- 回复文本（≤2000）
+  via TEXT CHECK(via IN ('home','session') OR via IS NULL),  -- 回复来源：首页 / 会话内
+  reply_turn_id INTEGER,               -- 首页回复产生的 turn（会话内回复=那条用户消息的 turn）
+  replied_at TEXT,
+  created_at TEXT, last_seen_at TEXT,  -- 首次提出 / 最近重提
+  seen_count INTEGER DEFAULT 1         -- 重提次数
+);
+CREATE INDEX IF NOT EXISTS idx_confirmations_sid ON confirmations(session_id, status);
 """
 # rev28：agent_runs 的列清单直接从 SCHEMA 截取（重建表用；单一真源——SCHEMA 改列这里自动跟）
 _AGENT_RUNS_COLS = re.search(
