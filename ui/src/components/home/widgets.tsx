@@ -320,7 +320,7 @@ export const useHomeHub = () => useContext(HomeHubCtx);
 /** 各会话【等待用户裁决】条目：按会话分组；每条可写草稿（防抖落服务端）→「回复并发送」；
  * 顶部「统一发送」把所有已写草稿的条目按会话合并发回。空态只占一行高度。 */
 function ConfirmWidget({ props }: WidgetProps) {
-  const limit = Math.max(1, Math.min(50, Number(props.limit) || 8));
+  const limit = Math.max(1, Math.min(50, Number(props.limit) || 12));
   const pending = useConfirmations(s => s.pending);
   const replied = useConfirmations(s => s.replied);
   const live = useConfirmations(s => s.live);
@@ -387,7 +387,7 @@ export const WIDGETS: WidgetDef[] = [
   { type: 'links', title: '快捷链接', desc: '常用外链清单',
     defaultSize: { w: 4, h: 2 }, minW: 3, maxW: 12, minH: 1, maxH: 4, defaultProps: { items: [] }, Component: LinksWidget },
   { type: 'confirmations', title: '待确认', desc: '各会话等你裁决的事项：逐项回复并发送，或攒草稿统一发送',
-    defaultSize: { w: 8, h: 2 }, minW: 3, maxW: 12, minH: 1, maxH: 4, defaultProps: { limit: 8 }, Component: ConfirmWidget },
+    defaultSize: { w: 8, h: 2 }, minW: 3, maxW: 12, minH: 1, maxH: 4, defaultProps: { limit: 12 }, Component: ConfirmWidget },
 ];
 
 export const widgetByType = (t: string): WidgetDef | undefined => WIDGETS.find(w => w.type === t);

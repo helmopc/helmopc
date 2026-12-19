@@ -141,6 +141,53 @@ def dismiss(item_id: int, note: str = "") -> None:
                   "WHERE id=? AND status='pending'", ((note or "")[:MAX_REPLY] or None, iso(), item_id))
 
 
+# ---------------------------------------------------------------- 回填（v0.9.14）
+def backfill() -> dict:
+    """一次性回填：非归档会话里「最后一条 user/assistant 消息是带标记的 assistant 回复」= 仍在等裁决
+    → 其条目入账（走 record_from_reply，同题去重）。
+
+    背景（v0.9.13 上线后用户：「待确认项是不是不全？」）：入账只挂在 turn 收尾钩子上，升级前就已停在
+    【等待用户裁决】的会话永远进不了账——生产实测 12 个会话在等、账上 0 条。判定只看消息序：
+    标记回复之后若有任何用户消息（含平台续跑/唤醒投递）即视为已在处理，不回填。
+    返回 {sessions, awaiting, created}。
+    """
+    from .scheduler import AWAIT_MARK
+    cands: list[tuple[str, object, str]] = []
+    with db_mod.conn() as c:
+        sids = [r[0] for r in c.execute(
+            "SELECT id FROM sessions WHERE COALESCE(status,'') != 'archived'")]
+        for sid in sids:
+            m = c.execute(
+                "SELECT role, content, turn_id FROM messages WHERE session_id=? AND role IN "
+                "('user','assistant') ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
+            if not m or m["role"] != "assistant":
+                continue
+            content = m["content"] or ""
+            if not any(ln.strip().startswith(AWAIT_MARK) for ln in content.splitlines()):
+                continue
+            cands.append((sid, m["turn_id"], content))
+    created = 0
+    for sid, tid, content in cands:
+        try:
+            created += record_from_reply(sid, tid, content)
+        except Exception:  # noqa: BLE001 — 单会话失败不拖垮回填
+            import logging
+            logging.getLogger(__name__).exception("待确认回填失败 sid=%s", sid)
+    return {"sessions": len(sids), "awaiting": len(cands), "created": created}
+
+
+def backfill_once() -> dict | None:
+    """启动时后台跑一次（kv `confirmations_backfill` 记账，幂等）；手动接口可无视标记重跑 backfill()。"""
+    import logging
+    with db_mod.conn() as c:
+        if db_mod.kv_get(c, "confirmations_backfill"):
+            return None
+        db_mod.kv_set(c, "confirmations_backfill", "1")
+    r = backfill()
+    logging.getLogger(__name__).info(
+        "待确认回填：扫 %d 会话，%d 个仍在等裁决，新建 %d 条", r["sessions"], r["awaiting"], r["created"])
+    return r
+
 # ---------------------------------------------------------------- 查询
 _SEL = ("SELECT cf.*, s.title AS session_title, s.owner_id AS owner_id, "
         "s.status AS session_status "
@@ -264,6 +311,6 @@ def to_api(row: dict) -> dict:
     return out
 
 
-__all__ = ["parse_await_block", "qhash", "plain", "record_from_reply", "mark_session_replied",
+__all__ = ["parse_await_block", "qhash", "plain", "record_from_reply", "mark_session_replied", "backfill", "backfill_once",
            "set_draft", "dismiss", "list_items", "pending_count", "get_item", "format_single",
            "format_group", "send_reply", "send_drafts", "to_api", "MAX_DRAFT", "MAX_REPLY"]

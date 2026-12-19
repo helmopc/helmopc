@@ -230,6 +230,11 @@ async def lifespan(app: FastAPI):
     log.info("HelmOPC webui 启动：孤儿清理 %d（派单 %d），收养 %s 补记账 %s interrupted %d requeue %s",
              reaped, _orphan_runs, recovered["adopted"], recovered["finished"],
              recovered["interrupted"], recovered["requeued"])
+    # v0.9.14：待确认记账一次性回填（后台线程，不阻塞启动）——升级前就停在【等待用户裁决】的会话进账
+    import threading
+
+    from .. import confirmations as _cf
+    threading.Thread(target=_cf.backfill_once, name="confirm-backfill", daemon=True).start()
     yield
     await sched.stop()
     from ..integrations.channels import get_service as _gs

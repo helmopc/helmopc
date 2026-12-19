@@ -5,6 +5,7 @@ POST  /api/confirmations/send-drafts                                     统一�
 PATCH /api/confirmations/{id}       {draft}                              存草稿（仅 pending）
 POST  /api/confirmations/{id}/reply {text?, mode?}                       回复并发送回会话（text 缺省取 draft）
 POST  /api/confirmations/{id}/dismiss {note?}                            标记已过时
+POST  /api/admin/confirmations/backfill                                 手动回填（管理面）
 
 普通面（不在 _ADMIN_PREFIXES）：登录即可；条目经所属会话的 owner_id 过滤——他人会话的条目
 一律 404 不暴露存在性（与 _get_session_or_404 同语义）；admin / token 通道全见。
@@ -49,6 +50,12 @@ async def send_drafts():
         raise HTTPException(400, "没有待发送的草稿")
     return r
 
+
+@router.post("/admin/confirmations/backfill")
+async def admin_backfill():
+    """手动回填（管理面：/api/admin 前缀对 cookie 用户要求 admin；token 双头通道照旧）。
+    场景：升级前就停在【等待用户裁决】的会话没进账——v0.9.13 上线即实证。"""
+    return cf.backfill()
 
 @router.patch("/confirmations/{item_id}")
 async def patch_confirmation(item_id: int, body: dict):

@@ -10,17 +10,17 @@ const w = (id: string, type: string, cw: number, ch: number, props: Record<strin
 
 export const TEMPLATES: HomeTemplate[] = [
   { name: 'default', title: '默认', desc: '待确认 + 快速开始 + 最近任务 + 定时 / 系统状态 / 成本 / 便签',
-    layout: [w('t-confirm', 'confirmations', 8, 2, { limit: 6 }), w('t-quick', 'quick', 4, 2),
+    layout: [w('t-confirm', 'confirmations', 8, 2, { limit: 12 }), w('t-quick', 'quick', 4, 2),
              w('t-recent', 'recent', 8, 2, { limit: 5 }), w('t-notes', 'notes', 4, 2),
              w('t-sched', 'schedule', 4, 1, { limit: 4 }), w('t-sys', 'system', 4, 1), w('t-cost', 'cost', 4, 1)] },
   { name: 'minimal', title: '极简', desc: '待确认 + 快速开始 + 最近任务',
-    layout: [w('t-confirm', 'confirmations', 12, 2, { limit: 6 }), w('t-quick', 'quick', 6, 2), w('t-recent', 'recent', 6, 2, { limit: 5 })] },
+    layout: [w('t-confirm', 'confirmations', 12, 2, { limit: 12 }), w('t-quick', 'quick', 6, 2), w('t-recent', 'recent', 6, 2, { limit: 5 })] },
   { name: 'ops', title: '运维', desc: '待确认 + 系统状态 / 成本 / 定时 + 团队任务单 + 最近任务',
-    layout: [w('t-confirm', 'confirmations', 12, 2, { limit: 6 }),
+    layout: [w('t-confirm', 'confirmations', 12, 2, { limit: 12 }),
              w('t-sys', 'system', 4, 1), w('t-cost', 'cost', 4, 1), w('t-sched', 'schedule', 4, 1, { limit: 4 }),
              w('t-team', 'team', 6, 2, { limit: 5 }), w('t-recent', 'recent', 6, 2, { limit: 4 })] },
   { name: 'personal', title: '个人', desc: '待确认 + 便签 + 快捷链接 + 最近任务',
-    layout: [w('t-confirm', 'confirmations', 8, 2, { limit: 6 }), w('t-notes', 'notes', 4, 2, { text: '' }),
+    layout: [w('t-confirm', 'confirmations', 8, 2, { limit: 12 }), w('t-notes', 'notes', 4, 2, { text: '' }),
              w('t-links', 'links', 6, 2, { items: [] }), w('t-recent', 'recent', 6, 2, { limit: 5 })] },
 ];
 

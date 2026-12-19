@@ -73,6 +73,7 @@ EXPECTED = [
     ("/api/confirmations/{item_id}/dismiss", "post"),      # 标已过时
     ("/api/confirmations/{item_id}/reply", "post"),        # 回复并发送回会话
     ("/api/confirmations/send-drafts", "post"),            # 统一发送（按会话合并一条）
+    ("/api/admin/confirmations/backfill", "post"),  # v0.9.14 手动回填（管理面）
     ("/api/health", "get"),
     ("/api/home/layout", "get,put"),      # v0.9.12 首页布局（每用户，kv home_layout:<uid>）
     ("/api/hooks", "get,post"),

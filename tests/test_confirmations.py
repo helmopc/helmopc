@@ -370,6 +370,52 @@ async def test_dismiss(client, monkeypatch):
     assert len((await _items(client, status="dismissed"))["items"]) == 1
 
 
+# ---------------------------------------------------------------- 回填（v0.9.14）
+async def test_backfill_records_only_pre_upgrade_waiting_sessions(client, monkeypatch, ws_root):
+    """升级前就停在【等待用户裁决】的会话进账（v0.9.13 上线即实证「不全」）：
+    只回填「最后一条 user/assistant 消息是带标记的 assistant 回复」的非归档会话；已回话/已归档/无标记不回填；幂等。"""
+    from helmopc_webui import confirmations as cf
+    from helmopc_webui import db as db_mod
+    await _clear_all()
+    _as(monkeypatch, UA)
+    with db_mod.conn() as c:
+        db_mod.kv_del(c, "confirmations_backfill")
+    a = await _mk_session(client, "回填-在等")
+    b = await _mk_session(client, "回填-已答")
+    d = await _mk_session(client, "回填-在等2")
+    for sid in (a, b, d):
+        (ws_root / sid / ".fake").mkdir(parents=True, exist_ok=True)
+        (ws_root / sid / ".fake" / "reply").write_text("做完了。\n\n【等待用户裁决】\n1. 是否继续？\n2. 预算多少？", encoding="utf-8")
+        r = await client.post(f"/api/sessions/{sid}/messages", json={"text": "跑"})
+        await _wait_turn(client, sid, r.json()["turn"]["id"], timeout_s=40)
+    await _clear_all()                                        # 模拟「升级前」：账本为空
+    # b：用户已回话，且之后的回复不再带标记 → 不在等
+    (ws_root / b / ".fake" / "reply").write_text("好的，按默认来。", encoding="utf-8")
+    r = await client.post(f"/api/sessions/{b}/messages", json={"text": "按默认"})
+    await _wait_turn(client, b, r.json()["turn"]["id"], timeout_s=40)
+    res = cf.backfill()
+    assert res["awaiting"] >= 2 and res["created"] >= 4, res     # a、d 各 2 条（共享库里其它用例残留只多不少）
+    pend = {x["session_id"] for x in (await _items(client))["items"]}
+    assert a in pend and d in pend and b not in pend
+    assert cf.backfill()["created"] == 0                         # 幂等：同题不重复
+    assert cf.backfill_once() is not None                        # 首次：置标记并跑
+    assert cf.backfill_once() is None                            # 二次：标记在 → 不跑
+    with db_mod.conn() as c:
+        db_mod.kv_del(c, "confirmations_backfill")
+
+
+async def test_backfill_endpoint_is_admin_plane(client, monkeypatch):
+    await _clear_all()
+    _as(monkeypatch, UB)
+    r = await client.post("/api/admin/confirmations/backfill")
+    assert r.status_code == 403, r.text                          # /api/admin 前缀：普通 cookie 用户 403
+    _as(monkeypatch, ADMIN)
+    r = await client.post("/api/admin/confirmations/backfill")
+    assert r.status_code == 200 and set(r.json()) == {"sessions", "awaiting", "created"}, r.text
+    _as(monkeypatch, None)                                       # token 通道照旧
+    assert (await client.post("/api/admin/confirmations/backfill")).status_code == 200
+
+
 # ---------------------------------------------------------------- 首页白名单 + 迁移
 LAYOUT_V1 = {"v": 1, "template": "default", "layout": [
     {"id": "q1", "type": "quick", "w": 4, "h": 2, "props": {}},
