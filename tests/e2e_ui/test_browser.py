@@ -271,6 +271,8 @@ async def test_browser_session_row_shows_category_chip(server_url, client, logge
             await row2.wait_for()
             assert await row2.locator(".row-cat").count() == 0
             # 搜索结果跨空间：带标签
+            # 搜索框挂载时 readOnly（挡浏览器密码自动填充，v0.9.12）：先点一下（pointerdown 摘掉 readOnly）再填
+            await page.click("input[name=search]")
             await page.fill("input[name=search]", title)
             hit = page.locator(".search-hit .session-row", has_text=title).first
             await hit.wait_for()

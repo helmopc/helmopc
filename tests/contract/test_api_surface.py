@@ -69,6 +69,7 @@ EXPECTED = [
     ("/api/categories", "get,post"),
     ("/api/categories/{cid}", "delete,patch"),
     ("/api/health", "get"),
+    ("/api/home/layout", "get,put"),      # v0.9.12 首页布局（每用户，kv home_layout:<uid>）
     ("/api/hooks", "get,post"),
     ("/api/hooks/{hid}", "delete,patch"),
     ("/api/memory/domains", "get"),
