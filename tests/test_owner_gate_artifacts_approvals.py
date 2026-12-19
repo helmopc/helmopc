@@ -18,6 +18,8 @@ api/routes/_common.py::_get_session_or_404。
 """
 from __future__ import annotations
 
+import types
+
 import httpx
 
 UA = {"id": 707, "role": "user", "username": "og-owner-a"}
@@ -158,3 +160,222 @@ async def test_owner_and_other_user_symmetry(client, ws_root, monkeypatch):
                     assert sid not in r.text, (who["username"], path)
     finally:
         await _teardown(client, monkeypatch, sid)
+
+
+# ---------------------------------------------------------------- LB-052 ~ LB-055
+# 2026-12-19 夜间 QA 的 fix-owner-gate 班按同模式只读排查又登记四处（均 high/det，
+# 当时「本班不修」）——v0.9.11 合并夜间批时一并补门，口径与上面三条完全一致：
+#   LB-052 PATCH /api/artifacts/{aid}（置顶）无属主门——B 可置顶 A 的产物，响应还回传 A 的 sid
+#   LB-053 stop_turn / retract_turn / delete_message / edit_message 无属主门；
+#         retract 的 409「运行中」排在存在性检查之前，非属主可凭状态码分辨他人回合
+#   LB-054 PATCH /api/projects/{pid}/restore 只查存在性——B 可恢复 A 的已归档项目
+#   LB-055 PATCH/DELETE /api/categories/{cid} 只查存在性——B 可改名/删除 A 的分类
+
+
+async def _anonymous_call(server_url, monkeypatch, method: str, path: str, **kw):
+    """匿名（无 cookie/无 token、宽限已结束）任意方法裸请求——认证须先于属主门（401）。"""
+    from helmopc_webui.security import userauth as ua
+    _as(monkeypatch, None)
+    monkeypatch.setattr(ua, "token_grace_active", lambda: False)
+    async with httpx.AsyncClient(base_url=server_url, timeout=30) as c:
+        return await c.request(method, path, **kw)
+
+
+async def _pin(client, aid: int, pinned: bool = True):
+    return await client.patch(f"/api/artifacts/{aid}", json={"pinned": pinned})
+
+
+async def _pinned_state(client, sid: str, aid: int) -> bool:
+    r = await client.get(f"/api/sessions/{sid}/artifacts")
+    assert r.status_code == 200, r.text[:200]
+    return bool(next(a for a in r.json()["artifacts"] if a["id"] == aid).get("pinned"))
+
+
+async def test_artifact_pin_owner_gate(client, ws_root, server_url, monkeypatch):
+    """>>> LB-052 对赌：B 置顶 A 的产物须 404（与 id 不存在同句、不带 sid）且不落地；
+    A / admin / token 通道 200 且真置顶/取消；匿名 401；B 置顶自己的 → 200。"""
+    _as(monkeypatch, UA)
+    rows = await _seed(client, ws_root, "PIN")
+    sid, aid = rows["sid"], rows["aid_art"]
+    try:
+        _as(monkeypatch, UB)
+        r = await _pin(client, aid)
+        assert r.status_code == 404, (r.status_code, r.text[:200])
+        assert sid not in r.text, r.text[:200]
+        miss = await _pin(client, NO_ID)
+        assert miss.status_code == 404 and r.json() == miss.json(), ("存在性可分辨", r.text, miss.text)
+        _as(monkeypatch, UA)
+        assert not await _pinned_state(client, sid, aid), "越权置顶落地"
+        r = await _anonymous_call(server_url, monkeypatch, "PATCH",
+                                  f"/api/artifacts/{aid}", json={"pinned": True})
+        assert r.status_code == 401, (r.status_code, r.text[:200])
+        for who in (UA, ADMIN, None):
+            _as(monkeypatch, who)
+            r = await _pin(client, aid, True)
+            assert r.status_code == 200 and r.json()["artifact"].get("pinned"), \
+                (who and who["username"], r.status_code, r.text[:200])
+            _as(monkeypatch, UA)
+            assert await _pinned_state(client, sid, aid), "置顶未落地"
+            _as(monkeypatch, who)
+            r = await _pin(client, aid, False)
+            assert r.status_code == 200, (who and who["username"], r.status_code)
+        # 守卫反转：B 置顶自己的产物
+        _as(monkeypatch, UB)
+        own = await _seed(client, ws_root, "PIN-B")
+        try:
+            r = await _pin(client, own["aid_art"], True)
+            assert r.status_code == 200, r.text[:200]
+        finally:
+            await _teardown(client, monkeypatch, own["sid"])
+    finally:
+        await _teardown(client, monkeypatch, sid)
+
+
+async def test_message_and_turn_endpoints_owner_gate(client, server_url, monkeypatch):
+    """>>> LB-053 对赌：stop / 撤回 / 删气泡 / 编辑气泡四条裸 id 端点——B 对 A 的行
+    一律 404 且与「id 不存在」逐字同句、不落地；运行中的回合对 B 也是 404 而非 409
+    （修前 409 排在存在性检查前）；A / admin / token 通道照常；匿名 401。"""
+    import helmopc_webui.api.routes.turns as turns_mod
+    from helmopc_webui import db as db_mod
+
+    _as(monkeypatch, UA)
+    r = await client.post("/api/sessions", json={"title": "og 属主门 消息与回合"})
+    assert r.status_code == 200, r.text
+    sid = r.json()["session"]["id"]
+    with db_mod.conn() as c:
+        mid = db_mod.add_message(c, session_id=sid, turn_id=None, role="user", content="A 的原话")
+        tid_q = db_mod.create_turn(c, session_id=sid, status="queued")
+        tid_r = db_mod.create_turn(c, session_id=sid, status="running")
+    try:
+        _as(monkeypatch, UB)
+        put = {"json": {"text": "B 改写"}}
+        cases = (("POST", f"/api/turns/{tid_q}/stop", f"/api/turns/{NO_ID}/stop", {}),
+                 ("DELETE", f"/api/turns/{tid_q}", f"/api/turns/{NO_ID}", {}),
+                 ("DELETE", f"/api/messages/{mid}", f"/api/messages/{NO_ID}", {}),
+                 ("PUT", f"/api/messages/{mid}", f"/api/messages/{NO_ID}", put))
+        for method, hit, miss_path, kw in cases:
+            r = await client.request(method, hit, **kw)
+            miss = await client.request(method, miss_path, **kw)
+            assert r.status_code == 404, (method, hit, r.status_code, r.text[:200])
+            assert miss.status_code == 404, (method, miss_path, miss.status_code)
+            assert r.json() == miss.json(), ("存在性可分辨", method, hit, r.text, miss.text)
+            assert sid not in r.text, (method, hit)
+        # 「运行中」分支可达（只换本路由模块看到的 ENGINE，不碰调度器在用的那张表）：
+        # 修前 B 在这里拿到 409「turn 运行中」= 他人回合存在性可分辨
+        with monkeypatch.context() as mp:
+            mp.setattr(turns_mod, "ENGINE", types.SimpleNamespace(active={tid_r: object()}))
+            r = await client.delete(f"/api/turns/{tid_r}")
+            miss = await client.delete(f"/api/turns/{NO_ID}")
+            assert r.status_code == 404 and r.json() == miss.json(), (r.status_code, r.text[:200])
+            _as(mp, UA)                           # 属主对运行中的仍须先停（409）——门在 409 之前
+            r = await client.delete(f"/api/turns/{tid_r}")
+            assert r.status_code == 409, (r.status_code, r.text[:200])
+        # 越权不落地
+        with db_mod.conn() as c:
+            assert db_mod.get_turn(c, tid_q)["status"] == "queued", "越权 stop / 撤回落地"
+            assert db_mod.get_turn(c, tid_r) is not None, "越权撤回落地"
+            row = c.execute("SELECT content FROM messages WHERE id=?", (mid,)).fetchone()
+            assert row is not None and row["content"] == "A 的原话", "越权删除 / 编辑落地"
+        r = await _anonymous_call(server_url, monkeypatch, "DELETE", f"/api/messages/{mid}")
+        assert r.status_code == 401, (r.status_code, r.text[:200])
+        # admin 编辑 → 落地；token 通道 stop 排队中 → stopped；属主对运行中的仍须先停（409）
+        _as(monkeypatch, ADMIN)
+        r = await client.put(f"/api/messages/{mid}", json={"text": "admin 改写"})
+        assert r.status_code == 200, r.text[:200]
+        _as(monkeypatch, None)
+        r = await client.post(f"/api/turns/{tid_q}/stop")
+        assert r.status_code == 200, r.text[:200]
+        with db_mod.conn() as c:
+            assert db_mod.get_turn(c, tid_q)["status"] == "stopped"
+        _as(monkeypatch, UA)
+        r = await client.delete(f"/api/messages/{mid}")
+        assert r.status_code == 200, r.text[:200]
+        with db_mod.conn() as c:
+            assert c.execute("SELECT 1 FROM messages WHERE id=?", (mid,)).fetchone() is None
+    finally:
+        await _teardown(client, monkeypatch, sid)
+
+
+async def test_project_restore_owner_gate(client, server_url, monkeypatch):
+    """>>> LB-054 对赌：B 恢复 A 的已归档项目须 404（与不存在同句、不带 pid）且项目
+    仍归档；A / admin / token 通道 200 → active；匿名 401。"""
+    _as(monkeypatch, UA)
+    r = await client.post("/api/projects", json={"title": "og 属主门 项目"})
+    assert r.status_code == 200, r.text[:300]
+    pid = r.json()["project"]["id"]
+
+    async def status() -> str:
+        r = await client.get("/api/projects")
+        assert r.status_code == 200, r.text[:200]
+        return next(p["status"] for p in r.json()["projects"] if p["id"] == pid)
+    try:
+        assert (await client.delete(f"/api/projects/{pid}")).status_code == 200   # 归档（非 purge）
+        assert await status() == "archived"
+        _as(monkeypatch, UB)
+        r = await client.patch(f"/api/projects/{pid}/restore")
+        assert r.status_code == 404, (r.status_code, r.text[:200])
+        miss = await client.patch("/api/projects/og-no-such-project/restore")
+        assert miss.status_code == 404, miss.status_code
+        # 文案只回显调用方自己给的 pid（路径里带来的，不算泄露）：模板一致即存在性不可分辨
+        assert r.json()["detail"] == miss.json()["detail"].replace("og-no-such-project", pid), (r.text, miss.text)
+        _as(monkeypatch, UA)
+        assert await status() == "archived", "越权恢复落地"
+        r = await _anonymous_call(server_url, monkeypatch, "PATCH", f"/api/projects/{pid}/restore")
+        assert r.status_code == 401, (r.status_code, r.text[:200])
+        for who in (UA, ADMIN, None):
+            _as(monkeypatch, UA)
+            assert (await client.delete(f"/api/projects/{pid}")).status_code == 200   # 再归档
+            _as(monkeypatch, who)
+            r = await client.patch(f"/api/projects/{pid}/restore")
+            assert r.status_code == 200, (who and who["username"], r.status_code, r.text[:200])
+            _as(monkeypatch, UA)
+            assert await status() == "active", (who and who["username"], "恢复未落地")
+    finally:
+        _as(monkeypatch, None)
+        await client.delete(f"/api/projects/{pid}", params={"purge": "true"})
+
+
+async def test_category_patch_delete_owner_gate(client, server_url, monkeypatch):
+    """>>> LB-055 对赌：B 改名/删除 A 的分类须 404（与不存在同句）且分类原样；无主
+    分类（token 通道建的）对普通用户同样 404——与列表可见性同一把尺；A 改名 200、
+    admin 删除 200；匿名 401。"""
+    _as(monkeypatch, UA)
+    r = await client.post("/api/categories", json={"name": "og-cat-A"})
+    assert r.status_code == 200, r.text[:200]
+    cid = r.json()["category"]["id"]
+    _as(monkeypatch, None)
+    r = await client.post("/api/categories", json={"name": "og-cat-legacy"})
+    assert r.status_code == 200, r.text[:200]
+    cid0 = r.json()["category"]["id"]            # 无主（owner_id NULL）
+
+    async def rows():
+        r = await client.get("/api/categories")
+        assert r.status_code == 200, r.text[:200]
+        return {c["id"]: c for c in r.json()["categories"]}
+    try:
+        _as(monkeypatch, UB)
+        for method, kw in (("PATCH", {"json": {"name": "B 改名"}}), ("DELETE", {})):
+            r = await client.request(method, f"/api/categories/{cid}", **kw)
+            miss = await client.request(method, f"/api/categories/{NO_ID}", **kw)
+            assert r.status_code == 404 and miss.status_code == 404, (method, r.status_code, miss.status_code)
+            # 文案只回显调用方自己给的 cid：模板一致即存在性不可分辨
+            assert r.json()["detail"] == miss.json()["detail"].replace(str(NO_ID), str(cid)), \
+                ("存在性可分辨", method, r.text, miss.text)
+            r0 = await client.request(method, f"/api/categories/{cid0}", **kw)
+            assert r0.status_code == 404, (method, "无主分类对普通用户", r0.status_code, r0.text[:200])
+        r = await _anonymous_call(server_url, monkeypatch, "DELETE", f"/api/categories/{cid}")
+        assert r.status_code == 401, (r.status_code, r.text[:200])
+        _as(monkeypatch, None)                   # token 通道全见：核对越权未落地
+        got = await rows()
+        assert got[cid]["name"] == "og-cat-A", "越权改名落地"
+        assert got[cid0]["name"] == "og-cat-legacy", "无主分类被普通用户改/删"
+        _as(monkeypatch, UA)
+        r = await client.patch(f"/api/categories/{cid}", json={"name": "og-cat-A2"})
+        assert r.status_code == 200 and r.json()["category"]["name"] == "og-cat-A2", r.text[:200]
+        _as(monkeypatch, ADMIN)
+        assert (await client.delete(f"/api/categories/{cid0}")).status_code == 200
+        assert (await client.delete(f"/api/categories/{cid}")).status_code == 200
+    finally:
+        _as(monkeypatch, None)
+        for x in (cid, cid0):
+            await client.delete(f"/api/categories/{x}")

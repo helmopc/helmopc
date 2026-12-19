@@ -42,9 +42,11 @@ def patch_artifact(aid: int, body: dict):
     顶部，中间产物不再淹没它们；重扫不改 pinned）。"""
     if "pinned" not in body or not isinstance(body.get("pinned"), bool):
         raise HTTPException(400, "pinned 必须是布尔")
+    # LB-052：置顶是写面，同属主门（修前 B 可置顶 A 的产物，响应还回传 A 的 sid）
+    _artifact_or_404(aid)
     a = art.set_pinned(aid, bool(body["pinned"]))
     if a is None:
-        raise HTTPException(404, "产物不存在")
+        raise HTTPException(404, _ARTIFACT_NOT_FOUND)
     return {"ok": True, "artifact": a}
 
 

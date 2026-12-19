@@ -15,6 +15,17 @@ router = APIRouter(prefix="/api")
 from ._common import _get_session_or_404, _validate_attachments
 
 
+def _owned_or_404(c, sid: str, not_found: str) -> None:
+    """裸 id 端点（消息/回合）的属主门（LB-053，与 artifacts._artifact_or_404 同模式）：
+    行所属会话对当前 cookie 用户不可见 → 与「不存在」同一句 404——_get_session_or_404
+    的文案带 sid，原样抛出会泄漏会话 id 与存在性；admin 与 token/宽限通道
+    （current_user() 为 None）照旧放行。"""
+    from ...security import userauth as _ua
+    sess = db_mod.get_session(c, sid)
+    if sess is None or not _ua.owner_ok(sess, _ua.current_user()):
+        raise HTTPException(404, not_found)
+
+
 @router.post("/sessions/{sid}/promote")
 def promote_session(sid: str):
     """把现有任务升级为项目容器：原任务成为首个子任务，workspace 零迁移。
@@ -85,6 +96,12 @@ async def post_message(sid: str, body: dict):
     return {"turn": turn, "await_resumed": await_resumed}
 @router.post("/turns/{tid}/stop")
 async def stop_turn(tid: int):
+    # LB-053：stop 也过属主门（修前 B 可停 A 的回合）；引擎侧本就以 DB 行为准
+    with db_mod.conn() as c:
+        turn = db_mod.get_turn(c, tid)
+        if turn is None:
+            raise HTTPException(404, "turn 不存在或已结束")
+        _owned_or_404(c, turn["session_id"], "turn 不存在或已结束")
     ok = await ENGINE.stop_turn(tid)
     if not ok:
         raise HTTPException(404, "turn 不存在或已结束")
@@ -128,6 +145,7 @@ async def delete_message(mid: int):
         row = c.execute("SELECT session_id FROM messages WHERE id=?", (mid,)).fetchone()
         if row is None:
             raise HTTPException(404, "消息不存在")
+        _owned_or_404(c, row["session_id"], "消息不存在")   # LB-053
         c.execute("DELETE FROM messages WHERE id=?", (mid,))
         # 三轮修（backlog 清）：清 turns.message_id 反向引用（生产 4 行
         # 悬挂实证——retract 路径成对删，此路漏）
@@ -150,6 +168,7 @@ async def edit_message(mid: int, body: dict):
         row = c.execute("SELECT session_id FROM messages WHERE id=?", (mid,)).fetchone()
         if row is None:
             raise HTTPException(404, "消息不存在")
+        _owned_or_404(c, row["session_id"], "消息不存在")   # LB-053
         c.execute("UPDATE messages SET content=? WHERE id=?", (text, mid))
         sid = row["session_id"]
     # 六轮修 A1：resync 带**整包快照**——与 sse.py 断线回放的 resync 同
@@ -165,12 +184,16 @@ async def retract_turn(tid: int):
     仅限 queued；运行中的先 stop。条件删除与引擎的 queued→running 原子占位
     互斥（engine._run_turn），队列里残留的 tid 不会被误执行也不会复活。
     """
-    if tid in ENGINE.active:
-        raise HTTPException(409, "turn 运行中，请先停止再撤回")
+    # LB-053：先过属主门再谈「运行中」——修前 409 排在存在性检查之前，非属主
+    # 能凭响应码分辨他人回合是否存在。条件删除与引擎占位互斥，这里两次开连接不引入竞态。
     with db_mod.conn() as c:
         turn = db_mod.get_turn(c, tid)
         if turn is None:
             raise HTTPException(404, "turn 不存在")
+        _owned_or_404(c, turn["session_id"], "turn 不存在")
+    if tid in ENGINE.active:
+        raise HTTPException(409, "turn 运行中，请先停止再撤回")
+    with db_mod.conn() as c:
         cur = c.execute("DELETE FROM turns WHERE id=? AND status='queued'", (tid,))
         if cur.rowcount != 1:
             raise HTTPException(400, "仅排队中的消息可撤回（已开始/已结束的只能停止）")

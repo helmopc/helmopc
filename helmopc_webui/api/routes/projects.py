@@ -164,8 +164,11 @@ def delete_project(pid: str, purge: bool = False):
     return {"ok": True, "deleted": pid, "sessions": kids}
 @router.patch("/projects/{pid}/restore")
 def restore_project(pid: str):
+    # LB-054：restore 是写面，与同文件 PATCH/DELETE 同门（修前只查存在性，B 可恢复 A 的归档项目）
+    from ...security import userauth as _ua
     with db_mod.conn() as c:
-        if db_mod.get_project(c, pid) is None:
+        proj = db_mod.get_project(c, pid)
+        if proj is None or not _ua.owner_ok(proj, _ua.current_user()):
             raise HTTPException(404, f"project 不存在: {pid}")
         db_mod.update_project(c, pid, status="active")
         c.execute("UPDATE sessions SET status='active' WHERE project_id=?", (pid,))
@@ -206,8 +209,7 @@ def update_category(cid: int, body: dict):
         raise HTTPException(400, "name 不能为空")
     icon = (body.get("icon") or "").strip()[:16] or None if has_icon else ...
     with db_mod.conn() as c:
-        if db_mod.get_category(c, cid) is None:
-            raise HTTPException(404, f"category 不存在: {cid}")
+        _category_visible_or_404(c, cid)   # LB-055：存在且当前用户可见（admin/token 通道全见）
         if has_name and db_mod.category_name_taken(c, name):
             raise HTTPException(409, f"分类已存在：{name}")
         db_mod.update_category(c, cid, name=name, icon=icon)
@@ -217,7 +219,6 @@ def update_category(cid: int, body: dict):
 def delete_category(cid: int):
     """删分类：成员回「最近」（category_id 置空），任务/项目本身不动。"""
     with db_mod.conn() as c:
-        if db_mod.get_category(c, cid) is None:
-            raise HTTPException(404, f"category 不存在: {cid}")
+        _category_visible_or_404(c, cid)   # LB-055
         db_mod.delete_category(c, cid)
     return {"ok": True}

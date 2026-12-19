@@ -45,8 +45,12 @@ _HEADER_JS = """
              oneLine: lh + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
                       + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) + 1 }; };
   const a = pick('自动续跑'), w = pick('工作区') || pick('隐藏面板');
-  return { auto: a ? { lines: lines(a), ...box(a) } : null,
-           ws: w ? { lines: lines(w), ...box(w) } : null,
+  // 窄屏「自动续跑」文字包在 .ar-label 里且 display:none（v0.9.10 起只留 ⟳）：
+  // 只数 Range rects 对隐藏文本是空真，所以单独报 labelRects（0=确实隐藏）
+  const labelRects = el => { if (!el) return -1; const s = el.querySelector('.ar-label');
+    return s ? s.getClientRects().length : -1; };
+  return { auto: a ? { lines: lines(a), labelRects: labelRects(a), ...box(a) } : null,
+           ws: w ? { lines: lines(w), labelRects: labelRects(w), ...box(w) } : null,
            scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth };
 }
 """
@@ -134,8 +138,9 @@ async def test_lb038_session_header_labels_single_line_at_390(server_url, client
             await _shot(page, "lb038-session-chat-light-mobile-390")
             assert m["auto"] and m["ws"], m
             for key in ("auto", "ws"):
-                assert m[key]["lines"] == 1, (key, m)            # 标签文本不折行
+                assert m[key]["lines"] == 1, (key, m)            # 可见文本不折行
                 assert m[key]["h"] <= m[key]["oneLine"], (key, m)  # 高度 ≤ 单行高
+            assert m["auto"]["labelRects"] == 0, m               # 「自动续跑」文字在 390 下确实隐藏（不是折行挤着）
             assert m["scrollW"] <= 390, m                          # 顶栏无横向溢出
         finally:
             await browser.close()
