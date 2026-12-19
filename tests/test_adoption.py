@@ -313,7 +313,12 @@ async def _adopt_synthetic(tmp_path: Path, engine: str):
     import sys
     import time
 
-    from helmopc_webui.claude_runner import AdoptCall, StopHandle, supervise_adopted
+    from helmopc_webui.claude_runner import (
+        AdoptCall,
+        StopHandle,
+        pid_alive_for_turn,
+        supervise_adopted,
+    )
 
     tid = 4311
     out_log = tmp_path / f"turn{tid}.out"
@@ -325,6 +330,15 @@ async def _adopt_synthetic(tmp_path: Path, engine: str):
     proc = await asyncio.create_subprocess_exec(
         sys.executable, "-c", "import time; time.sleep(30)", env=env,
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    # spawn 返回 ≠ 子进程已 exec：负载下 fork 完成到 exec 落地之间 /proc/<pid>/environ 与 cmdline
+    # 仍是父进程的（实测 64 核忙等时 150 次里 6 次 has=False、cmd=父进程命令行，50ms 后才为真），
+    # pid_alive_for_turn 立刻判会误判死 → 监督循环一次都不跑 → 0.8s 后落的结果行没人听 →
+    # ok=False / duration≈0（本地全量红②；生产收养的都是早已 exec 的长跑进程，无此窗口）。
+    # 等到判活为真再起监督，不靠固定 sleep 赌时序。
+    deadline = time.time() + 10
+    while not pid_alive_for_turn(proc.pid, tid):
+        assert proc.returncode is None and time.time() < deadline, "合成引擎进程未能进入可收养状态"
+        await asyncio.sleep(0.05)
     call = AdoptCall(turn_id=tid, pid=proc.pid, engine=engine, out_log=out_log,
                      err_log=err_log, session_id="s-adp",
                      started_at=time.time(), timeout_s=60, stall_timeout_s=60)

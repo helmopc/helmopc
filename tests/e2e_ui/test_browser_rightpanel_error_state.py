@@ -93,15 +93,32 @@ async def _shot(page, name: str) -> None:
         await page.screenshot(path=str(SHOT_DIR / f"rightpanel-{name}.png"), full_page=True)
 
 
+async def _click(page, sel: str, force: bool = False) -> None:
+    """force=False → 真实坐标点击（过命中检查）。
+    force=True → DOM 级点击（el.click()）。登录门 overlay 随每次 401 **开又合**（api() 派发
+    wd-unauthorized → setOpen(true) → probe 探到已登录 → setOpen(false)），而坐标点击的
+    force 只是跳过命中检查、并不穿透遮罩——点到正开着的门上，tab 没切、面板不渲染，
+    下游 get_attribute 等 20s 超时（v0.9.11 CI webui 红的根因：门开着的时间窗随机器负载
+    变化，本地空闲恰好躲过）。el.click() 直接派发到目标节点，React onClick 照常，与门开合无关。"""
+    if force:
+        await page.locator(sel).first.evaluate("el => el.click()")
+    else:
+        await page.click(sel)
+
+
 async def _expand_section(page, title: str, force: bool = False) -> None:
     """属性面板低频分区默认收起（PP-11）：点标题展开，错误态/数据才在画面内。
     展开后核验 class：上方分区的错误态/数据到达会改变高度、挤走下方标题，点击偶发
     落空（实测「资源与 MCP」点后仍 collapsed）→ 未展开则重点，最多 3 次。"""
     sec = page.locator(".props-section", has_text=title).first
+    await sec.wait_for(state="attached")
     for _ in range(3):
         if "collapsed" not in (await sec.get_attribute("class") or ""):
             return
-        await sec.locator(".props-sec-head").click(force=force)
+        if force:
+            await sec.locator(".props-sec-head").evaluate("el => el.click()")
+        else:
+            await sec.locator(".props-sec-head").click()
         await page.wait_for_timeout(200)
     cls = await sec.get_attribute("class") or ""
     assert "collapsed" not in cls, f"分区「{title}」展开失败（class={cls!r}）"
@@ -112,10 +129,10 @@ async def _open_panel(page, server_url: str, sid: str, case: dict, force: bool =
     await page.goto(f"{server_url}/", wait_until="domcontentloaded")
     await page.wait_for_selector(PANEL, timeout=15000)
     await page.wait_for_timeout(800)
-    await page.click(f".panel-tabs .tab:has-text('{case['tab']}')", force=force)
+    await _click(page, f".panel-tabs .tab:has-text('{case['tab']}')", force=force)
     if case["sub"]:
         await page.wait_for_timeout(300)
-        await page.click(f".ws-subtabs button:has-text('{case['sub']}')", force=force)
+        await _click(page, f".ws-subtabs button:has-text('{case['sub']}')", force=force)
     else:
         await page.wait_for_timeout(300)     # 让首屏拉取落地再展开分区（布局稳定）
     for _prefix, sec, _ok in case["boxes"]:
@@ -250,11 +267,12 @@ async def test_browser_rightpanel_401_is_left_to_login_gate(server_url, logged_c
             page.set_default_timeout(20000)
             for p in [P_TREE, P_MEMORY, P_SNAPS, P_TOOLS, P_EGRESS]:
                 await page.route(re.compile(rf"{re.escape(server_url)}{p}"), _fail_401)
-            # 登录门 overlay 在场：force 点击越过遮挡，只为把四个子区挂上
+            # 登录门随每次 401 开又合：用 DOM 级点击（_click force=True）切 tab/展开分区——
+            # 坐标点击会落到正开着的遮罩上，tab 没切、面板不渲染（CI v0.9.11 webui 红）
             await _open_panel(page, server_url, sid, CASES[0], force=True)
             for sub in ("记忆", "历史"):
-                await page.click(f".ws-subtabs button:has-text('{sub}')", force=True)
-            await page.click(".panel-tabs .tab:has-text('属性')", force=True)
+                await _click(page, f".ws-subtabs button:has-text('{sub}')", force=True)
+            await _click(page, ".panel-tabs .tab:has-text('属性')", force=True)
             for _prefix, sec, _ok in CASES[3]["boxes"]:
                 await _expand_section(page, sec, force=True)
             await page.wait_for_timeout(1500)
