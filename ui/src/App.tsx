@@ -8,7 +8,9 @@ import AdminPanel from './components/AdminPanel';
 import type { AdminTab } from './components/AdminPanel';
 import OrgPage from './components/OrgPage';
 import HomePage from './components/HomePage';
+import ConfirmLedgerPage from './components/ConfirmLedgerPage';
 import { confirmLeaveHome } from './stores/home';
+import { useConfirmations } from './stores/confirmations';
 import Toasts from './components/Toasts';
 import ConfirmDialog from './components/ConfirmDialog';   // BD-2：全局确认框（askConfirm 驱动）
 import TokenGate from './components/TokenGate';
@@ -36,6 +38,8 @@ export default function App() {
   const admin = hash.startsWith('#/admin') || hash.startsWith('#/cost');
   const org = hash.startsWith('#/org');   // DW-3：组织架构页（数字员工）
   const home = hash === '#/home';         // v0.9.12：首页（可自定义 widget 看板）
+  const ledger = hash.startsWith('#/confirmations');   // v0.9.13：待确认账本（?sid= 按会话过滤）
+  const ledgerSid = ledger ? (new URLSearchParams(hash.split('?')[1] ?? '').get('sid') ?? undefined) : undefined;
   const path = hash.split('?')[0];
   const adminTab: AdminTab | undefined =
     path.startsWith('#/admin/tasks') ? 'tasks'
@@ -62,6 +66,13 @@ export default function App() {
   // v0.9.12：离开首页（rail 首页再点 / 管理页 / 组织页 / 定时页）有未保存布局改动先问一句（confirmLeaveHome 单点；
   // 侧栏点会话清 hash 走 Sidebar 的 beforeLeaveOverlay）。取消 → 不动。
   const go = async (h: string) => { if (await confirmLeaveHome(home)) setHash(h); };
+
+  // v0.9.13：待确认记账轮询（30s，页面可见时）——rail 首页红点 / 会话头徽标 / 首页 widget 的数据源
+  useEffect(() => {
+    const cf = useConfirmations.getState();
+    cf.startPolling();
+    return () => cf.stopPolling();
+  }, []);
 
   // PERF-1：轮询降频——可见 10s / 失焦暂停 / 回焦立即补一次（此前固定
   // 5s 无脑轮询，列表接口 N+1 时代是持续写锁压力的放大器）
@@ -211,13 +222,15 @@ export default function App() {
           onNav={() => setNavOpen(false)}
           // 首页在场时侧栏同管理页语义：点会话即清 hash 离开首页、不高亮当前会话；有未保存改动先问
           beforeLeaveOverlay={() => confirmLeaveHome(home)}
-          adminActive={admin || home} />
+          adminActive={admin || home || ledger} />
       </div>
       <main className="main">
         {org
           ? <OrgPage onClose={() => setHash('')} />
           : home
           ? <HomePage onNew={() => void quickNew()} onMenu={() => setNavOpen(true)} />
+          : ledger
+          ? <ConfirmLedgerPage sid={ledgerSid} onMenu={() => setNavOpen(true)} />
           : admin
           ? <AdminPanel onClose={() => { setHash(''); void loadMeta(); }}
               initialTab={adminTab} filterSid={filterSid}

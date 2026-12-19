@@ -10,6 +10,9 @@ import { useStore } from '../../stores/sessions';
 import type { SessionInfo, ArtifactInfo } from '../../stores/sessions';
 import { setDraft } from '../../stores/drafts';
 import { toast } from '../../stores/toasts';
+import { useConfirmations } from '../../stores/confirmations';
+import type { ConfirmItem } from '../../stores/confirmations';
+import { ConfirmItemCard } from '../confirm/ConfirmItem';
 
 export interface WidgetProps { id: string; props: Record<string, unknown>; editing: boolean }
 export interface WidgetDef {
@@ -313,6 +316,56 @@ export interface HomeHub {
 export const HomeHubCtx = createContext<HomeHub>({ updateProps: () => {} });
 export const useHomeHub = () => useContext(HomeHubCtx);
 
+// ---------------------------------------------------------------- 待确认（v0.9.13）
+/** 各会话【等待用户裁决】条目：按会话分组；每条可写草稿（防抖落服务端）→「回复并发送」；
+ * 顶部「统一发送」把所有已写草稿的条目按会话合并发回。空态只占一行高度。 */
+function ConfirmWidget({ props }: WidgetProps) {
+  const limit = Math.max(1, Math.min(50, Number(props.limit) || 8));
+  const pending = useConfirmations(s => s.pending);
+  const replied = useConfirmations(s => s.replied);
+  const live = useConfirmations(s => s.live);
+  const loading = useConfirmations(s => s.loading);
+  const error = useConfirmations(s => s.error);
+  const load = useConfirmations(s => s.load);
+  const sendAll = useConfirmations(s => s.sendAll);
+  const [sendingAll, setSendingAll] = useState(false);
+  const [showDone, setShowDone] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { void load(); }, [load, tick]);     // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) return <LoadError prefix="待确认" err={error} onRetry={() => setTick(t => t + 1)} />;
+  const drafted = pending.filter(x => (live[x.id] ?? x.draft ?? '').trim()).length;
+  const groups: { sid: string; title?: string | null; items: ConfirmItem[] }[] = [];
+  for (const it of pending.slice(0, limit)) {
+    const g = groups[groups.length - 1];
+    if (g && g.sid === it.session_id) g.items.push(it);
+    else groups.push({ sid: it.session_id, title: it.session_title, items: [it] });
+  }
+  return (
+    <div className="cf-widget">
+      <div className="cf-head">
+        <span className="cf-count">{loading && !pending.length ? '加载中…' : pending.length ? <>待回复 <b>{pending.length}</b> 项</> : '没有待你确认的事项'}</span>
+        <span className="cf-head-tools">
+          {pending.length > limit && <button className="link" onClick={() => { location.hash = '#/confirmations'; }}>还有 {pending.length - limit} 项</button>}
+          <button className="link" onClick={() => { location.hash = '#/confirmations'; }}>全部记录</button>
+          <button className="btn primary" disabled={!drafted || sendingAll} title={drafted ? '把已写草稿的条目按会话合并，各发一条消息回会话' : '先在条目下写答复草稿'}
+            onClick={() => { setSendingAll(true); void sendAll().finally(() => setSendingAll(false)); }}>
+            {sendingAll ? '发送中…' : `统一发送（${drafted} 项草稿）`}
+          </button>
+        </span>
+      </div>
+      {groups.map(g => (
+        <div className="cf-group" key={g.sid}>
+          {g.items.map(it => <ConfirmItemCard key={it.id} item={it} showSession={it === g.items[0]} />)}
+        </div>
+      ))}
+      {!pending.length && replied.length > 0 && (
+        <button className="link cf-done-toggle" onClick={() => setShowDone(v => !v)}>{showDone ? '收起' : '查看'}最近已回复（{replied.length}）</button>
+      )}
+      {showDone && <div className="cf-group cf-done">{replied.map(it => <ConfirmItemCard key={it.id} item={it} />)}</div>}
+    </div>
+  );
+}
+
 
 export const WIDGETS: WidgetDef[] = [
   { type: 'quick', title: '快速开始', desc: '内置提示词模板，一键新建任务',
@@ -333,6 +386,8 @@ export const WIDGETS: WidgetDef[] = [
     defaultSize: { w: 4, h: 2 }, minW: 3, maxW: 12, minH: 1, maxH: 4, defaultProps: { text: '' }, Component: NotesWidget },
   { type: 'links', title: '快捷链接', desc: '常用外链清单',
     defaultSize: { w: 4, h: 2 }, minW: 3, maxW: 12, minH: 1, maxH: 4, defaultProps: { items: [] }, Component: LinksWidget },
+  { type: 'confirmations', title: '待确认', desc: '各会话等你裁决的事项：逐项回复并发送，或攒草稿统一发送',
+    defaultSize: { w: 8, h: 2 }, minW: 3, maxW: 12, minH: 1, maxH: 4, defaultProps: { limit: 8 }, Component: ConfirmWidget },
 ];
 
 export const widgetByType = (t: string): WidgetDef | undefined => WIDGETS.find(w => w.type === t);

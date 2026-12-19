@@ -1,5 +1,5 @@
 // 首页布局 store（v0.9.12）：每个用户一份可自定义的 widget 布局。
-// 结构 { v: 1, template, layout: [{ id, type, w, h, props }] }，落库走
+// 结构 { v: 1|2, template, layout: [{ id, type, w, h, props }] }，落库走
 // PUT /api/home/layout（服务端白名单校验，非法 400）；「保存布局」显式落库，
 // 未保存改动（dirty）离开首页时由 HomePage 用 askConfirm 拦一下。
 import { create } from 'zustand';
@@ -7,7 +7,7 @@ import { api } from '../api/client';
 import { askConfirm } from './confirm';
 
 export interface HomeWidget { id: string; type: string; w: number; h: number; props: Record<string, unknown> }
-export interface HomeLayout { v: 1; template: string; layout: HomeWidget[] }
+export interface HomeLayout { v: number; template: string; layout: HomeWidget[] }   // v: 1 | 2（v2 = 服务端已做过「待确认」widget 迁移，见 routes/home.py）
 
 interface HomeState {
   layout: HomeLayout | null;     // null = 尚未加载 / 服务端无记录（用模板缺省）
@@ -55,7 +55,7 @@ export const useHome = create<HomeState>((set, get) => ({
   save: async () => {
     const { layout } = get();
     if (!layout) return false;
-    const body = { v: 1, template: layout.template, layout: layout.layout };
+    const body = { v: layout.v ?? 1, template: layout.template, layout: layout.layout };   // 保留 v2：否则删掉的「待确认」会被服务端迁移再加回
     await api('/api/home/layout', { method: 'PUT', body: JSON.stringify(body) });
     _saved = clone(layout);
     set({ layout: clone(layout), dirty: false });
@@ -63,13 +63,13 @@ export const useHome = create<HomeState>((set, get) => ({
   },
   setEditing: on => set({ editing: on }),
   initFromTemplate: (name, layout) => set({
-    layout: { v: 1, template: name, layout: layout.map(x => ({ ...x, props: { ...x.props } })) }, dirty: false }),
+    layout: { v: 2, template: name, layout: layout.map(x => ({ ...x, props: { ...x.props } })) }, dirty: false }),
   applyTemplate: (name, layout) => set(() => ({
-    layout: { v: 1, template: name, layout: layout.map(x => ({ ...x, props: { ...x.props } })) },
+    layout: { v: 2, template: name, layout: layout.map(x => ({ ...x, props: { ...x.props } })) },
     dirty: true,
   })),
   addWidget: w => set(s => ({
-    layout: { v: 1, template: s.layout?.template ?? 'custom',
+    layout: { v: s.layout?.v ?? 2, template: s.layout?.template ?? 'custom',
               layout: [...(s.layout?.layout ?? []), w] },
     dirty: true,
   })),
@@ -82,7 +82,7 @@ export const useHome = create<HomeState>((set, get) => ({
     if (to < 0) return {};
     if (pos === 'after') to += 1;
     rest.splice(to, 0, l[from]);
-    return { layout: { v: 1, template: s.layout?.template ?? 'custom', layout: rest }, dirty: true };
+    return { layout: { v: s.layout?.v ?? 2, template: s.layout?.template ?? 'custom', layout: rest }, dirty: true };
   }),
   moveBy: (id, delta) => set(s => {
     const l = [...(s.layout?.layout ?? [])];
@@ -90,20 +90,20 @@ export const useHome = create<HomeState>((set, get) => ({
     const j = i + delta;
     if (i < 0 || j < 0 || j >= l.length) return {};
     [l[i], l[j]] = [l[j], l[i]];
-    return { layout: { v: 1, template: s.layout?.template ?? 'custom', layout: l }, dirty: true };
+    return { layout: { v: s.layout?.v ?? 2, template: s.layout?.template ?? 'custom', layout: l }, dirty: true };
   }),
   resize: (id, w, h) => set(s => ({
-    layout: { v: 1, template: s.layout?.template ?? 'custom',
+    layout: { v: s.layout?.v ?? 2, template: s.layout?.template ?? 'custom',
               layout: (s.layout?.layout ?? []).map(x => x.id === id ? { ...x, w, h } : x) },
     dirty: true,
   })),
   updateProps: (id, props) => set(s => ({
-    layout: { v: 1, template: s.layout?.template ?? 'custom',
+    layout: { v: s.layout?.v ?? 2, template: s.layout?.template ?? 'custom',
               layout: (s.layout?.layout ?? []).map(x => x.id === id ? { ...x, props: { ...x.props, ...props } } : x) },
     dirty: true,
   })),
   remove: id => set(s => ({
-    layout: { v: 1, template: s.layout?.template ?? 'custom',
+    layout: { v: s.layout?.v ?? 2, template: s.layout?.template ?? 'custom',
               layout: (s.layout?.layout ?? []).filter(x => x.id !== id) },
     dirty: true,
   })),

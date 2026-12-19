@@ -12,6 +12,7 @@ import type { MenuEntry } from './Menu';
 import { Settings, Plus, Pencil, Trash, Archive, Star, Clock, Pin, Users, CalendarClock, Home } from './icons';
 import { api } from '../api/client';
 import { askConfirm } from '../stores/confirm';
+import { useConfirmations } from '../stores/confirmations';
 
 export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSchedules, schedulesActive, onHome, homeActive }: {
   onAdmin: (tab?: 'cost') => void; adminActive?: boolean;
@@ -29,6 +30,8 @@ export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSch
   const sessions = useStore(s => s.sessions);
   const runningSessions = sessions.filter(
     x => x.status === 'active' && x.active_turn?.status === 'running');
+  // v0.9.13：有待确认条目 → 首页按钮红点（布尔选择器，引用稳定）
+  const hasPending = useConfirmations(s => s.pendingCount > 0);
   const [editor, setEditor] = useState<null | { mode: 'new' } | {
     mode: 'edit'; cat: CategoryInfo }>(null);
   const [menu, setMenu] = useState<{ cat: CategoryInfo; el: HTMLElement } | null>(null);
@@ -67,6 +70,7 @@ export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSch
       <div className="rail-spaces">
         <RailBtn iconKey="home" title="首页" Icon={Home}
           active={!!homeActive}
+          dot={hasPending} dotTitle={hasPending ? '有会话在等你确认（首页「待确认」可逐项回复）' : undefined}
           onClick={() => onHome?.()} />
         <RailBtn iconKey="recent" title="最近" Icon={BUILTIN_ICONS.recent ?? Clock}
           active={activeSpace === 'recent'} dot={runningSessions.some(
@@ -139,18 +143,18 @@ export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSch
   );
 }
 
-function RailBtn({ iconKey, title, Icon, icon, active, dot, onClick, onContextMenu }: {
+function RailBtn({ iconKey, title, Icon, icon, active, dot, dotTitle, onClick, onContextMenu }: {
   iconKey: string; title: string;
   Icon?: typeof Clock; icon?: ReactNode;
-  active: boolean; dot?: boolean;
+  active: boolean; dot?: boolean; dotTitle?: string;
   onClick: () => void; onContextMenu?: (e: React.MouseEvent) => void;
 }) {
   return (
     <button key={iconKey} className={`rail-btn space ${active ? 'on' : ''}`}
-            title={title} onClick={onClick} onContextMenu={onContextMenu}>
+            title={dot && dotTitle ? `${title}：${dotTitle}` : title} onClick={onClick} onContextMenu={onContextMenu}>
       {Icon ? <Icon size={16} /> : icon}
-      {dot && <span className="rail-dot" />}
-      <span className="rail-tip">{title}</span>
+      {dot && <span className="rail-dot" title={dotTitle} />}
+      <span className="rail-tip">{title}{dot && dotTitle ? ` · ${dotTitle}` : ''}</span>
     </button>
   );
 }

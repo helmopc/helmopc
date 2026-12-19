@@ -4,6 +4,7 @@ import PlanCard from './PlanCard';
 import SkillSuggestCard from './SkillSuggestCard';
 import CompactTimeline from './CompactTimeline';
 import { useStore } from '../stores/sessions';
+import { useConfirmations } from '../stores/confirmations';
 import { fmtTokens, fmtTime } from '../api/client';
 import ChatStream from './ChatStream';
 import Composer from './Composer';
@@ -47,6 +48,8 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
       setActive('chat');
     }
   }, [subtasks, active]);
+  // v0.9.13：本会话待确认条数（数字选择器，引用稳定）——会话头徽标，点开账本按会话过滤
+  const confirmPending = useConfirmations(st => (currentSid ? st.pending.filter(x => x.session_id === currentSid).length : 0));
   if (!currentSid || !s) return null;
 
   const wake = s.next_wake;
@@ -110,6 +113,13 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
             <button className="badge" title={`定时唤醒：${wake.label ?? '（无标签）'} · ${wake.due_at}${wake.cron ? ` · ${wake.cron}` : wake.every_s ? ` · 递归 ${Math.round(wake.every_s / 60)}min ×${wake.max_fires}` : ' · 单次'} · 点击管理`}
                     onClick={() => { location.hash = `#/admin/schedules?sid=${s.id}`; }}>
               {wakeText}
+            </button>
+          )}
+          {confirmPending > 0 && (
+            <button className="badge confirm-badge" data-testid="confirm-badge"
+                    title={`这个会话有 ${confirmPending} 项在等你裁决（agent 回复末尾的【等待用户裁决】）。点开账本可逐项回复并发回；你在这里直接回话也会记为已回复`}
+                    onClick={() => { location.hash = `#/confirmations?sid=${s.id}`; }}>
+              待确认 {confirmPending}
             </button>
           )}
         </div>

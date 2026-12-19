@@ -3264,6 +3264,51 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
 .hw-notes { width: 100%; height: 100%; min-height: 80px; resize: none; border: none; background: transparent; color: inherit;
   font: inherit; padding: 0; outline: none; }
 .home-page.editing .hw-notes { border: 1px dashed var(--border); border-radius: 8px; padding: 6px; }
+/* ---- 待确认记账（v0.9.13）：首页 widget 与 #/confirmations 账本页共用 ---- */
+.cf-widget, .cf-ledger { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 2px 0 4px; }
+.cf-count { font-size: var(--fs-lg); color: var(--text-dim); white-space: nowrap; }
+.cf-count b { color: var(--text); font-size: var(--fs-xl); margin: 0 2px; }
+.cf-head-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cf-head-tools .btn { padding: 3px 10px; font-size: var(--fs-md); }
+.cf-group { display: flex; flex-direction: column; gap: 6px; }
+.cf-group + .cf-group { border-top: 1px dashed var(--border); padding-top: 6px; }
+.cf-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 6px 8px; border-radius: 10px;
+  background: var(--bg3); min-width: 0; }
+.cf-item .cf-sess { grid-column: 1 / -1; }
+.cf-sess { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: none; background: none; color: var(--text-dim);
+  font-size: var(--fs-md); cursor: pointer; min-width: 0; text-align: left; }
+.cf-sess:hover { color: var(--accent); }
+.cf-sess-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-q { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-lg); line-height: 1.45; }
+.cf-note { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-md); color: var(--text-dim); }
+.cf-meta { grid-column: 1 / -1; display: flex; gap: 10px; font-size: var(--fs-md); color: var(--text-dim); }
+.cf-seen { color: var(--accent); }
+.cf-time { color: var(--text-dim); white-space: nowrap; }
+.cf-draft { grid-column: 1 / -1; width: 100%; min-height: 44px; resize: vertical; font: inherit; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: inherit; }
+.cf-draft:focus { outline: none; border-color: var(--accent); }
+.cf-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cf-actions .btn { padding: 3px 10px; font-size: var(--fs-md); }
+.cf-saved { font-size: var(--fs-md); color: var(--text-dim); }
+.cf-saved[data-state=saved] { color: var(--green); }
+.cf-reply { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cf-reply-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cf-via { font-size: var(--fs-sm); padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.cf-via.home { color: var(--accent); border-color: var(--accent); }
+.cf-via.session { color: var(--green); border-color: var(--green); }
+.cf-via.none { color: var(--text-dim); }
+.cf-item[data-status=replied] .cf-q, .cf-item[data-status=dismissed] .cf-q { color: var(--text-dim); }
+.cf-done-toggle { align-self: flex-start; font-size: var(--fs-md); }
+.cf-done { padding-top: 6px; }
+/* 账本页 */
+.cf-page .home-head h2 { margin: 0; }
+.cf-tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.cf-tab { padding: 3px 12px; border: none; background: none; color: var(--text-dim); cursor: pointer; font: inherit; font-size: var(--fs-md); }
+.cf-tab.on { background: var(--bg3); color: var(--text); font-weight: 600; }
+.cf-ledger { max-width: 1100px; }
+.cf-ledger .cf-item { background: transparent; border: 1px solid var(--border); }
+.confirm-badge { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 700px) {
   .home-page { padding: 14px 12px 20px; padding-top: 44px; }
   .home-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
