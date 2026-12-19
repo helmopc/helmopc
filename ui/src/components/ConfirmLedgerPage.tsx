@@ -10,16 +10,18 @@ type Tab = 'pending' | 'replied' | 'all';
 
 export default function ConfirmLedgerPage({ sid, onMenu }: { sid?: string; onMenu: () => void }) {
   const [tab, setTab] = useState<Tab>('pending');
+  const [cat, setCat] = useState(0);                                  // 分类过滤（0=全部）
   const [rows, setRows] = useState<ConfirmItem[]>([]);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const load = useConfirmations(s => s.load);
-  const pendingCount = useConfirmations(s => s.pendingCount);
+  const pendingCount = useConfirmations(s => cat ? s.pending.filter(x => x.category_id === cat).length : s.pendingCount);
   const loadStatus = useConfirmations(s => s.loadStatus);
   const sendAll = useConfirmations(s => s.sendAll);
   const live = useConfirmations(s => s.live);
   const [sendingAll, setSendingAll] = useState(false);
   const sessions = useStore(s => s.sessions);
+  const categories = useStore(s => s.categories);
   const sessTitle = sid ? (sessions.find(x => x.id === sid)?.title ?? sid) : '';
 
   useEffect(() => { void load(); }, [load]);           // eslint-disable-line react-hooks/exhaustive-deps
@@ -27,14 +29,15 @@ export default function ConfirmLedgerPage({ sid, onMenu }: { sid?: string; onMen
     let stop = false;
     (async () => {
       try {
-        const r = await loadStatus(tab === 'all' ? 'all' : tab, sid);
+        const r = await loadStatus(tab === 'all' ? 'all' : tab, sid, cat || undefined);
         if (!stop) { setRows(r); setError(''); }
       } catch (e) { if (!stop && !/^401\b/.test(String(e))) setError(String(e)); }
     })();
     return () => { stop = true; };
-  }, [tab, sid, tick, pendingCount]);                   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, sid, cat, tick, pendingCount]);              // eslint-disable-line react-hooks/exhaustive-deps
   const pendingRows = rows.filter(r => r.status === 'pending');
-  const drafted = pendingRows.filter(x => (live[x.id] ?? x.draft ?? '').trim()).length;
+  const draftedRows = pendingRows.filter(x => (live[x.id] ?? x.draft ?? '').trim());
+  const drafted = draftedRows.length;
   const setHash = (h: string) => { location.hash = h; };
 
   return (
@@ -51,9 +54,13 @@ export default function ConfirmLedgerPage({ sid, onMenu }: { sid?: string; onMen
             ))}
           </div>
           {sid && <button className="badge" title="清除会话过滤" onClick={() => setHash('#/confirmations')}>会话：{sessTitle} ✕</button>}
+          <select className="cf-cat" value={cat} onChange={e => setCat(Number(e.target.value))} title="按分类过滤">
+            <option value={0}>全部分类</option>
+            {(categories ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
           <button className="btn" onClick={() => setTick(t => t + 1)}>刷新</button>
           <button className="btn primary" disabled={!drafted || sendingAll}
-            onClick={() => { setSendingAll(true); void sendAll().finally(() => setSendingAll(false)); }}>
+            onClick={() => { setSendingAll(true); void sendAll(draftedRows.map(x => x.id)).finally(() => setSendingAll(false)); }}>
             {sendingAll ? '发送中…' : `统一发送（${drafted} 项草稿）`}
           </button>
         </div>

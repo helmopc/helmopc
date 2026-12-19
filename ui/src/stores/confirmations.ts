@@ -7,7 +7,7 @@ import { toast } from './toasts';
 
 export type ConfirmStatus = 'pending' | 'replied' | 'dismissed';
 export interface ConfirmItem {
-  id: number; session_id: string; session_title?: string | null;
+  id: number; session_id: string; session_title?: string | null; category_id?: number | null;
   question: string; note?: string | null; status: ConfirmStatus;
   draft?: string | null; reply?: string | null; via?: 'home' | 'session' | null;
   reply_turn_id?: number | null; replied_at?: string | null;
@@ -27,11 +27,11 @@ interface ConfirmState {
   savedAt: Record<number, number>;
   sending: Record<number, boolean>;
   load: () => Promise<void>;
-  loadStatus: (status: ConfirmStatus | 'all', sid?: string) => Promise<ConfirmItem[]>;
+  loadStatus: (status: ConfirmStatus | 'all', sid?: string, category?: number) => Promise<ConfirmItem[]>;
   setDraft: (id: number, text: string) => void;   // 即时更新 + 防抖 600ms PATCH
   flushDraft: (id: number) => Promise<void>;       // 失焦 / 发送前立即落库
   sendOne: (id: number, text?: string) => Promise<boolean>;
-  sendAll: () => Promise<SendResult | null>;
+  sendAll: (ids?: number[]) => Promise<SendResult | null>;   // ids：只发这些条目（widget 按分类过滤时）
   dismiss: (id: number) => Promise<void>;
   startPolling: () => void;
   stopPolling: () => void;
@@ -73,9 +73,10 @@ export const useConfirmations = create<ConfirmState>((set, get) => ({
       if (!/^401\b/.test(msg)) set({ loading: false, error: msg });
     }
   },
-  loadStatus: async (status, sid) => {
+  loadStatus: async (status, sid, category) => {
     const q = new URLSearchParams({ status, limit: '300' });
     if (sid) q.set('sid', sid);
+    if (category != null) q.set('category', String(category));
     const d = await api<{ items: ConfirmItem[] }>(`/api/confirmations?${q}`);
     return d.items ?? [];
   },
@@ -110,9 +111,10 @@ export const useConfirmations = create<ConfirmState>((set, get) => ({
       set(s => { const sending = { ...s.sending }; delete sending[id]; return { sending }; });
     }
   },
-  sendAll: async () => {
+  sendAll: async (ids) => {
     try {
-      const d = await api<SendResult>('/api/confirmations/send-drafts', { method: 'POST', body: '{}' });
+      const d = await api<SendResult>('/api/confirmations/send-drafts',
+        { method: 'POST', body: JSON.stringify(ids && ids.length ? { ids } : {}) });
       const n = d.results?.length ?? 0;
       for (const r of d.results ?? []) {
         if (r.ok) set(s => { const live = { ...s.live }; delete live[r.id]; return { live }; });

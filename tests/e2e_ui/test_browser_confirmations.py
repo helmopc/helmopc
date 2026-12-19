@@ -194,3 +194,54 @@ async def test_browser_confirmations_home_widget_draft_send_batch_and_ledger(ser
             assert not page_errors, page_errors[:3]
         finally:
             await browser.close()
+
+
+async def test_browser_confirmations_category_filter(server_url, logged_context, client, ws_root):
+    """分类过滤（用户 12-20：「只看代码分类下的会话」）：widget 属性 category=代码 → 只显示该分类会话的条目，
+    头部标「已按分类过滤，全部 N」；账本页分类下拉同样生效。"""
+    from playwright.async_api import async_playwright
+
+    await _reset_state()
+    s1 = await _session_with_block(client, ws_root, "confirm-e2e-代码会话", BLOCK_S1)
+    s2 = await _session_with_block(client, ws_root, "confirm-e2e-无分类会话", BLOCK_S2)
+    r = await client.post("/api/categories", json={"name": "代码"})
+    if r.status_code == 409:                                   # 共享库里已存在（另一用例建的）
+        cid = next(c["id"] for c in (await client.get("/api/categories")).json()["categories"] if c["name"] == "代码")
+    else:
+        assert r.status_code == 200, r.text
+        cid = r.json()["category"]["id"]
+    assert (await client.patch(f"/api/sessions/{s1}", json={"category_id": cid})).status_code == 200
+    assert (await client.get("/api/confirmations", params={"category": cid})).json()["pending_count"] == 3
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        try:
+            ctx = await logged_context(browser)
+            page = await ctx.new_page()
+            page.set_default_timeout(20000)
+            await page.goto(f"{server_url}/#/home", wait_until="domcontentloaded")
+            await page.wait_for_selector(".home-grid .widget")
+            await page.wait_for_function("document.querySelectorAll('.cf-widget .cf-item').length === 4")
+            # 编辑态 → 待确认 ⚙ 属性 → 只看分类=代码 → 保存
+            await page.locator(".home-tools button", has_text="编辑").first.click()
+            widget = page.locator(".home-grid section.widget", has_text="待确认").first
+            await widget.locator(".widget-btn[title='属性']").click()
+            await widget.locator(".widget-props select").select_option(value=str(cid))
+            await page.wait_for_function("document.querySelectorAll('.cf-widget .cf-item').length === 3")
+            txt = await widget.locator(".cf-count").inner_text()
+            assert "待回复 3 项" in txt and "已按分类过滤，全部 4" in txt, txt
+            assert await widget.locator(".cf-group").count() == 1
+            await page.locator(".home-tools button", has_text="保存布局").first.click()
+            await page.wait_for_function("document.querySelector('.home-dirty') === null")
+            await page.reload(wait_until="domcontentloaded")
+            await page.wait_for_function("document.querySelectorAll('.cf-widget .cf-item').length === 3")   # 刷新后过滤仍在（随布局保存）
+            # 账本页：分类下拉
+            await page.evaluate("location.hash = '#/confirmations'")
+            await page.wait_for_selector(".cf-page")
+            await page.locator("select.cf-cat").select_option(value=str(cid))
+            await page.wait_for_function("document.querySelectorAll('.cf-ledger .cf-item').length === 3")
+            assert "待回复 3" in await page.locator(".cf-tab", has_text="待回复").inner_text()
+            await page.locator("select.cf-cat").select_option(value="0")
+            await page.wait_for_function("document.querySelectorAll('.cf-ledger .cf-item').length === 4")
+        finally:
+            await browser.close()

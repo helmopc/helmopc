@@ -1,7 +1,7 @@
 """首页「待确认」记账面（v0.9.13，rev29）。规则真源 helmopc_webui/confirmations.py。
 
-GET   /api/confirmations?status=pending|replied|dismissed|all&sid=&limit=  列表（属主过滤）+ pending_count
-POST  /api/confirmations/send-drafts                                     统一发送（按会话合并一条）
+GET   /api/confirmations?status=pending|replied|dismissed|all&sid=&limit=&category=  列表（属主过滤；category=只看某分类）+ pending_count
+POST  /api/confirmations/send-drafts {ids?}                             统一发送（按会话合并一条；ids 限定条目）
 PATCH /api/confirmations/{id}       {draft}                              存草稿（仅 pending）
 POST  /api/confirmations/{id}/reply {text?, mode?}                       回复并发送回会话（text 缺省取 draft）
 POST  /api/confirmations/{id}/dismiss {note?}                            标记已过时
@@ -31,21 +31,25 @@ def _item_or_404(c, item_id: int) -> dict:
 
 
 @router.get("/confirmations")
-async def list_confirmations(status: str = "pending", sid: str | None = None, limit: int = 200):
+async def list_confirmations(status: str = "pending", sid: str | None = None, limit: int = 200,
+                               category: int | None = None):
     st = status if status in ("pending", "replied", "dismissed", "all") else "pending"
     with db_mod.conn() as c:
         user = _ua.current_user()
         if sid:
             from .turns import _owned_or_404
             _owned_or_404(c, sid, "session not found")
-        items = cf.list_items(c, user, st, sid, limit)
-        pc = cf.pending_count(c, user)
+        items = cf.list_items(c, user, st, sid, limit, category_id=category)
+        pc = cf.pending_count(c, user, category_id=category)
     return {"items": [cf.to_api(x) for x in items], "pending_count": pc}
 
 
 @router.post("/confirmations/send-drafts")
-async def send_drafts():
-    r = await cf.send_drafts(_ua.current_user())
+async def send_drafts(body: dict | None = None):
+    ids = None
+    if isinstance(body, dict) and isinstance(body.get("ids"), list):
+        ids = [x for x in body["ids"] if isinstance(x, int)] or None
+    r = await cf.send_drafts(_ua.current_user(), ids=ids)
     if r["sent"] == 0 and r["failed"] == 0:
         raise HTTPException(400, "没有待发送的草稿")
     return r

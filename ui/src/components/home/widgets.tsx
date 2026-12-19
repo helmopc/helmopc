@@ -333,9 +333,13 @@ function ConfirmWidget({ props }: WidgetProps) {
   const [tick, setTick] = useState(0);
   useEffect(() => { void load(); }, [load, tick]);     // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <LoadError prefix="待确认" err={error} onRetry={() => setTick(t => t + 1)} />;
-  const drafted = pending.filter(x => (live[x.id] ?? x.draft ?? '').trim()).length;
+  // 分类过滤（用户 12-20：「只看代码分类下的会话」）：props.category = 分类 id；rail 红点/会话头徽标仍按全量
+  const cat = Number(props.category);
+  const shown = Number.isFinite(cat) && cat > 0 ? pending.filter(x => x.category_id === cat) : pending;
+  const drafted = shown.filter(x => (live[x.id] ?? x.draft ?? '').trim()).length;
+  const draftedIds = shown.filter(x => (live[x.id] ?? x.draft ?? '').trim()).map(x => x.id);
   const groups: { sid: string; title?: string | null; items: ConfirmItem[] }[] = [];
-  for (const it of pending.slice(0, limit)) {
+  for (const it of shown.slice(0, limit)) {
     const g = groups[groups.length - 1];
     if (g && g.sid === it.session_id) g.items.push(it);
     else groups.push({ sid: it.session_id, title: it.session_title, items: [it] });
@@ -343,12 +347,12 @@ function ConfirmWidget({ props }: WidgetProps) {
   return (
     <div className="cf-widget">
       <div className="cf-head">
-        <span className="cf-count">{loading && !pending.length ? '加载中…' : pending.length ? <>待回复 <b>{pending.length}</b> 项</> : '没有待你确认的事项'}</span>
+        <span className="cf-count">{loading && !pending.length ? '加载中…' : shown.length ? <>待回复 <b>{shown.length}</b> 项{shown.length < pending.length ? <small>（已按分类过滤，全部 {pending.length}）</small> : null}</> : pending.length ? '该分类下没有待你确认的事项' : '没有待你确认的事项'}</span>
         <span className="cf-head-tools">
-          {pending.length > limit && <button className="link" onClick={() => { location.hash = '#/confirmations'; }}>还有 {pending.length - limit} 项</button>}
+          {shown.length > limit && <button className="link" onClick={() => { location.hash = '#/confirmations'; }}>还有 {shown.length - limit} 项</button>}
           <button className="link" onClick={() => { location.hash = '#/confirmations'; }}>全部记录</button>
           <button className="btn primary" disabled={!drafted || sendingAll} title={drafted ? '把已写草稿的条目按会话合并，各发一条消息回会话' : '先在条目下写答复草稿'}
-            onClick={() => { setSendingAll(true); void sendAll().finally(() => setSendingAll(false)); }}>
+            onClick={() => { setSendingAll(true); void sendAll(draftedIds).finally(() => setSendingAll(false)); }}>
             {sendingAll ? '发送中…' : `统一发送（${drafted} 项草稿）`}
           </button>
         </span>

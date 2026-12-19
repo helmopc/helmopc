@@ -370,6 +370,42 @@ async def test_dismiss(client, monkeypatch):
     assert len((await _items(client, status="dismissed"))["items"]) == 1
 
 
+# ---------------------------------------------------------------- 分类过滤（用户 12-20：「只看代码分类下的会话」）
+async def test_list_category_filter_and_scoped_send_drafts(client, monkeypatch):
+    from helmopc_webui import confirmations as cf
+    await _clear_all()
+    _as(monkeypatch, UA)
+    s1 = await _mk_session(client, "代码分类会话")
+    s2 = await _mk_session(client, "无分类会话")
+    r = await client.post("/api/categories", json={"name": "代码"})
+    if r.status_code == 409:                                   # 共享库里已存在（另一用例建的）
+        cid = next(c["id"] for c in (await client.get("/api/categories")).json()["categories"] if c["name"] == "代码")
+    else:
+        assert r.status_code == 200, r.text
+        cid = r.json()["category"]["id"]
+    assert (await client.patch(f"/api/sessions/{s1}", json={"category_id": cid})).status_code == 200
+    cf.record_from_reply(s1, 1, BLOCK)                       # 3 条
+    cf.record_from_reply(s2, 1, "【等待用户裁决】\n1. 只有一问？")
+    d = await _items(client)
+    assert d["pending_count"] == 4 and len(d["items"]) == 4
+    d = await _items(client, category=cid)
+    assert d["pending_count"] == 3 and {x["session_id"] for x in d["items"]} == {s1}
+    assert all(x["category_id"] == cid for x in d["items"])
+    # 统一发送只发 ids 指定（过滤视图内）的草稿：两条草稿，ids 只给无分类那条
+    ids = {x["question"]: x["id"] for x in (await _items(client))["items"]}
+    await client.patch(f"{P}/{ids['只有一问？']}", json={"draft": "好"})
+    await client.patch(f"{P}/{ids['预算上限多少？']}", json={"draft": "500"})
+    r = await client.post(f"{P}/send-drafts", json={"ids": [ids['只有一问？']]})
+    assert r.status_code == 200 and r.json()["sent"] == 1, r.text
+    st = {x["question"]: x["status"] for x in (await _items(client, status="all"))["items"]}
+    assert st["只有一问？"] == "replied" and st["预算上限多少？"] == "pending"
+    # 他人分类下的条目不可见（B 看不见 A）
+    _as(monkeypatch, UB)
+    assert (await _items(client, category=cid))["pending_count"] == 0
+    _as(monkeypatch, UA)
+    await client.patch(f"/api/sessions/{s1}", json={"category_id": None})
+
+
 # ---------------------------------------------------------------- 回填（v0.9.14）
 async def test_backfill_records_only_pre_upgrade_waiting_sessions(client, monkeypatch, ws_root):
     """升级前就停在【等待用户裁决】的会话进账（v0.9.13 上线即实证「不全」）：

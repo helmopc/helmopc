@@ -190,7 +190,7 @@ def backfill_once() -> dict | None:
 
 # ---------------------------------------------------------------- 查询
 _SEL = ("SELECT cf.*, s.title AS session_title, s.owner_id AS owner_id, "
-        "s.status AS session_status "
+        "s.status AS session_status, s.category_id AS category_id "
         "FROM confirmations cf JOIN sessions s ON s.id = cf.session_id ")
 
 
@@ -200,8 +200,10 @@ def _order(status: str) -> str:
     return " ORDER BY COALESCE(cf.replied_at, cf.created_at) DESC, cf.id ASC"
 
 
-def list_items(c, user, status: str = "pending", sid: str | None = None, limit: int = 200) -> list[dict]:
-    """按属主过滤（owner_ok 同一把尺：普通用户只见自己会话的条目）。pending 排除已归档会话。"""
+def list_items(c, user, status: str = "pending", sid: str | None = None, limit: int = 200,
+              category_id: int | None = None) -> list[dict]:
+    """按属主过滤（owner_ok 同一把尺：普通用户只见自己会话的条目）。pending 排除已归档会话。
+    category_id：只看某分类下的会话（用户 12-20：「只看代码分类下的会话」）。"""
     from .security.userauth import owner_ok
     if status == "pending":
         sql = _SEL + "WHERE cf.status='pending' AND COALESCE(s.status,'') != 'archived'"
@@ -213,14 +215,17 @@ def list_items(c, user, status: str = "pending", sid: str | None = None, limit: 
     if sid:
         sql += " AND cf.session_id=?"
         args.append(sid)
+    if category_id is not None:
+        sql += " AND s.category_id=?"
+        args.append(int(category_id))
     sql += _order(status)
     rows = [dict(r) for r in c.execute(sql, args).fetchall()]
     rows = [r for r in rows if user is None or owner_ok(r, user)]
     return rows[: max(1, min(1000, int(limit or 200)))]
 
 
-def pending_count(c, user) -> int:
-    return len(list_items(c, user, "pending", limit=1000))
+def pending_count(c, user, category_id: int | None = None) -> int:
+    return len(list_items(c, user, "pending", limit=1000, category_id=category_id))
 
 
 def get_item(c, item_id: int):
@@ -269,14 +274,18 @@ async def send_reply(item: dict, text: str, mode: str = "foreground") -> tuple[i
     return tid, resumed
 
 
-async def send_drafts(user) -> dict:
+async def send_drafts(user, ids=None) -> dict:
     """统一发送：本人「pending 且有草稿」的条目按会话分组各发一条合并消息，逐条记账。
 
+    ids：只发这些条目（widget 按分类过滤时只发过滤视图内的草稿）；None = 全部。
     返回 {results:[{id, ok, turn_id?, error?}], sent, failed, sessions}。单会话失败只影响该组
     （条目保持 pending、草稿保留）。
     """
     with db_mod.conn() as c:
         rows = [r for r in list_items(c, user, "pending", limit=1000) if (r.get("draft") or "").strip()]
+    if ids is not None:
+        want = {int(x) for x in ids}
+        rows = [r for r in rows if int(r["id"]) in want]
     groups: dict[str, list[dict]] = {}
     for r in rows:
         groups.setdefault(r["session_id"], []).append(r)
@@ -308,6 +317,7 @@ def to_api(row: dict) -> dict:
         "id", "session_id", "turn_id", "qhash", "question", "note", "status", "draft", "reply", "via",
         "reply_turn_id", "replied_at", "created_at", "last_seen_at", "seen_count")}
     out["session_title"] = row.get("session_title")
+    out["category_id"] = row.get("category_id")
     return out
 
 

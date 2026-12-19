@@ -6,6 +6,7 @@
 // 不引新依赖：拖拽 = 原生 draggable + dragover/drop，缩放 = pointer events + setPointerCapture。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHome, newWidgetId, type HomeWidget } from '../stores/home';
+import { useStore } from '../stores/sessions';
 import { HomeHubCtx, WIDGETS, widgetByType, type WidgetDef } from './home/widgets';
 import { TEMPLATES, instantiate, templateByName } from './home/templates';
 import { toast } from '../stores/toasts';
@@ -204,6 +205,22 @@ function WidgetFrame({ w, def, editing, dragging, dropHint, onDragStart, onDragO
 function PropsEditor({ w }: { w: HomeWidget }) {
   const updateProps = useHome(s => s.updateProps);
   const p = w.props;
+  if (w.type === 'confirmations') {
+    const categories = useStore.getState().categories ?? [];
+    const cat = Number(p.category) || 0;
+    return (
+      <div className="widget-props">
+        <label>只看分类
+          <select value={cat} onChange={e => updateProps(w.id, { category: Number(e.target.value) || undefined })}>
+            <option value={0}>全部分类</option>
+            {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label>显示条数 <input type="number" min={1} max={50} value={Number(p.limit) || 12}
+          onChange={e => updateProps(w.id, { limit: Math.max(1, Math.min(50, Number(e.target.value) || 1)) })} /></label>
+      </div>
+    );
+  }
   if ('limit' in p || w.type === 'recent' || w.type === 'schedule' || w.type === 'artifacts' || w.type === 'team') {
     return (
       <div className="widget-props">
