@@ -132,10 +132,14 @@ async def test_record_from_reply_creates_and_dedups(client):
     assert len(rows) == 3
     assert [r["seen_count"] for r in rows] == [2, 2, 2] and all(r["turn_id"] == 2 for r in rows)
     assert rows[0]["draft"] == "草稿保留" and all(r["status"] == "pending" for r in rows)
-    # 已回复的条目再次被提出 → 新建一条 pending（旧账保留）
+    # 刚答复的同题在宽限期内被复述（首页回复触发新一轮，agent 原样复述整块）→ 不复活
     with db_mod.conn() as c:
-        c.execute("UPDATE confirmations SET status='replied' WHERE session_id=?", (sid,))
-    assert cf.record_from_reply(sid, 3, BLOCK) == 3
+        c.execute("UPDATE confirmations SET status='replied', replied_at=? WHERE session_id=?", (__import__("datetime").datetime.now(__import__("datetime").UTC).isoformat(), sid))
+    assert cf.record_from_reply(sid, 3, BLOCK) == 0
+    # 宽限期外的重提 → 新建 pending（旧账保留）
+    with db_mod.conn() as c:
+        c.execute("UPDATE confirmations SET replied_at='2026-12-19T00:00:00+00:00' WHERE session_id=?", (sid,))
+    assert cf.record_from_reply(sid, 4, BLOCK) == 3
 
 
 # ---------------------------------------------------------------- 列表 / 属主

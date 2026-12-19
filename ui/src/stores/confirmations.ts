@@ -1,6 +1,6 @@
 // 待确认记账 store（v0.9.13）：各会话【等待用户裁决】条目汇到首页，逐项「回复并发送」或
 // 「先写草稿再统一发送」回各会话；会话内回复与首页回复都记 replied（via=session|home）。
-// 真源服务端 helmopc_webui/confirmations.py；本 store 只做缓存 + 草稿防抖 + 轮询（30s，页面可见时）。
+// 真源服务端 helmopc_webui/confirmations.py；本 store 只做缓存 + 草稿防抖 + 轮询（15s，页面可见时）。
 import { create } from 'zustand';
 import { api } from '../api/client';
 import { toast } from './toasts';
@@ -139,7 +139,7 @@ export const useConfirmations = create<ConfirmState>((set, get) => ({
     void get().load();
     pollTimer = setInterval(() => {
       if (document.visibilityState === 'visible' && !Object.keys(get().sending).length) void get().load();
-    }, 30000);
+    }, 15000);
   },
   stopPolling: () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } },
 }));

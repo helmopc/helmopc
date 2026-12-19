@@ -151,7 +151,7 @@ function RailBtn({ iconKey, title, Icon, icon, active, dot, dotTitle, onClick, o
 }) {
   return (
     <button key={iconKey} className={`rail-btn space ${active ? 'on' : ''}`}
-            title={dot && dotTitle ? `${title}：${dotTitle}` : title} onClick={onClick} onContextMenu={onContextMenu}>
+            title={title} onClick={onClick} onContextMenu={onContextMenu}>
       {Icon ? <Icon size={16} /> : icon}
       {dot && <span className="rail-dot" title={dotTitle} />}
       <span className="rail-tip">{title}{dot && dotTitle ? ` · ${dotTitle}` : ''}</span>

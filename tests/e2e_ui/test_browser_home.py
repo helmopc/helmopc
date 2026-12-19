@@ -158,7 +158,8 @@ async def test_browser_home_unsaved_leave_asks(server_url, logged_context, clien
             page = await ctx.new_page()
             page.set_default_timeout(20000)
             # 预置一份已保存的极简布局（走浏览器上下文的 cookie 通道 = admin 的键；client 是 token 通道 = global 键）
-            pr = await ctx.request.put(f"{server_url}/api/home/layout", data={"template": "minimal", "layout": [
+            # v:2 = 不触发服务端 v1→v2「待确认」迁移（迁移对赌见 test_confirmations）
+            pr = await ctx.request.put(f"{server_url}/api/home/layout", data={"v": 2, "template": "minimal", "layout": [
                 {"id": "u1", "type": "recent", "w": 6, "h": 2, "props": {"limit": 3}}]})
             assert pr.status == 200, await pr.text()
             await page.goto(f"{server_url}/#/home", wait_until="domcontentloaded")

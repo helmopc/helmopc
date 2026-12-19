@@ -38,7 +38,7 @@ export function ConfirmItemCard({ item, showSession = true }: { item: ConfirmIte
       </div>
       {pending ? (
         <>
-          <textarea className="cf-draft" value={value} rows={2} placeholder="写答复…（草稿自动保存；可攒着之后「统一发送」）"
+          <textarea className="cf-draft" value={value} rows={1} placeholder="写答复…（草稿自动保存；可攒着之后「统一发送」）"
             onChange={e => setDraft(item.id, e.target.value)} onBlur={() => void flushDraft(item.id)} />
           <div className="cf-actions">
             <button className="btn primary" disabled={sending || !value.trim()} onClick={() => void sendOne(item.id)}>

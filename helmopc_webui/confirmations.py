@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import UTC, datetime, timedelta
 
 from . import db as db_mod
 from .util import iso
@@ -31,6 +32,7 @@ MAX_NOTE = 1000
 MAX_DRAFT = 8000
 MAX_REPLY = 2000
 Q_PREFIX = 300                 # 发回会话的消息里「问：」截断长度
+REPLY_GRACE_MIN = 10          # 答复/忽略后同题不复活的宽限期（分钟）
 _ITEM_RE = re.compile(r"^\s*(\d{1,2})[.、．)）]\s+(.*)$")   # 条目原文保留 markdown（展示时 plain() 去强调符）
 
 
@@ -87,14 +89,21 @@ def record_from_reply(sid: str, tid, content: str) -> int:
     if not items:
         return 0
     now = iso()
+    cutoff = (datetime.now(UTC) - timedelta(minutes=REPLY_GRACE_MIN)).isoformat()
     created = 0
     with db_mod.conn() as c:
         pending = {r["qhash"]: r for r in c.execute(
             "SELECT id, qhash FROM confirmations WHERE session_id=? AND status='pending'",
             (sid,)).fetchall()}
+        # 刚答复/刚忽略的同题（REPLY_GRACE_MIN 内）不复活：首页回复会触发会话新一轮，agent 常把
+        # 整块问题原样复述一遍——没有这道闸，刚答完的条目立刻又回到待回复（e2e 首跑实证）。
+        # 文本不同的追问（qhash 不同）照常新建；宽限期外的重提也照常新建。
+        recent = {r["qhash"] for r in c.execute(
+            "SELECT qhash FROM confirmations WHERE session_id=? AND status IN ('replied','dismissed') "
+            "AND replied_at >= ?", (sid, cutoff)).fetchall()}
         for q in items:
             h = qhash(q)
-            if not h:
+            if not h or h in recent:
                 continue
             if h in pending:
                 c.execute("UPDATE confirmations SET last_seen_at=?, seen_count=seen_count+1, "

@@ -3273,7 +3273,7 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
 .cf-head-tools .btn { padding: 3px 10px; font-size: var(--fs-md); }
 .cf-group { display: flex; flex-direction: column; gap: 6px; }
 .cf-group + .cf-group { border-top: 1px dashed var(--border); padding-top: 6px; }
-.cf-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 6px 8px; border-radius: 10px;
+.cf-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 5px 8px; border-radius: 10px;
   background: var(--bg3); min-width: 0; }
 .cf-item .cf-sess { grid-column: 1 / -1; }
 .cf-sess { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: none; background: none; color: var(--text-dim);
@@ -3285,7 +3285,7 @@ textarea.admin-input { min-height: 60px; line-height: 1.6; resize: vertical; }
 .cf-meta { grid-column: 1 / -1; display: flex; gap: 10px; font-size: var(--fs-md); color: var(--text-dim); }
 .cf-seen { color: var(--accent); }
 .cf-time { color: var(--text-dim); white-space: nowrap; }
-.cf-draft { grid-column: 1 / -1; width: 100%; min-height: 44px; resize: vertical; font: inherit; padding: 6px 8px; border-radius: 8px;
+.cf-draft { grid-column: 1 / -1; width: 100%; min-height: 34px; resize: vertical; font: inherit; padding: 6px 8px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--bg); color: inherit; }
 .cf-draft:focus { outline: none; border-color: var(--accent); }
 .cf-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
