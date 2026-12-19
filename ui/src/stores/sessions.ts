@@ -237,6 +237,8 @@ export interface TimelineMarker {
 
 interface Store {
   sessions: SessionInfo[];
+  /** LB-027：最近一次会话列表拉取失败的原因（''=正常；401 匿名态不记——登录门兜底） */
+  listError: string;
   projects: ProjectInfo[];
   categories: CategoryInfo[];
   profiles: { name: string; description: string; skills: string[] }[];
@@ -387,7 +389,7 @@ function initialSpace(): string {
 }
 
 export const useStore = create<Store>((set, get) => ({
-  sessions: [], projects: [], categories: [], profiles: [], skills: [], engines: {},
+  sessions: [], listError: '', projects: [], categories: [], profiles: [], skills: [], engines: {},
   defaultEngine: 'claude',
   currentSid: null, messages: [], foldedCount: 0, earlierCount: 0,
   loadingEarlier: false, turns: [], artifacts: [],
@@ -501,16 +503,18 @@ export const useStore = create<Store>((set, get) => ({
     } catch { /* 拉取失败不阻塞 */ }
   },
 
-  // LB-014：匿名态（已建账号未登录）首开时 api() 对 401 已派发 wd-unauthorized
-  // 交登录门兜底，这里不得再把它抛成未捕获的 Promise 拒绝（此前登录门首开
-  // console 固定 pageerror「401：unauthorized」×2，10s 轮询/回焦 resync 还会
-  // 持续冒）。只静默 401；其它错误（5xx/断网）照常抛出不吞。
+  // LB-027：列表接口失败不得伪装成空态——非 401 记入 listError（侧栏红字
+  // 「会话列表加载失败：…」+ 重试，成功后清除）；401 匿名态由登录门兜底不记
+  // （同 anon-401 分支口径）。错误已由 listError 承载，这里不再向上抛：
+  // createSession 建成后的列表刷新失败不得拖死已成功的创建（此前欢迎页
+  // 「新建任务」静默失效），void 调用点也不再冒未处理的 Promise 拒绝。
   async loadSessions() {
     try {
       const d = await api<{ sessions: SessionInfo[] }>('/api/sessions');
-      set({ sessions: d.sessions });
+      set({ sessions: d.sessions, listError: '' });
     } catch (e) {
-      if (!isUnauthorized(e)) throw e;
+      if (isUnauthorized(e)) return;
+      set({ listError: e instanceof Error ? e.message : String(e) });
     }
   },
 
@@ -741,6 +745,11 @@ export const useStore = create<Store>((set, get) => ({
   async createSession(body) {
     const d = await api<{ session: SessionInfo }>('/api/sessions', {
       method: 'POST', body: JSON.stringify(body) });
+    // LB-027：建成即入本地列表——随后的列表刷新失败（loadSessions 已承载为
+    // listError）时新会话仍可打开（SessionView 以 sessions 命中 currentSid 为
+    // 渲染前提，列表缺它就整页空白）；刷新成功则被服务端真相覆盖
+    set(s => ({ sessions: s.sessions.some(x => x.id === d.session.id)
+      ? s.sessions : [d.session, ...s.sessions] }));
     await get().loadSessions();
     return d.session;
   },

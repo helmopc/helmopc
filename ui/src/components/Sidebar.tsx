@@ -102,6 +102,7 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
   const projects = useStore(s => s.projects);
   const categories = useStore(s => s.categories);
   const activeSpace = useStore(s => s.activeSpace);
+  const listError = useStore(s => s.listError);   // LB-027：列表接口失败 → 红字+重试，不伪装空态
   // A5/T2：首屏条数按视口高度自适应（高屏不再 20 条就停+留白一片「更多」）。
   // 行高 ~34px + 余量：1500px 高屏 ≈ 42 条首屏；「更多」每次仍加一页。
   const fitLimit = () => Math.max(PAGE, Math.ceil((window.innerHeight - 220) / 34) + 8);
@@ -275,6 +276,13 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
           onClick={() => setQ('')}>×</button>}
       </div>
       <div className="sidebar-list">
+        {listError && (
+          <div className="sidebar-empty admin-msg err sidebar-list-error" role="alert">
+            会话列表加载失败：{listError}
+            <button className="link" style={{ marginLeft: 8 }}
+                    onClick={() => void useStore.getState().loadSessions()}>重试</button>
+          </div>
+        )}
         {searching ? (
           <>
             {matches.map(s => (
@@ -297,7 +305,7 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
             {activeSpace === 'recent' && shownRows.length >= spaceRows.length && limit > fitLimit() && (
               <button className="more-btn" onClick={() => setLimit(fitLimit())}>收起</button>
             )}
-            {!searching && spaceRows.length === 0 && (
+            {!searching && spaceRows.length === 0 && !listError && (
               <div className="sidebar-empty">
                 {activeSpace === 'archive' ? '没有归档任务' : '这个空间还没有任务'}
               </div>
