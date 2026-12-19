@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- **修：桌面资产链 `rootfs-arm64` 作业在 CI 上拉 binfmt 镜像失败**（v0.9.10 实证：desktop run 50444469228 的 `rootfs-arm64` 步骤「arm64 资产链」11 秒即红、docker exit 125 → macos 作业被跳过 → Release v0.9.10 只挂 msi、缺 dmg；v0.9.9 同一行是过的）。根因：`build-rootfs-arm64.sh` 的 binfmt 镜像缺省写死 daocloud 镜像站（为境内本地构建选的加速址），镜像站在 GitHub runner 上不稳定。修：改为带超时的候选链——`BINFMT_IMAGE`（本地显式指镜像站）> Docker Hub `tonistiigi/binfmt` > daocloud 镜像站，逐个先 `docker pull` 再装，失败换下一个并打印该候选的报错末两行（此前 `>/dev/null` 把报错吞掉，annotations 只剩 exit code）；全部不可用才 ABORT（exit 125）。本地三场景对赌（缺省 / `BINFMT_IMAGE` 指向不存在镜像后顺延 / docker 全失败 → ABORT 125）。v0.9.10 的 dmg 缺口随下一版 tag 自然闭合。
+
 ## [0.9.10] - 2026-12-19
 
 - **修：移动端（≤600px）会话页横向溢出**（用户 iPhone 390pt 截图：插话卡正文比卡片宽、整列消息列表出现横向滚动、顶栏「自动续跑 / 工作区」与唤醒徽章折成多行）。根因：`.steer-text` 是 flex 行的子项且无 `min-width:0`，`white-space:pre-wrap` + `overflow-wrap:break-word` 不影响 min-content——正文里 55 字符无断点串（`HELMOPC_WEBUI_HOME/HELMOPC_SKILLS_EXTRA/HELMOPC_STEALTH`）把它撑到 498px。修：`.steer-text` / `.msg.user .bubble` / `.todo` 文本加 `min-width:0` + `overflow-wrap:anywhere`（长串在卡内断开）；`.chat-stream` 加 `overflow-x:hidden` 兜底；窄屏顶栏按钮与徽章 `nowrap` + `flex:none`，自动续跑按钮只留 ⟳ 图标（开关态看配色，加 `aria-label`），标题区自己省略。对赌 `tests/e2e_ui/test_browser.py::test_browser_mobile_long_steer_no_horizontal_overflow`（撤修复红：横滚 172px / 按钮 50px / 徽章 44px）。

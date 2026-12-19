@@ -15,7 +15,22 @@ PY="${PYTHON_BIN:-python3}"
 export HOME="${HOME:-/root}"
 
 echo "[arm64] 0/7 binfmt arm64（qemu 用户态模拟；apt 层走镜像缓存）"
-docker run --privileged --rm "${BINFMT_IMAGE:-docker.m.daocloud.io/tonistiigi/binfmt}" --install arm64 >/dev/null
+# binfmt 镜像按候选顺序试，每个候选先带超时 pull：BINFMT_IMAGE（本地/境内网络指镜像站）> Docker Hub > daocloud 镜像站。
+# 2026-12-19 v0.9.10 实证：缺省走镜像站在 GitHub runner 上拉取失败（docker exit 125，11 秒即红 → macos 作业被跳过、
+# Release 缺 dmg；v0.9.9 同一行是过的，属镜像站在境外的不稳定）。runner 直连 Docker Hub 才是稳的，镜像站只做兜底。
+BINFMT_PULL_LOG=/tmp/loadn-arm64-binfmt.log
+binfmt_ok=0
+for img in "${BINFMT_IMAGE:-}" tonistiigi/binfmt docker.m.daocloud.io/tonistiigi/binfmt; do
+  [ -n "$img" ] || continue
+  echo "[arm64] binfmt 镜像候选：$img"
+  if timeout "${BINFMT_PULL_TIMEOUT:-180}" docker pull -q "$img" >"$BINFMT_PULL_LOG" 2>&1 \
+     && docker run --privileged --rm "$img" --install arm64 >>"$BINFMT_PULL_LOG" 2>&1; then
+    binfmt_ok=1
+    break
+  fi
+  echo "[arm64] binfmt 镜像不可用：$img —— $(tail -n 2 "$BINFMT_PULL_LOG" | tr '\n' ' ')"
+done
+[ "$binfmt_ok" = 1 ] || { echo "ABORT：binfmt 镜像全部不可用（BINFMT_IMAGE / Docker Hub / 镜像站）"; exit 125; }
 docker buildx ls | grep -q "linux/arm64" || { echo "ABORT：buildx 无 linux/arm64"; exit 2; }
 
 echo "[arm64] 1/7 payload aarch64（git archive HEAD + ui dist + aarch64 wheelhouse → VM 内 python3.11）"
