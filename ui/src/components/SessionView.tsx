@@ -116,12 +116,13 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
         <div className="head-right">
           <button
             className={`btn ghost ${s.auto_continue ? 'on' : ''}`}
+            aria-label={s.auto_continue ? '自动续跑：开' : '自动续跑：关'}
             title={s.auto_continue
               ? '自动续跑已开：每轮回复结束后由轻量模型读回复判断「任务是否还需要 agent 自行继续」，判继续才接力（回复在等你确认/批准/选择时会停）；连续上限 25 次，你发任意消息即接管，随时可停/可关'
               : '开启自动续跑：每轮回复后由轻量模型判断是否需要继续（已完成/在等你确认则停），直到任务完成（连续上限 25 次防失控）'}
             onClick={() => void useStore.getState().patchSession(
               s.id, { auto_continue: s.auto_continue ? 0 : 1 })}>
-            ⟳ 自动续跑{s.auto_continue ? '·开' : ''}
+            ⟳ <span className="ar-label">自动续跑{s.auto_continue ? '·开' : ''}</span>
           </button>
           {/* 规划模式按钮已去掉（v0.7.88）：默认自动规划——复杂任务先进规划轮，
               轻量任务直接执行；档位仍可经 API/CLI（plan_mode / plan.default_mode）设置 */}

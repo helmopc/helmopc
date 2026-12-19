@@ -221,8 +221,8 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   gap: 10px; padding: 32px 12px; text-align: center; overflow-wrap: break-word; }
 
 /* ---------------- 聊天流 ---------------- */
-.chat-stream { flex: 1; overflow-y: auto; padding: 28px 24px; display: flex;
-  flex-direction: column; gap: 22px; }
+.chat-stream { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 28px 24px; display: flex;
+  flex-direction: column; gap: 22px; }   /* overflow-x:hidden：兜底——消息列表任何子元素都不该把整列撑出横向滚动（2026-12-19 iPhone 现场横滚） */
 /* 历史尾窗：更早的消息按需展开（大会话全量渲染会卡住打开） */
 .load-earlier { align-self: center; padding: 6px 16px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--bg2); color: var(--text-dim);
@@ -241,7 +241,9 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .msg.user .bubble { background: var(--grad-accent); color: var(--fg-on-accent);
   padding: 12px 18px; border-radius: 18px 16px 5px 16px; max-width: 78%; white-space: pre-wrap;
-  font-size: var(--fs-xl); line-height: 1.65; box-shadow: var(--shadow-sm); overflow-wrap: break-word; }
+  font-size: var(--fs-xl); line-height: 1.65; box-shadow: var(--shadow-sm); overflow-wrap: anywhere; min-width: 0; }
+  /* min-width:0 + anywhere：flex 子项默认 min-width:auto 会被长路径（无断点的 80+ 字符）撑到 min-content 宽、溢出气泡（同 .steer-text）；
+     anywhere 让 min-content 计入软换行点，长路径在气泡内断开 */
 .msg-meta { font-size: var(--fs-sm); color: var(--text-dim); margin-top: 4px; }
 
 /* ---- AV 平台验收徽标（turn 级三态：通过绿/失败红可展开/空转黄）---- */
@@ -384,12 +386,16 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   font-size: var(--fs-lg); line-height: 1.6; }
 .steer-tag { flex: none; color: var(--accent2); font-size: var(--fs-sm); font-weight: 600;
   letter-spacing: .04em; }
-.steer-text { white-space: pre-wrap; overflow-wrap: break-word; }
+.steer-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+  /* 2026-12-19 iPhone 现场横向溢出根因：这是 .steer-note（flex 行）的子项，默认 min-width:auto；
+     pre-wrap + overflow-wrap:break-word 不影响 min-content，插话正文里 83 字符路径把它撑到 498px，
+     溢出 92% 宽的卡片并撑宽 .chat-stream（整列横向滚动）。min-width:0 允许收缩，anywhere 让长路径在卡内断开 */
 
 .todos { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 10px 14px; font-size: var(--fs-md); max-width: 92%; box-shadow: var(--shadow-sm); }
 .todos-head { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); margin-bottom: 6px; }
 .todo { display: flex; gap: 8px; padding: 2px 0; align-items: center; line-height: 1.55; }
+.todo > span:last-child { min-width: 0; overflow-wrap: anywhere; }   /* 同 .steer-text：长路径不撑破清单卡 */
 .todo-box { width: 16px; height: 16px; flex-shrink: 0; display: inline-flex;
   align-items: center; justify-content: center; color: var(--text-dim); }
 .todo.completed .todo-box { color: var(--green); }
@@ -1303,9 +1309,11 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
   .session-head { padding: 8px 12px; min-height: 52px; }
   .head-left { gap: 6px; }
   .head-left h2 { max-width: 44vw; font-size: 15px; }
-  .head-right { gap: 8px; }
+  .head-right { gap: 8px; flex: none; }
   .usage { display: none; }                                /* 头部瘦身：usage 让位 */
-  .head-right .btn.ghost { padding: 4px 10px; }
+  .head-right .btn.ghost { padding: 4px 10px; white-space: nowrap; flex: none; }
+  .head-left .badge { white-space: nowrap; flex: none; }  /* 唤醒徽章不折行；标题区（min-width:0）自己省略 */
+  .ar-label { display: none; }                             /* 窄屏只留 ⟳ 图标，开关态看 .on 配色与 title（2026-12-19 顶栏挤成多行） */
 
   .chat-stream { padding: 14px 12px; gap: 14px; }
   .md, .tools, .todos { max-width: 100%; }

@@ -277,3 +277,90 @@ async def test_browser_session_row_shows_category_chip(server_url, client, logge
             assert (await hit.locator(".row-cat").inner_text()).strip() == name
         finally:
             await browser.close()
+
+
+async def test_browser_mobile_long_steer_no_horizontal_overflow(server_url, client, logged_context):
+    """2026-12-19 用户（iPhone 390pt 截图）：插话卡正文比卡片宽、整列消息列表横向滚动、
+    顶栏「自动续跑/工作区」折成多行。根因：.steer-text 是 flex 子项且无 min-width:0，
+    pre-wrap + overflow-wrap:break-word 不影响 min-content——正文里 83 字符路径把它撑到
+    498px。对赌：390 视口下注入含长路径的插话卡 + 发一条含同路径的用户消息，
+    文档/消息列表零横向溢出、文本宽度 ≤ 卡片宽度、顶栏按钮单行。"""
+    from playwright.async_api import async_playwright
+
+    long_path = "/home/woldy/.helmopc-data/workspace/20261218_0247-5a3a/artifacts/night-shift-log.md"
+    # 现场定谳：真正撑宽的是这串 55 字符全大写无断点环境变量名（14px 下 498px）；
+    # 带连字符的路径能在「-」后断，单靠它对赌不会红
+    unbreakable = "HELMOPC_WEBUI_HOME/HELMOPC_SKILLS_EXTRA/HELMOPC_STEALTH"
+    steer_text = ("【定时唤醒 2/1000】helmopc 闲时诊断派单（周末）\n\n【目标对账——先于一切事务动作】\n"
+                  "目标：闲时定时唤醒本控制器会话，诊断需要完善的方向；\n"
+                  f"- 临时实例/pytest 继承平台会话环境会被 {unbreakable} 指到生产数据根、撞 serve.lock；\n"
+                  f"证据路径：{long_path}\n已证伪路线（禁止重走）：不再凭截图猜宽度。")
+    title = "e2e移动端横滚"
+    r = await client.post("/api/sessions", json={"title": title})
+    assert r.status_code == 200, r.text
+    sid = r.json()["session"]["id"]
+    r = await client.post(f"/api/sessions/{sid}/messages",
+                          json={"text": f"看这个文件 {long_path} 还有环境变量 {unbreakable}"})
+    assert r.status_code == 200, r.text
+    # 两小时后的单次唤醒 → 顶栏出现「N 分钟后唤醒」徽章（现场：徽章与右侧按钮一起折成多行）
+    import datetime as _dt
+    at = (_dt.datetime.now() + _dt.timedelta(hours=2)).strftime("%Y-%m-%d %H:%M")
+    r = await client.post(f"/api/sessions/{sid}/schedules",
+                          json={"prompt": "e2e唤醒徽章", "at": at, "label": "e2e-唤醒徽章"})
+    assert r.status_code == 200, r.text
+    t0 = asyncio.get_event_loop().time()
+    while asyncio.get_event_loop().time() - t0 < 30:
+        d = (await client.get(f"/api/sessions/{sid}")).json()
+        turns = d["turns"]
+        if turns and turns[-1]["status"] in ("done", "error"):
+            break
+        await asyncio.sleep(0.5)
+    else:
+        pytest.fail("turn 未终态")
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        try:
+            ctx = await logged_context(browser)
+            page = await ctx.new_page()
+            page.set_default_timeout(20000)
+            await page.set_viewport_size({"width": 390, "height": 844})
+            await page.add_init_script(f"localStorage.setItem('helmopc_sid', {sid!r});")
+            await page.goto(server_url)
+            await page.wait_for_selector(".chat-stream")
+            await page.locator(".msg.user .bubble", has_text="night-shift-log.md").first.wait_for()
+            await page.wait_for_selector(".head-left .badge", timeout=10000)
+            # 注入插话卡（steer 事件只在运行中的 turn 产生；回放与 live 同一组件 .steer-note）
+            await page.evaluate(
+                """(text) => { const cs = document.querySelector('.chat-stream');
+                   const n = document.createElement('div'); n.className = 'steer-note';
+                   n.innerHTML = '<span class="steer-tag">插话</span><span class="steer-text"></span>';
+                   n.querySelector('.steer-text').textContent = text; cs.appendChild(n); }""",
+                steer_text)
+            await page.wait_for_selector(".steer-note .steer-text")
+            await asyncio.sleep(0.5)
+            m = await page.evaluate(
+                """() => { const q = s => document.querySelector(s);
+                   const w = el => el.getBoundingClientRect().width;
+                   const cs = q('.chat-stream'); const note = q('.steer-note'); const st = q('.steer-text');
+                   const bubble = q('.msg.user .bubble');
+                   const hdrBtns = [...document.querySelectorAll('.head-right .btn')];
+                   const badge = q('.head-left .badge'); const crumbs = q('.head-left .crumbs');
+                   const csRect = cs.getBoundingClientRect();
+                   return {docOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                           chatOver: cs.scrollWidth - cs.clientWidth,
+                           textW: w(st), noteW: w(note), bubbleW: w(bubble), chatW: csRect.width,
+                           bubbleOver: bubble.getBoundingClientRect().right > csRect.right + 1,
+                           btnHeights: hdrBtns.map(b => Math.round(b.getBoundingClientRect().height)),
+                           badgeH: badge ? Math.round(badge.getBoundingClientRect().height) : 0,
+                           badgeW: badge ? Math.round(badge.getBoundingClientRect().width) : 0,
+                           crumbsW: crumbs ? Math.round(crumbs.getBoundingClientRect().width) : 0}; }""")
+            assert m["docOver"] <= 0, f"文档横向溢出 {m['docOver']}px：{m}"
+            assert m["chatOver"] <= 0, f"消息列表横向溢出 {m['chatOver']}px：{m}"
+            assert m["textW"] <= m["noteW"] + 1, f"插话正文宽于卡片：{m}"
+            assert not m["bubbleOver"] and m["bubbleW"] <= m["chatW"], f"用户气泡溢出：{m}"
+            assert all(h <= 36 for h in m["btnHeights"]) and m["btnHeights"], f"顶栏按钮折行：{m}"
+            assert 0 < m["badgeH"] <= 36, f"唤醒徽章折行：{m}"
+            assert m["crumbsW"] >= 60, f"标题区被挤没（ crumbs {m['crumbsW']}px）：{m}"
+        finally:
+            await browser.close()
