@@ -714,16 +714,26 @@ function JobForm({ job, presetSid, onDone, notice }: {
 
 
 /** P11 模板库（独立 tab）：例程模板卡片（安装=复制为用户 schedule，与平台升级解耦） */
+/** 401 判定：api() 已派发 wd-unauthorized 交登录门兜底——不算「加载失败」
+ *  （登录门 overlay 在场时不显示列表错误，口径同 SecurityPanel）。api() 抛的
+ *  Error message 形如「401：…」，按状态码前缀判。 */
+const isUnauthorized = (e: unknown): boolean =>
+  e instanceof Error && /^401\b/.test(e.message);
+
 export function RoutinesLib() {
-  const [items, setItems] = useState<RoutineInfo[]>([]);
-  useEffect(() => {
-    void (async () => {
-      try {
-        const d = await api<{ routines: RoutineInfo[] }>('/api/routines');
-        setItems(d.routines);
-      } catch { /* 静默 */ }
-    })();
-  }, []);
+  const [items, setItems] = useState<RoutineInfo[] | null>(null);   // null=首载未返回
+  const [loadErr, setLoadErr] = useState('');   // 模板库加载失败原因（''=无错）
+  async function load() {
+    try {
+      const d = await api<{ routines: RoutineInfo[] }>('/api/routines');
+      setItems(d.routines);
+      setLoadErr('');
+    } catch (e) {
+      // 401 静默交登录门；其余失败置错误态——不得落到下方空态行（LB-034）
+      if (!isUnauthorized(e)) setLoadErr(String(e));
+    }
+  }
+  useEffect(() => { void load(); }, []);
   async function install(key: string) {
     try {
       const d = await api<{ job: { id: number; label: string }; existing?: boolean }>(
@@ -735,6 +745,13 @@ export function RoutinesLib() {
   }
   return (
     <div className="admin-body">
+      {loadErr && (
+        <div className="admin-msg err">模板库加载失败：{loadErr}
+          <button className="link" style={{ marginLeft: 8 }} onClick={() => void load()}>重试</button>
+        </div>
+      )}
+      {!loadErr && !items && <div className="muted">加载中…</div>}
+      {!loadErr && items && (
       <div className="admin-list">
         {items.map(t => (
           <div key={t.key} className="hub-card slim">
@@ -754,7 +771,8 @@ export function RoutinesLib() {
                 }}>去配置 →</button>
               </div>
             )}
-            <div className="sk-foot">
+            {/* tpl-foot：底部行单行约束（LB-040）——「建议档」文案省略号、「一键启用」不折行 */}
+            <div className="sk-foot tpl-foot">
               <span className="sk-time">建议档：notify 推送</span>
               <button className="btn sm primary" disabled={!t.ready}
                 onClick={() => void install(t.key)}>一键启用</button>
@@ -765,6 +783,7 @@ export function RoutinesLib() {
           <div className="panel-empty">（暂无例程模板——模板随平台版本提供）</div>
         )}
       </div>
+      )}
     </div>
   );
 }

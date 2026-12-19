@@ -1,6 +1,6 @@
 // 全局状态（zustand）：会话列表 / 当前会话 / SSE 实时流
 import { create } from 'zustand';
-import { api, apiUpload, connectSse, resetSseCursor } from '../api/client';
+import { api, apiUpload, connectSse, isUnauthorized, resetSseCursor } from '../api/client';
 import { applyResult, applyTool, deriveAgents, type AgentInfo } from './agents';
 import { clearDraft, getDraft, setDraft } from './drafts';
 import { toast } from './toasts';
@@ -237,6 +237,8 @@ export interface TimelineMarker {
 
 interface Store {
   sessions: SessionInfo[];
+  /** LB-027：最近一次会话列表拉取失败的原因（''=正常；401 匿名态不记——登录门兜底） */
+  listError: string;
   projects: ProjectInfo[];
   categories: CategoryInfo[];
   profiles: { name: string; description: string; skills: string[] }[];
@@ -284,6 +286,9 @@ interface Store {
   theme: 'dark' | 'light';
   /** 属性面板（右面板第一 tab）：detail 附加字段 + tab/面板开合 + egress 刷新信号 */
   sessionExtras: SessionExtras | null;
+  /** 会话详情加载失败原因（LB-013）：openSession 的 GET /api/sessions/{sid}
+   *  失败时置文案——页面呈现错误态 + 重试，而非伪装成「空会话」；null=无错 */
+  loadError: string | null;
   rightTab: 'properties' | 'artifacts' | 'files' | 'team' | 'calendar';
   /** 日历/看板跳转：定位到该 turn 的首条消息（ChatStream 滚动+高亮；null=清除） */
   focusTurnId: number | null;
@@ -384,7 +389,7 @@ function initialSpace(): string {
 }
 
 export const useStore = create<Store>((set, get) => ({
-  sessions: [], projects: [], categories: [], profiles: [], skills: [], engines: {},
+  sessions: [], listError: '', projects: [], categories: [], profiles: [], skills: [], engines: {},
   defaultEngine: 'claude',
   currentSid: null, messages: [], foldedCount: 0, earlierCount: 0,
   loadingEarlier: false, turns: [], artifacts: [],
@@ -394,6 +399,7 @@ export const useStore = create<Store>((set, get) => ({
   approvals: [], plan: null, timeline: [], es: null, connected: false,
   theme: initialTheme(),
   sessionExtras: null,
+  loadError: null,
   modelMenu: null,
   rightTab: 'artifacts',
   focusTurnId: null,
@@ -497,19 +503,33 @@ export const useStore = create<Store>((set, get) => ({
     } catch { /* 拉取失败不阻塞 */ }
   },
 
+  // LB-027：列表接口失败不得伪装成空态——非 401 记入 listError（侧栏红字
+  // 「会话列表加载失败：…」+ 重试，成功后清除）；401 匿名态由登录门兜底不记
+  // （同 anon-401 分支口径）。错误已由 listError 承载，这里不再向上抛：
+  // createSession 建成后的列表刷新失败不得拖死已成功的创建（此前欢迎页
+  // 「新建任务」静默失效），void 调用点也不再冒未处理的 Promise 拒绝。
   async loadSessions() {
-    const d = await api<{ sessions: SessionInfo[] }>('/api/sessions');
-    set({ sessions: d.sessions });
+    try {
+      const d = await api<{ sessions: SessionInfo[] }>('/api/sessions');
+      set({ sessions: d.sessions, listError: '' });
+    } catch (e) {
+      if (isUnauthorized(e)) return;
+      set({ listError: e instanceof Error ? e.message : String(e) });
+    }
   },
 
   async loadMeta() {
-    const [p, s, h] = await Promise.all([
-      api<{ profiles: Store['profiles'] }>('/api/profiles'),
-      api<{ skills: Store['skills'] }>('/api/skills'),
-      api<{ engines: Record<string, { ok?: boolean; version?: string }>; default_engine: string }>('/api/health'),
-    ]);
-    set({ profiles: p.profiles, skills: s.skills,
-          engines: h.engines ?? {}, defaultEngine: h.default_engine ?? 'claude' });
+    try {
+      const [p, s, h] = await Promise.all([
+        api<{ profiles: Store['profiles'] }>('/api/profiles'),
+        api<{ skills: Store['skills'] }>('/api/skills'),
+        api<{ engines: Record<string, { ok?: boolean; version?: string }>; default_engine: string }>('/api/health'),
+      ]);
+      set({ profiles: p.profiles, skills: s.skills,
+            engines: h.engines ?? {}, defaultEngine: h.default_engine ?? 'claude' });
+    } catch (e) {
+      if (!isUnauthorized(e)) throw e;
+    }
   },
 
   async openSession(sid) {
@@ -520,14 +540,26 @@ export const useStore = create<Store>((set, get) => ({
     set({ currentSid: sid, messages: [], foldedCount: 0,
           earlierCount: 0, loadingEarlier: false,
           turns: [], artifacts: [], live: null, approvals: [],
-          sessionExtras: null, modelMenu: null, timeline: [], agents: [], subtasks: [],
+          sessionExtras: null, loadError: null, modelMenu: null, timeline: [], agents: [], subtasks: [],
           mainTab: 'chat', agentFilter: null, artifactScope: null, plan: null });
     localStorage.setItem('helmopc_sid', sid);   // 刷新/重开恢复
     localStorage.removeItem('loadn_sid'); localStorage.removeItem('wd_sid');   // 旧键清理
-    const d = await api<{ messages: MessageInfo[]; turns: TurnInfo[];
-                        artifacts: ArtifactInfo[]; subtasks: SubtaskInfo[] } & SessionExtras & {
-                        messages_folded?: number; messages_earlier?: number }>(
-      `/api/sessions/${encodeURIComponent(sid)}`);
+    let d: { messages: MessageInfo[]; turns: TurnInfo[];
+             artifacts: ArtifactInfo[]; subtasks: SubtaskInfo[] } & SessionExtras & {
+             messages_folded?: number; messages_earlier?: number };
+    try {
+      d = await api<typeof d>(`/api/sessions/${encodeURIComponent(sid)}`);
+    } catch (e) {
+      // LB-013：加载失败不吞——详情拿不到时聊天流/产物/属性都是空的，静默会
+      // 伪装成「空会话」。置错误态（与管理页「加载失败：…」同口径）由
+      // SessionView 呈现错误态 + 重试；不连 SSE/不拉时间线（没有详情作底座），
+      // 列表照常刷新（切走的竞态：currentSid 已变则不动新会话的状态）
+      if (get().currentSid === sid) {
+        set({ loadError: e instanceof Error ? e.message : String(e) });
+        void get().loadSessions();
+      }
+      return;
+    }
     set({ messages: applyServerWindow(sid, d.messages, d.turns),
           turns: mergeServerTurns(sid, d.turns),
           artifacts: d.artifacts,
@@ -631,7 +663,7 @@ export const useStore = create<Store>((set, get) => ({
     const { es } = get();
     if (es) { es.close(); }
     localStorage.removeItem('helmopc_sid'); localStorage.removeItem('loadn_sid'); localStorage.removeItem('wd_sid');
-    set({ es: null, connected: false, currentSid: null, sessionExtras: null, modelMenu: null,
+    set({ es: null, connected: false, currentSid: null, sessionExtras: null, loadError: null, modelMenu: null,
           timeline: [], agents: [], subtasks: [], live: null, mainTab: 'chat',
           agentFilter: null, artifactScope: null, plan: null, approvals: [] });
   },
@@ -713,6 +745,11 @@ export const useStore = create<Store>((set, get) => ({
   async createSession(body) {
     const d = await api<{ session: SessionInfo }>('/api/sessions', {
       method: 'POST', body: JSON.stringify(body) });
+    // LB-027：建成即入本地列表——随后的列表刷新失败（loadSessions 已承载为
+    // listError）时新会话仍可打开（SessionView 以 sessions 命中 currentSid 为
+    // 渲染前提，列表缺它就整页空白）；刷新成功则被服务端真相覆盖
+    set(s => ({ sessions: s.sessions.some(x => x.id === d.session.id)
+      ? s.sessions : [d.session, ...s.sessions] }));
     await get().loadSessions();
     return d.session;
   },

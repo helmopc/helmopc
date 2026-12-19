@@ -59,6 +59,21 @@ function copyText(text: string) {
     () => toast('复制失败（剪贴板不可用）', false));
 }
 
+/** 401 判定：api() 已派发 wd-unauthorized 交登录门兜底——不算「加载失败」
+ *  （口径同 SecurityPanel / anon-401）。api() 抛的 Error message 形如「401：…」。 */
+const isUnauthorized = (e: unknown): boolean =>
+  e instanceof Error && /^401\b/.test(e.message);
+
+/** 分区加载失败的红字 + 重试（「<模块>加载失败：<原因>」统一口径，同 SecurityPanel）；
+ *  prefix=模块名+「加载失败」整串（中英混排的空格由调用点给全） */
+function SectionLoadError({ prefix, err, onRetry }: { prefix: string; err: string; onRetry: () => void }) {
+  return (
+    <div className="admin-msg err">{prefix}：{err}
+      <button className="link" style={{ marginLeft: 8 }} onClick={onRetry}>重试</button>
+    </div>
+  );
+}
+
 /** ---------------------------------------------------------------- 分区折叠
  *  PP-11：属性分区可折叠（功能堆积后 320px 窄栏全是长页）——低频分区默认
  *  收起；用户点过的开合态写 localStorage（刷新/重开保持），未动过的分区
@@ -428,13 +443,34 @@ function EgressSection() {
   const patchParams = useStore(st => st.patchParams);
   const [data, setData] = useState<EgressView | null>(null);
   const [busy, setBusy] = useState('');
+  // 加载失败（LB-033）：非 401 失败置错误态——此前 catch 静默、未加载的 null 被渲染成
+  // 「出口模式 - · 白名单 0 域」，用户误判白名单被清空
+  const [loadErr, setLoadErr] = useState('');
 
   const load = useCallback(() => {
     void api<EgressView>(`/api/sessions/${encodeURIComponent(sid)}/egress?n=100`)
-      .then(setData).catch(() => { /* 面板保持旧值 */ });
+      .then(d => { setData(d); setLoadErr(''); })
+      .catch(e => {
+        // 401 静默交登录门；已切走会话的迟到失败静默；其余置错误态（不渲染假数据）
+        if (!isUnauthorized(e) && useStore.getState().currentSid === sid) setLoadErr(String(e));
+      });
   }, [sid]);
   // SSE egress 事件（payload 带 sid）驱动刷新 + 手动刷新；不轮询
   useEffect(load, [load, tick]);
+  // 加载失败：红字 + 重试，整区替换——未加载 ≠ 空数据，不得落到「出口模式 -」
+  if (loadErr) return (
+    <PropSection secKey="egress" title="安全与外联"
+      extra={<button className="mini-btn" onClick={load}>刷新</button>}>
+      <SectionLoadError prefix="安全与外联加载失败" err={loadErr} onRetry={load} />
+    </PropSection>
+  );
+  // 首次加载未返回：加载态（不得把 null 渲染成「-」/0 域）
+  if (!data) return (
+    <PropSection secKey="egress" title="安全与外联"
+      extra={<button className="mini-btn" onClick={load}>刷新</button>}>
+      <div className="muted" style={{ fontSize: 'var(--fs-md)' }}>加载中…</div>
+    </PropSection>
+  );
 
   /** 任务档位 chips：与既有模型参数覆盖合并提交（PATCH params 整体替换语义） */
   const setTier = (v: string | null) => {
@@ -597,11 +633,21 @@ function McpSection() {
   const s = useStore(st => st.sessions.find(x => x.id === st.currentSid))!;
   const patchMcp = useStore(st => st.patchMcp);
   const [servers, setServers] = useState<ToolServer[]>([]);
-  useEffect(() => {
-    setServers([]);
+  // 加载失败（LB-033）：非 401 失败置错误态——此前 catch(() => {}) 静默落「（未配置全局 MCP server）」
+  const [loadErr, setLoadErr] = useState('');
+  const load = useCallback(() => {
+    // 401 静默交登录门；其余置错误态（未加载 ≠ 没配 server）
     void api<{ servers: ToolServer[] }>('/api/tools')
-      .then(d => setServers(d.servers ?? [])).catch(() => { });
-  }, [sid]);
+      .then(d => { setServers(d.servers ?? []); setLoadErr(''); })
+      .catch(e => { if (!isUnauthorized(e)) setLoadErr(String(e)); });
+  }, []);
+  useEffect(() => { setServers([]); setLoadErr(''); load(); }, [load, sid]);
+  if (loadErr) return (
+    <PropSection secKey="mcp" title="资源与 MCP"
+      sub={<span className="muted" style={{ fontWeight: 400 }}>（三态：全局启用 / 本会话禁用）</span>}>
+      <SectionLoadError prefix="资源与 MCP 加载失败" err={loadErr} onRetry={load} />
+    </PropSection>
+  );
 
   const sessMcp: Record<string, unknown> = s.mcp_json ? JSON.parse(s.mcp_json) : {};
   const put = (next: Record<string, unknown>) =>

@@ -72,10 +72,13 @@ export default function ActivityTab() {
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [more, setMore] = useState(false);
   const [err, setErr] = useState('');
+  // LB-020：请求未返回期间显示「加载中…」——此前 rows 为空即渲染空态行
+  const [loading, setLoading] = useState(true);
   const openSession = useStore(s => s.openSession);
 
   async function reload(o = 0) {
     setErr('');
+    setLoading(true);
     const jobs: Promise<void>[] = [];
     if (src !== 'audit') {
       const q = new URLSearchParams();
@@ -92,6 +95,7 @@ export default function ActivityTab() {
         .catch(e => { setErr(`审计账本加载失败：${String(e)}`); }));
     }
     await Promise.all(jobs);
+    setLoading(false);
   }
   useEffect(() => { void reload(0); }, [kind, status, src]);   // eslint-disable-line
 
@@ -170,7 +174,8 @@ export default function ActivityTab() {
             </div>
           </div>
         ))}
-        {!rows.length && !err && <div className="panel-empty">（该过滤下无记录）</div>}
+        {loading && !rows.length && <div className="panel-empty" data-testid="activity-loading">加载中…</div>}
+        {!rows.length && !err && !loading && <div className="panel-empty">（该过滤下无记录）</div>}
       </div>
       {more && src !== 'audit' && (
         <div className="admin-toolbar">

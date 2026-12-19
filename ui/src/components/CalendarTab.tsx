@@ -71,6 +71,17 @@ export default function CalendarTab({ sid, onOpenFile }: { sid: string; onOpenFi
   const entries = (cal?.entries ?? []).filter(e => e.day === sel)
     .sort((a, b) => (toMs(a.ts) ?? 0) - (toMs(b.ts) ?? 0));
 
+  // 翻月同步重置选中日（LB-028）：此前 ‹/› 只 setMonth、sel 不动——翻到别的月后
+  // 月历无选中格、条目区仍停在翻月前的日期。新月含今天 → 今天，否则新月的 1 日
+  const goMonth = (delta: number) => {
+    const first = new Date(month.y, month.m + delta, 1);
+    const now = new Date();
+    const sameMonth = now.getFullYear() === first.getFullYear() && now.getMonth() === first.getMonth();
+    const d = sameMonth ? now : first;
+    setMonth({ y: first.getFullYear(), m: first.getMonth() });
+    setSel(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  };
+
   const jump = (e: Entry) => {
     if (e.kind === 'turn') { setFocusTurnId(e.id); setMainTab('chat'); }
     else if (e.kind === 'run' && e.agent) { setAgentFilter(e.agent); setMainTab('chat'); }
@@ -80,9 +91,9 @@ export default function CalendarTab({ sid, onOpenFile }: { sid: string; onOpenFi
   return (
     <div className="cal">
       <div className="cal-head">
-        <button className="icon-btn" onClick={() => setMonth(m => ({ y: m.m === 0 ? m.y - 1 : m.y, m: (m.m + 11) % 12 }))}>‹</button>
+        <button className="icon-btn" onClick={() => goMonth(-1)}>‹</button>
         <b>{month.y} 年 {month.m + 1} 月</b>
-        <button className="icon-btn" onClick={() => setMonth(m => ({ y: m.m === 11 ? m.y + 1 : m.y, m: (m.m + 1) % 12 }))}>›</button>
+        <button className="icon-btn" onClick={() => goMonth(1)}>›</button>
         <span className="hint">条目：轮次 / 派单 / 产物；点条目跳转</span>
       </div>
       {err && <div className="tb-empty">日历不可用：{err}</div>}

@@ -54,6 +54,22 @@ function notifyUnauthorized(): void {
   window.dispatchEvent(new CustomEvent('wd-unauthorized'));
 }
 
+/** api() 抛出的错误：带 HTTP 状态码供调用方分流（message 与此前一致） */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+/** 是否 401：api() 已派发 wd-unauthorized 交登录门兜底，不接结果的拉取
+ *  （启动期/轮询 void 调用）据此静默，其它错误照常抛 */
+export function isUnauthorized(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 401;
+}
+
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
   // FormData 时不能手动设 Content-Type（浏览器要自己生成 boundary）
   const isForm = init?.body instanceof FormData;
@@ -79,7 +95,7 @@ export async function api<T = any>(path: string, init?: RequestInit): Promise<T>
       const d = j.error ?? j.detail;
       msg = typeof d === 'string' ? d : d?.[0]?.msg ?? d?.msg ?? msg;
     } catch { /* ignore */ }
-    throw new Error(`${resp.status}：${msg}`);
+    throw new ApiError(resp.status, `${resp.status}：${msg}`);
   }
   return resp.json();
 }

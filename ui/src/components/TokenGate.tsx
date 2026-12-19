@@ -124,7 +124,8 @@ export default function TokenGate() {
                    autoComplete="new-password" name="password-confirm"
                    onChange={e => setPass2(e.target.value)} />
           )}
-          {err ? <div style={{ color: '#e5484d', fontSize: 'var(--fs-lg)' }}>{err}</div> : null}
+          {/* LB-015：走 --danger 令牌跟随主题——写死暗色值 #e5484d 在亮色白底只有 3.91:1 */}
+          {err ? <div style={{ color: 'var(--danger)', fontSize: 'var(--fs-lg)' }}>{err}</div> : null}
           <button type="submit" disabled={!user.trim() || !pass} style={{
             ...btn, opacity: user.trim() && pass ? 1 : 0.5,
             cursor: user.trim() && pass ? 'pointer' : 'default',

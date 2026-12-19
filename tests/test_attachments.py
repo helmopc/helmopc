@@ -51,6 +51,20 @@ async def test_upload_hardening(client, ws_root):
     r = await _upload(client, sid, "note.txt")
     assert r.json()["is_image"] is False
 
+    # LB-005：上传后文件树立即可见——upload 此前只发 SSE 不失效树缓存（TTL 5s），
+    # 前端收到事件立刻 refresh() 拿回旧树，新文件最多 5s 不出现（新建/改名/删除都失效）
+    from helmopc_webui import artifacts as art
+    (await client.get(f"/api/sessions/{sid}/tree")).json()["tree"]      # 预热缓存
+    r = await _upload(client, sid, "fresh-note.txt")
+    assert r.status_code == 200
+    paths = {n["path"] for n in (await client.get(f"/api/sessions/{sid}/tree")).json()["tree"]}
+    assert "inputs/fresh-note.txt" in paths, "上传后树缓存未失效：新文件在 TTL 内不可见"
+    # 否定路径对照：绕过写面直接落盘的文件在 TTL 内确实不可见——证明上面那条不是恒真
+    (ws_root / sid / "inputs" / "raw-bypass.txt").write_text("x")
+    paths = {n["path"] for n in (await client.get(f"/api/sessions/{sid}/tree")).json()["tree"]}
+    assert "inputs/raw-bypass.txt" not in paths, "树 TTL 缓存语义变了，对照路径失效——需重审本用例"
+    art.invalidate_tree(sid)
+
 
 # ---------------------------------------------------------------- 消息附件 → prompt
 async def test_message_with_attachments(client, fake_calls, ws_root):

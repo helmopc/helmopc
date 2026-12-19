@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from './stores/sessions';
-import { api } from './api/client';
+import { api, isUnauthorized } from './api/client';
 import IconRail from './components/IconRail';
 import Sidebar from './components/Sidebar';
 import SessionView from './components/SessionView';
@@ -45,6 +45,8 @@ export default function App() {
     : path.startsWith('#/admin/webhooks') ? 'webhooks'
     : path.startsWith('#/admin/security') ? 'security'
     : path.startsWith('#/admin/resources') ? 'resources'
+    : path.startsWith('#/admin/routines') ? 'routines'
+    : path.startsWith('#/admin/system') ? 'system'
     // 'egress' 流量 tab 已并入安全 tab 出口卡（AC-2.3）——旧深链落到安全
     : path.startsWith('#/admin/egress') ? 'security'
     : (path === '#/admin/cost' || path === '#/cost') ? 'cost'
@@ -106,13 +108,15 @@ export default function App() {
   useEffect(() => {
     const last = localStorage.getItem('helmopc_sid') ?? localStorage.getItem('loadn_sid') ?? localStorage.getItem('wd_sid');
     if (!last) return;
+    // 匿名重开（cookie 过期/服务重启换密钥）：openSession 的 401 同 LB-014——
+    // 登录门已由 api() 的 wd-unauthorized 兜底，不冒成未捕获拒绝；其它错误照抛
     void (async () => {
       const st = useStore.getState();
       if (!st.sessions.length) await st.loadSessions();
       if (useStore.getState().currentSid) return;
       if (useStore.getState().sessions.some(s => s.id === last))
         await useStore.getState().openSession(last);
-    })();
+    })().catch(e => { if (!isUnauthorized(e)) throw e; });
   }, []);
 
   // 前台恢复即拉新：iOS PWA 后台冻结定时器与 SSE 重连退避，回前台不等

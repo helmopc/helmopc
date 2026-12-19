@@ -7,6 +7,12 @@ import { toast } from '../../stores/toasts';
 import { Plus } from '../icons';
 import ChannelsCard from './ChannelsCard';   // AC-5.10e（P2-3）：对话入口与事件入口同域，从资源页归位至此
 import { askConfirm } from '../../stores/confirm';
+import { fmtLocalTime } from './shared';
+
+/** 401 判定：api() 已派发 wd-unauthorized 交登录门兜底——不算「加载失败」
+ *  （口径同 SecurityPanel）。api() 抛的 Error message 形如「401：…」，按状态码前缀判。 */
+const isUnauthorized = (e: unknown): boolean =>
+  e instanceof Error && /^401\b/.test(e.message);
 
 interface Hook {
   id: number; token: string; name: string; profile: string | null;
@@ -19,7 +25,8 @@ export default function WebhooksTab() {
   const [profiles, setProfiles] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Hook | null>(null);
-  const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
+  const [loading, setLoading] = useState(true);   // 主列表首载未返回（挂起期显示「加载中…」，不渲染空态）
+  const [listErr, setListErr] = useState('');     // Webhook 列表加载失败原因（''=无错）
   const [copied, setCopied] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);   // AC-5.5b：行操作 busy（防双击重复提交）
 
@@ -27,7 +34,13 @@ export default function WebhooksTab() {
     try {
       const d = await api<{ hooks: Hook[] }>('/api/hooks');
       setHooks(d.hooks);
-    } catch (e) { setMsg({ t: `加载失败：${String(e)}`, err: true }); }
+      setListErr('');
+    } catch (e) {
+      // 401 静默交登录门；其余失败置错误态——不得落到下方空态行（LB-036）
+      if (isUnauthorized(e)) return;
+      setListErr(String(e));
+    }
+    setLoading(false);
   }
   useEffect(() => {
     void reload();
@@ -75,7 +88,11 @@ export default function WebhooksTab() {
     <div className="admin-body">
       <div className="admin-toolbar">
         <button className="btn sm primary" onClick={() => setCreating(true)}><Plus size={13} /> 新建</button>
-        {msg && <span className={msg.err ? 'admin-msg err' : 'admin-msg'}>{msg.t}</span>}
+        {listErr && (
+          <span className="admin-msg err">Webhook 列表加载失败：{listErr}
+            <button className="link" style={{ marginLeft: 8 }} onClick={() => void reload()}>重试</button>
+          </span>
+        )}
       </div>
       {creating && <HookForm profiles={profiles} onDone={() => {
         setCreating(false); void reload();
@@ -84,6 +101,7 @@ export default function WebhooksTab() {
         setEditing(null); void reload();
       }} />}
       <div className="admin-list">
+        {loading && <div className="muted">加载中…</div>}
         {hooks.map(h => (
           <div key={h.id} className={`hub-card${h.enabled ? '' : ' off'}`}>
             <div className="sk-head">
@@ -99,7 +117,7 @@ export default function WebhooksTab() {
             </div>
             <div className="sk-foot">
               <span className="sk-time">
-                {h.last_fired_at ? `最近触发 ${h.last_fired_at.slice(5, 16).replace('T', ' ')}` : '未触发过'}
+                {h.last_fired_at ? `最近触发 ${fmtLocalTime(h.last_fired_at, { year: false, seconds: false })}` : '未触发过'}
               </span>
               <span className="sk-actions">
                 <button className="link" onClick={() => copy(h)}>
@@ -117,7 +135,7 @@ export default function WebhooksTab() {
             </div>
           </div>
         ))}
-        {hooks.length === 0 && !creating && (
+        {hooks.length === 0 && !creating && !loading && !listErr && (
           <div className="panel-empty">还没有 webhook——新建一个，把外部事件（PR/支付/表单）投给 agent。</div>
         )}
       </div>

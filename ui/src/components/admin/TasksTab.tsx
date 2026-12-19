@@ -2,7 +2,7 @@
 // 占用）+ 多维筛选排序 + 批量操作（移动到分类/置顶/收藏、归档、恢复、
 // 删除、彻底删除）。批量走既有单任务端点逐个执行（无批量 API——服务端
 // 保持单任务语义，前端聚合进度）。
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useStore } from '../../stores/sessions';
 import { toast } from '../../stores/toasts';
@@ -77,8 +77,12 @@ export default function TasksTab() {
     } finally { setLoading(false); }
   }
   useEffect(() => { void reload(); }, []);   // eslint-disable-line
-  // 筛选变化去抖重拉（q 输入不打接口风暴）
+  // 筛选变化去抖重拉（q 输入不打接口风暴）。挂载期跳过首跑：上面已立即拉过
+  // 一次，300ms 后再拉会让占位行在已渲染的数据行上方二次插入又卸载——全部
+  // 可见行下移再回弹（首屏 CLS 两次重排，LB-046 diag t≈381–411ms 的来源）。
+  const firstFilterRun = useRef(true);
   useEffect(() => {
+    if (firstFilterRun.current) { firstFilterRun.current = false; return; }
     const t = setTimeout(() => void reload(), 300);
     return () => clearTimeout(t);
   }, [q, status, projectId, categoryId, engineSel, sort, dir]);   // eslint-disable-line
@@ -241,7 +245,9 @@ export default function TasksTab() {
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={12} className="muted" style={{ padding: 20 }}>加载中…</td></tr>}
+            {/* 占位行沿用 td 默认内边距，与数据行同高同位（原 padding 20 ≈60px：
+                数据到达后表格长高，下方脚注被整段推出视口——LB-046 diag t≈96–166ms） */}
+            {loading && <tr><td colSpan={12} className="muted">加载中…</td></tr>}
             {!loading && shown.length === 0 && (
               <tr><td colSpan={12} className="muted" style={{ padding: 20 }}>没有匹配的任务</td></tr>)}
             {shown.map(r => (
@@ -285,10 +291,14 @@ export default function TasksTab() {
           更多（还有 {rows.length - limit} 个）
         </button>
       )}
-      <div className="muted" style={{ marginTop: 8, fontSize: 'var(--fs-md)' }}>
-        磁盘占用含工作区全部文件（node_modules/chrome 等重目录除外），缓存 10 分钟。
-        彻底删除含工作区；归档可恢复。
-      </div>
+      {/* 脚注只在数据态渲染：它解释的是数据列，加载期渲染会随表格长高被推出
+          视口（按满格距离计一次 layout shift）；改为数据到达后作为新内容出现 */}
+      {!loading && (
+        <div className="muted" style={{ marginTop: 8, fontSize: 'var(--fs-md)' }}>
+          磁盘占用含工作区全部文件（node_modules/chrome 等重目录除外），缓存 10 分钟。
+          彻底删除含工作区；归档可恢复。
+        </div>
+      )}
     </div>
   );
 }

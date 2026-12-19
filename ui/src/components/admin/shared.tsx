@@ -16,3 +16,22 @@ export function withQ(url: string): string {
   const t = new URLSearchParams(location.search).get('token');
   return t ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(t) : url;
 }
+
+
+/** ISO 时间串（服务端一律 UTC，如 2026-12-18T20:41:19+00:00）→ 浏览器本地时间，形状不变。
+ *  LB-026 / LB-018：此前系统页 / Webhook 卡片对原串 slice()，把 UTC 当本地时间直出
+ *  （东八区差 8 小时）。默认 YYYY-MM-DD HH:mm:ss；year:false 去年、seconds:false 去秒。
+ *  空 → ''（调用方自决占位）；解析失败 → 原串。 */
+export function fmtLocalTime(
+  iso: string | null | undefined,
+  opts: { year?: boolean; seconds?: boolean } = {},
+): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, '0');
+  const md = `${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const date = opts.year === false ? md : `${d.getFullYear()}-${md}`;
+  return opts.seconds === false ? `${date} ${hm}` : `${date} ${hm}:${p(d.getSeconds())}`;
+}

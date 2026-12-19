@@ -20,6 +20,12 @@ interface Posture {
   audit: { last_id: number; last_ts: string; anchors: number };
 }
 
+/** 401 判定：api() 已派发 wd-unauthorized 交登录门兜底——不算「加载失败」
+ *  （登录门 overlay 在场时不显示列表错误，口径同 anon-401）。api() 抛的
+ *  Error message 形如「401：…」，按状态码前缀判。 */
+const isUnauthorized = (e: unknown): boolean =>
+  e instanceof Error && /^401\b/.test(e.message);
+
 /** 档位枚举 → 展示（与后端 config.SANDBOX_TIERS 对齐） */
 const TIER_ZH: Record<string, string> = {
   'off': '降级档（直跑）',
@@ -179,11 +185,30 @@ export default function SecurityPanel() {
   const armTimer = useRef<number | null>(null);
   const openSession = useStore(s => s.openSession);
 
+  const [loadErr, setLoadErr] = useState('');   // 主姿态加载失败原因（''=无错）
+  const [auditErr, setAuditErr] = useState(''); // 审计账本加载失败原因（''=无错）
+  const loadAudit = async () => {
+    try {
+      setEvents((await api<{ events: AuditEvent[] }>('/api/admin/audit?n=60')).events);
+      setAuditErr('');
+    } catch (e) {
+      // 审计账本单独记错（LB-029）：此前与 posture 同一 try——audit 失败时 posture
+      // 已非空、主错误态不渲染，「审计账本」子 tab 静默落空态「（该类型暂无记录）」。
+      // 401 同样静默交登录门；重试 / 10s 轮询成功后清除
+      if (!isUnauthorized(e)) setAuditErr(String(e));
+    }
+  };
   const load = async () => {
     try {
       setPosture(await api<Posture>('/api/admin/security'));
-      setEvents((await api<{ events: AuditEvent[] }>('/api/admin/audit?n=60')).events);
-    } catch { /* 忽略（403 会走 TokenGate） */ }
+      setLoadErr('');
+    } catch (e) {
+      // 401 静默交登录门；其余失败置错误态——不得永驻「加载中…」，
+      // 10s 轮询失败保持错误态、成功后清除（LB-019）
+      if (!isUnauthorized(e)) setLoadErr(String(e));
+      return;
+    }
+    await loadAudit();
   };
   // tab 计数徽章（轻量补拉，失败静默——徽章只是辅助信息）
   const loadCounts = () => {
@@ -250,6 +275,13 @@ export default function SecurityPanel() {
     setOpen(open === k ? null : k);
   };
 
+  if (!posture && loadErr) return (
+    <div className="admin-body">
+      <div className="admin-msg err">安全态势加载失败：{loadErr}
+        <button className="link" style={{ marginLeft: 8 }} onClick={() => void load()}>重试</button>
+      </div>
+    </div>
+  );
   if (!posture) return <div className="admin-body muted">加载中…</div>;
 
   // 档位三态：effective 是实际生效档（旧后端无该字段时回落 mode）
@@ -431,7 +463,17 @@ export default function SecurityPanel() {
               {tab === 'canary' && <CanaryDetail locked={posture.canary.locked_sessions} reload={load} jump={jump} />}
             </div>
           )}
-          {tab === 'audit' && (<>
+          {/* 审计账本拉取失败：整卡替换为错误态（口径同出口管控/保险库子 tab）——
+              失败不得落到空态行「（该类型暂无记录）」（LB-029）；重试=只重拉 audit */}
+          {tab === 'audit' && (auditErr ? (
+            <div className="sh-card">
+              <div className="sh-card-body">
+                <div className="admin-msg err">审计账本加载失败：{auditErr}
+                  <button className="link" style={{ marginLeft: 8 }} onClick={() => void loadAudit()}>重试</button>
+                </div>
+              </div>
+            </div>
+          ) : (<>
             <div className="sh-card">
               <div className="sh-card-head">
                 <div className="sh-card-titlewrap">
@@ -470,7 +512,7 @@ export default function SecurityPanel() {
                 </table>
               </div>
             </div>
-          </>)}
+          </>))}
         </>);
       })() : (<>
       {/* ---- 总览：态势 hero + 六大卡（点击直达子 tab） ---- */}
@@ -865,9 +907,11 @@ function EgressDetail() {
   const [grants, setGrants] = useState<{ sid: string; host: string; expires_at: string }[]>([]);
   const [busy, setBusy] = useState('');
   const [newHost, setNewHost] = useState('');
+  const [loadErr, setLoadErr] = useState('');   // 出口管控加载失败原因（''=无错）
   const load = () => {
     void api<{ events: { ts: string; host: string; decision: string }[]; mode: string; on_deny?: string; ask_wait_s?: number; allow: string[]; grants: { sid: string; host: string; expires_at: string }[] }>('/api/admin/egress?n=100')
       .then(d => {
+        setLoadErr('');
         setMode(d.mode); setOnDeny(d.on_deny ?? ''); setAskWait(String(d.ask_wait_s ?? ''));
         setAllow(d.allow ?? []); setGrants(d.grants ?? []);
         const m = new Map<string, { n: number; denied: number; last: string }>();
@@ -879,7 +923,10 @@ function EgressDetail() {
         }
         setRows([...m.entries()].sort((a, b) => b[1].n - a[1].n).map(([host, v]) => ({ host, ...v })));
       })
-      .catch(() => { });
+      .catch(e => {
+        // 401 静默交登录门；其余失败置错误态——不得落到空态行（LB-022）
+        if (!isUnauthorized(e)) setLoadErr(String(e));
+      });
   };
   useEffect(load, []);
   // 安全面策略反馈（AC-1.4）：写失败必须可见——此前静默吞错，用户以为改成功了
@@ -927,6 +974,17 @@ function EgressDetail() {
     { v: 'warn', label: '告警', tip: '白名单外放行但逐条告警（灰度期用）' },
     { v: 'off', label: '放开', tip: '全放行（仍走代理审计+凭证网关）' },
   ];
+  // 加载失败：红字 + 重试，整卡替换——失败不得落到下方空态行
+  // （「窗口内没有对外请求」「白名单（0 域）」「mode=-」，LB-022）
+  if (loadErr) return (
+    <div className="sh-card">
+      <div className="sh-card-body">
+        <div className="admin-msg err">出口管控加载失败：{loadErr}
+          <button className="link" style={{ marginLeft: 8 }} onClick={load}>重试</button>
+        </div>
+      </div>
+    </div>
+  );
   return (
     <div className="sh-card">
       <div className="sh-card-head">
@@ -1076,10 +1134,25 @@ function VaultDetail() {
   const [cat, setCat] = useState('');   // 分类筛选（''=全部；'__none'=未分类）
   const [creating, setCreating] = useState(false);   // 新增条目输入行开关
   const [newName, setNewName] = useState('');
+  const [loadErr, setLoadErr] = useState('');   // 保险库加载失败原因（''=无错）
   const load = () => {
-    void api<typeof data>('/api/admin/vault').then(setData).catch(() => { });
+    void api<typeof data>('/api/admin/vault')
+      .then(d => { setLoadErr(''); setData(d); })
+      .catch(e => {
+        // 401 静默交登录门；其余失败置错误态——不得永驻「读取中…」（LB-023）
+        if (!isUnauthorized(e)) setLoadErr(String(e));
+      });
   };
   useEffect(load, []);
+  if (loadErr) return (
+    <div className="sh-card">
+      <div className="sh-card-body">
+        <div className="admin-msg err">凭证保险库加载失败：{loadErr}
+          <button className="link" style={{ marginLeft: 8 }} onClick={load}>重试</button>
+        </div>
+      </div>
+    </div>
+  );
   if (!data) return <div className="muted">读取中…</div>;
   const kw = q.trim().toLowerCase();
   const shownAll = data.platforms.filter(p =>

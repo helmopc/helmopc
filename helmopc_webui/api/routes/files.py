@@ -137,8 +137,9 @@ async def upload(sid: str, file: UploadFile = File(...)):
         raise
     kb = round(total / 1024, 1)
     is_image = dst.suffix.lower() in IMG_UPLOAD_EXTS
-    ENGINE.publish(sid, "files", {"turn_id": None,
-                                  "files": [{"path": f"inputs/{name}", "kb": kb}]})
+    # 与新建/改名/删除同一写面口径：先失效树缓存再发 SSE——此前只 publish，
+    # 前端收到事件立刻 refresh() 拿回的仍是 5s TTL 内的旧树，新文件最多 5s 不出现（LB-005）
+    _publish_files(sid, (f"inputs/{name}", kb))
     return {"ok": True, "path": f"inputs/{name}", "name": name, "kb": kb, "is_image": is_image}
 @router.options("/sessions/{sid}/ingest")
 def ingest_preflight(sid: str):

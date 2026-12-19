@@ -50,7 +50,10 @@
   --bg3: #f1f5f9;
   --border: #e2e8f0;
   --text: #0f172a;
-  --text-dim: #64748b;
+  /* slate-500 #64748b 在凹陷底 --bg3(slate-100) 上只有 4.34:1（WCAG AA 正文要 4.5，
+     11–13px 的次级文字/时间戳/状态列全中招，暗色同名令牌 6.26:1）——降一档到
+     slate-600，三档底色 6.9–7.6:1，与暗色的主/次层级比（约 2.1–2.4）对齐（LB-002） */
+  --text-dim: #475569;
   --accent: #4f46e5;
   --accent2: #4f46e5;
   --accent-hover: #4338ca;
@@ -204,6 +207,8 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .profile-select { background: var(--bg3); color: var(--text-dim); border: 1px solid var(--border);
   border-radius: 999px; padding: 4px 10px; font-size: var(--fs-md); cursor: pointer; outline: none; }
 .head-right { display: flex; align-items: center; gap: 14px; font-size: var(--fs-md); color: var(--text-dim); }
+/* LB-038：窄屏「自动续跑」「工作区」标签不逐字折行——按钮不收缩，宽度由左侧标题（省略号）让位 */
+.head-right .btn { white-space: nowrap; flex: none; }
 .conn { width: 8px; height: 8px; border-radius: 999px; background: var(--red); flex: none; }
 .conn.ok { background: var(--green); }
 .badge.run { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green);
@@ -211,6 +216,9 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 
 .session-body { flex: 1; display: flex; min-height: 0; }
 .chat-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+/* 会话详情加载失败（LB-013）：错误态 + 重试占住会话体，不渲染空的聊天流/右栏 */
+.session-load-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 32px 12px; text-align: center; overflow-wrap: break-word; }
 
 /* ---------------- 聊天流 ---------------- */
 .chat-stream { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 28px 24px; display: flex;
@@ -753,10 +761,12 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   display: flex; align-items: center; gap: 6px;
 }
 .props-section .setting-row { margin: 8px 0; }
-/* PP-1：参数行——label 固定窄列、输入弹性、单行不换行（hint 进 placeholder） */
+/* PP-1：参数行——label 固定窄列、输入弹性、单行不换行（hint 进 placeholder）
+   选择器带 .setting-row 抬到 (0,2,1)：下方 `.setting-row input{min-width:220px}` 与源码序在本规则之后，
+   平手时压掉 min-width:0 → 输入撑到 220px，有覆盖值时 ↺ 恢复按钮被顶出面板（LB-001）。 */
 .props-param { flex-wrap: nowrap !important; gap: 6px !important; }
 .props-k { width: 64px; flex-shrink: 0; font-size: var(--fs-sm); color: var(--text-dim); }
-.props-param input, .props-param select { flex: 1; min-width: 0; width: auto; }
+.setting-row.props-param input, .setting-row.props-param select { flex: 1; min-width: 0; width: auto; }
 /* PP-5：kv 值可复制（长标识 hover 提示） */
 .kv code.copyable { cursor: copy; }
 .kv code.copyable:hover { color: var(--accent2); }
@@ -986,6 +996,12 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 2px 5px; margin-right: 6px;
   vertical-align: 1px; flex-shrink: 0; }
 .sk-foot { display: flex; justify-content: space-between; align-items: center; }
+/* LB-040：模板库卡底部行（「建议档」文案 + 「一键启用」）此前两项都可被压缩折行——
+   「日程提醒」卡带「缺：…」提示时实证两行、其余 4 卡单行。行不换行，文案单行省略，
+   按钮不收缩（只挂模板库卡：SchedulePanel 的 .sk-foot.tpl-foot） */
+.sk-foot.tpl-foot { flex-wrap: nowrap; }
+.sk-foot.tpl-foot .sk-time { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-foot.tpl-foot .btn { flex: none; white-space: nowrap; }
 .sk-time { font-size: var(--fs-sm); color: var(--text-dim); }
 .sk-actions { display: flex; gap: 12px; }
 .danger-link { color: var(--red) !important; }
@@ -2206,12 +2222,14 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 }
 .res-secret-chip:hover { filter: brightness(1.15); }
 .res-actions { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
-.res-actions .res-btn {
+/* LB-037：.res-btn 样式此前只在 .res-actions 作用域内定义，而渠道卡「探测 getMe」
+   （ChannelsCard）落在 .setting-row 里 → 浏览器原生按钮外观。作用域放宽到任意容器 */
+.res-btn {
   font-size: var(--fs-sm); padding: 3px 10px; border-radius: var(--radius-xs); cursor: pointer;
   border: 1px solid var(--border); background: var(--bg3); color: var(--text-dim);
 }
-.res-actions .res-btn:hover { color: var(--accent); border-color: var(--accent); }
-.res-actions .res-btn:disabled { opacity: .5; cursor: default; }
+.res-btn:hover { color: var(--accent); border-color: var(--accent); }
+.res-btn:disabled { opacity: .5; cursor: default; }
 .res-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .res-toolbar .spacer { flex: 1; }
 .res-search {
