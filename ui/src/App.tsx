@@ -7,6 +7,8 @@ import SessionView from './components/SessionView';
 import AdminPanel from './components/AdminPanel';
 import type { AdminTab } from './components/AdminPanel';
 import OrgPage from './components/OrgPage';
+import HomePage from './components/HomePage';
+import { confirmLeaveHome } from './stores/home';
 import Toasts from './components/Toasts';
 import ConfirmDialog from './components/ConfirmDialog';   // BD-2：全局确认框（askConfirm 驱动）
 import TokenGate from './components/TokenGate';
@@ -33,6 +35,7 @@ export default function App() {
   // #/cost 为旧深链兼容（等同 #/admin/cost）
   const admin = hash.startsWith('#/admin') || hash.startsWith('#/cost');
   const org = hash.startsWith('#/org');   // DW-3：组织架构页（数字员工）
+  const home = hash === '#/home';         // v0.9.12：首页（可自定义 widget 看板）
   const path = hash.split('?')[0];
   const adminTab: AdminTab | undefined =
     path.startsWith('#/admin/tasks') ? 'tasks'
@@ -56,6 +59,9 @@ export default function App() {
     ? new URLSearchParams(hash.split('?')[1] ?? '').get('sid') ?? undefined
     : undefined;
   const [navOpen, setNavOpen] = useState(false);   // 移动端侧栏抽屉（桌面常显不受影响）
+  // v0.9.12：离开首页（rail 首页再点 / 管理页 / 组织页 / 定时页）有未保存布局改动先问一句（confirmLeaveHome 单点；
+  // 侧栏点会话清 hash 走 Sidebar 的 beforeLeaveOverlay）。取消 → 不动。
+  const go = async (h: string) => { if (await confirmLeaveHome(home)) setHash(h); };
 
   // PERF-1：轮询降频——可见 10s / 失焦暂停 / 回焦立即补一次（此前固定
   // 5s 无脑轮询，列表接口 N+1 时代是持续写锁压力的放大器）
@@ -179,33 +185,39 @@ export default function App() {
       {navOpen && <div className="scrim nav" onClick={() => setNavOpen(false)} />}
       <div className="nav-col">
         <IconRail
+          onHome={() => { setNavOpen(false); void go(home ? '' : '#/home'); }}
+          homeActive={home}
           onAdmin={tab => {
             setNavOpen(false);
             // AC-3.2：统一语义——已在管理页（任意子 tab）点击=退出；不在=进入（tab 参数仅入口快捷）
-            setHash(admin ? '' : (tab === 'cost' ? '#/admin/cost' : '#/admin'));
+            void go(admin ? '' : (tab === 'cost' ? '#/admin/cost' : '#/admin'));
           }}
           adminActive={admin}
-          onOrg={() => { setNavOpen(false); setHash(org ? '' : '#/org'); }}
+          onOrg={() => { setNavOpen(false); void go(org ? '' : '#/org'); }}
           orgActive={org}
           // 定时任务直达（rail 归档下方）：已在定时页点击=收起，否则进入既有定时页。
           // adminTab 跟得上 tab 内切换——AdminPanel 切 tab 后补发 hashchange
           onSchedules={() => {
             setNavOpen(false);
-            setHash(adminTab === 'schedules' ? '' : '#/admin/schedules');
+            void go(adminTab === 'schedules' ? '' : '#/admin/schedules');
           }}
           schedulesActive={admin && adminTab === 'schedules'} />
         <Sidebar
           onNew={() => void quickNew()}
           onAdmin={tab => {
             setNavOpen(false);
-            setHash(admin ? '' : (tab === 'cost' ? '#/admin/cost' : '#/admin'));
+            void go(admin ? '' : (tab === 'cost' ? '#/admin/cost' : '#/admin'));
           }}
           onNav={() => setNavOpen(false)}
-          adminActive={admin} />
+          // 首页在场时侧栏同管理页语义：点会话即清 hash 离开首页、不高亮当前会话；有未保存改动先问
+          beforeLeaveOverlay={() => confirmLeaveHome(home)}
+          adminActive={admin || home} />
       </div>
       <main className="main">
         {org
           ? <OrgPage onClose={() => setHash('')} />
+          : home
+          ? <HomePage onNew={() => void quickNew()} onMenu={() => setNavOpen(true)} />
           : admin
           ? <AdminPanel onClose={() => { setHash(''); void loadMeta(); }}
               initialTab={adminTab} filterSid={filterSid}

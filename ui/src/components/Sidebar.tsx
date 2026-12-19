@@ -91,9 +91,11 @@ function spaceMeta(activeSpace: string, categories: CategoryInfo[]): {
   return { title: '最近', sub: '全部进行中的任务与项目' };
 }
 
-export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
+export default function Sidebar({ onNew, onAdmin, onNav, adminActive, beforeLeaveOverlay }: {
   onNew: () => void; onAdmin: (tab?: 'cost') => void;
   onNav?: () => void; adminActive?: boolean;
+  /** 离开覆盖页（管理页 / 首页）前的守卫：返回 false 则不离开（v0.9.12 首页未保存改动） */
+  beforeLeaveOverlay?: () => Promise<boolean>;
 }) {
   // 字段级订阅（整店订阅会在 live delta 风暴下全列表重渲染）
   const sessions = useStore(s => s.sessions);
@@ -114,6 +116,8 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const [q, setQ] = useState('');
+  // 自动填充修复②：readOnly 直到用户点进来（pointerdown/focus 翻成可输入）
+  const [searchLive, setSearchLive] = useState(false);
   const [newProj, setNewProj] = useState(false);
   const [projTitle, setProjTitle] = useState('');
 
@@ -194,11 +198,18 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
     : [];
   const searching = query.length > 0;
   const overlay = !!adminActive;
+  // 清 hash 离开覆盖页前的守卫（首页有未保存改动时问一句）；返回 false = 用户取消
+  const leaveOverlay = async (): Promise<boolean> => {
+    if (!overlay) return true;
+    if (beforeLeaveOverlay && !(await beforeLeaveOverlay())) return false;
+    location.hash = '';
+    return true;
+  };
 
-  // 点会话即离开管理页（清 hash 回到聊天视图）；移动端顺带收抽屉
-  const openAndLeaveAdmin = (sid: string) => {
+  // 点会话即离开管理页/首页（清 hash 回到聊天视图）；移动端顺带收抽屉
+  const openAndLeaveAdmin = async (sid: string) => {
     onNav?.();
-    if (overlay) location.hash = '';
+    if (!(await leaveOverlay())) return;
     void openSession(sid);
   };
 
@@ -207,7 +218,7 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
     try {
       const s = await useStore.getState().createSession(
         cat ? { category_id: cat.id } : {});
-      if (overlay) location.hash = '';
+      if (!(await leaveOverlay())) return;
       void useStore.getState().openSession(s.id);
     } catch (e) {
       toast(`新建任务失败：${e instanceof Error ? e.message : e}`, false);
@@ -228,7 +239,8 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
         kids={(archived ? archivedByProject.get(r.p.id) : byProject.get(r.p.id)) ?? []}
         collapsed={archivedByProject.has(r.p.id) && archived ? true : undefined}
         onToggle={() => {}}
-        onOpen={openAndLeaveAdmin} currentSid={currentSid} overlay={overlay} archived={archived} hideCatId={cat?.id} />;
+        onOpen={openAndLeaveAdmin} currentSid={currentSid} overlay={overlay} archived={archived} hideCatId={cat?.id}
+        beforeLeave={leaveOverlay} />;
 
   return (
     <aside className="sidebar">
@@ -265,11 +277,27 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
                  }} />
         )}
       </div>
-      {/* type=search+name 语义化：Chrome 凭据填充把 search 框排除在用户名
-          候选外（autocomplete=off 对已保存密码无效——Chromium 既定策略） */}
-      <div className="sidebar-search">
+      {/* 搜索框曾触发浏览器密码自动填充（用户 12-19 15:1x 报障）。旧注释假设「Chrome 把 search 框
+          排除在用户名候选外」不成立：Chromium 把 type=search 也算文本类输入；登录后登录门已卸载，
+          页面只剩它一个文本类输入 → 被当成「仅用户名表单」，站点有已存凭据时聚焦就弹账号/密码建议，
+          autocomplete=off 对密码管理器无效是 Chromium 既定策略（iOS Safari 同理）。三层修法：
+          ① 诱饵登录表单：密码管理器以 <form> 为聚类单位，一对 username/current-password 把凭据
+             绑定进这个表单，不再溢出到页面其它输入；不可见但不用 display:none / readonly（解析器会忽略）；
+          ② 搜索框挂载时 readOnly，pointerdown（先于 focus）摘掉——挡「页面加载即自动填充」，
+             iOS 上 readOnly 不弹键盘所以要在 focus 前翻；补 search 语义与无障碍属性；
+          ③ 第三方密码管理器忽略属性（LastPass / 1Password / Bitwarden）。 */}
+      <form className="pw-decoy" aria-hidden="true" tabIndex={-1} autoComplete="on">
+        <input type="text" name="decoy-user" autoComplete="username" tabIndex={-1} readOnly={false} />
+        <input type="password" name="decoy-pass" autoComplete="current-password" tabIndex={-1} readOnly={false} />
+      </form>
+      <div className="sidebar-search" role="search">
         <input type="search" name="search" value={q} placeholder="搜索任务…" maxLength={80}
-          autoComplete="off" enterKeyHint="search"
+          autoComplete="off" enterKeyHint="search" inputMode="search" autoCapitalize="off" spellCheck={false}
+          role="searchbox" aria-label="搜索任务"
+          data-lpignore="true" data-1p-ignore data-bwignore
+          readOnly={!searchLive}
+          onPointerDown={() => setSearchLive(true)}
+          onFocus={() => setSearchLive(true)}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Escape') setQ(''); }} />
         {q && <button type="button" className="search-clear" title="清空"
@@ -325,7 +353,8 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive }: {
 
 /** 项目组行：折叠箭头 + 标题 + 计数 + 「…」菜单（子任务/改名/移动/归档）。
  *  子任务行缩进渲染在组内；归档项目在归档分区成组展示。 */
-function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpen, currentSid, overlay, archived = false, hideCatId }: {
+function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpen, currentSid, overlay, archived = false, hideCatId, beforeLeave }: {
+  beforeLeave?: () => Promise<boolean>;
   project: ProjectInfo; kids: any[];
   collapsed?: boolean; onToggle: () => void;
   onOpen: (sid: string) => void; currentSid: string | null; overlay: boolean;
@@ -373,7 +402,7 @@ function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpe
     setBusy(true);
     try {
       const s = await createSubtask(project.id);
-      if (overlay) location.hash = '';
+      if (overlay && beforeLeave && !(await beforeLeave())) return;
       void useStore.getState().openSession(s.id);
     } catch (e) {
       toast(`新建任务失败：${e instanceof Error ? e.message : e}`, false);

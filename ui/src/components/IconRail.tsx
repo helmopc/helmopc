@@ -9,12 +9,14 @@ import CategoryIcon, { BUILTIN_ICONS } from './CategoryIcon';
 import CategoryEditor from './CategoryEditor';
 import PopupMenu from './Menu';
 import type { MenuEntry } from './Menu';
-import { Settings, Plus, Pencil, Trash, Archive, Star, Clock, Pin, Users, CalendarClock } from './icons';
+import { Settings, Plus, Pencil, Trash, Archive, Star, Clock, Pin, Users, CalendarClock, Home } from './icons';
 import { api } from '../api/client';
 import { askConfirm } from '../stores/confirm';
 
-export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSchedules, schedulesActive }: {
+export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSchedules, schedulesActive, onHome, homeActive }: {
   onAdmin: (tab?: 'cost') => void; adminActive?: boolean;
+  /** 首页直达（v0.9.12）：在「最近」之上；已在首页点击=收起回会话页（与定时任务/组织页同款语义） */
+  onHome?: () => void; homeActive?: boolean;
   onOrg?: () => void; orgActive?: boolean;
   /** 定时任务直达（2026-12-13：入口原在管理中心二级 tab，太深）——链到既有定时页 */
   onSchedules?: () => void; schedulesActive?: boolean;
@@ -63,6 +65,9 @@ export default function IconRail({ onAdmin, adminActive, onOrg, orgActive, onSch
         <img src="/icons/apple-touch-icon.png?v=20251218" alt="HelmOPC" />
       </div>
       <div className="rail-spaces">
+        <RailBtn iconKey="home" title="首页" Icon={Home}
+          active={!!homeActive}
+          onClick={() => onHome?.()} />
         <RailBtn iconKey="recent" title="最近" Icon={BUILTIN_ICONS.recent ?? Clock}
           active={activeSpace === 'recent'} dot={runningSessions.some(
             s => !s.pinned && !s.starred && !s.category_id && !s.project_id)}
