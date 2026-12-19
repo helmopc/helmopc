@@ -41,6 +41,11 @@ function scopeArtifacts(
 
 const OPEN_STATES = new Set(['todo', 'doing', 'review', 'blocked']);
 
+/** 401 判定：api() 已派发 wd-unauthorized 交登录门兜底——不算「加载失败」
+ *  （口径同 SecurityPanel / anon-401）。api() 抛的 Error message 形如「401：…」。 */
+const isUnauthorized = (e: unknown): boolean =>
+  e instanceof Error && /^401\b/.test(e.message);
+
 export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) => void }) {
   // tab 状态在 store：侧边栏「属性」入口要能从外部切过来
   const tab = useStore(s => s.rightTab);
@@ -85,6 +90,9 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
   }, [currentSid, sessInfo?.profile, teamTabOpen]);
   const scope = useStore(s => s.artifactScope);
   const [tree, setTree] = useState<{ path: string; dir: boolean; size: number | null }[]>([]);
+  // 文件树加载失败（LB-030）：非 401 失败置错误态——此前 catch 一律当「会话切换
+  // 竞态」吞掉，tree 失败时工作区 tab 整块空白
+  const [treeErr, setTreeErr] = useState('');
 
   // 文件管理写操作（编辑/新建/删除/重命名/上传）后的即时刷新通道：
   // 服务端写面已失效树缓存，这里主动重取（不等 8s 轮询）。
@@ -93,7 +101,11 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
     try {
       const d = await api<{ tree: typeof tree }>(`/api/sessions/${encodeURIComponent(currentSid)}/tree`);
       setTree(d.tree);
-    } catch { /* 会话切换竞态 */ }
+      setTreeErr('');
+    } catch (e) {
+      // 已切走会话的迟到失败静默（竞态不是错误）；401 交登录门；其余置错误态
+      if (useStore.getState().currentSid === currentSid && !isUnauthorized(e)) setTreeErr(String(e));
+    }
   }, [currentSid]);
 
   useEffect(() => {
@@ -102,8 +114,11 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
     const load = async () => {
       try {
         const d = await api<{ tree: typeof tree }>(`/api/sessions/${encodeURIComponent(currentSid)}/tree`);
-        if (!stop) setTree(d.tree);
-      } catch { /* 会话切换竞态 */ }
+        if (!stop) { setTree(d.tree); setTreeErr(''); }
+      } catch (e) {
+        // stop=已切走会话（竞态，静默）；401 交登录门；其余置错误态
+        if (!stop && !isUnauthorized(e)) setTreeErr(String(e));
+      }
     };
     void load();
     const t = setInterval(load, 8000);
@@ -129,7 +144,7 @@ export default function RightPanel({ onOpenFile }: { onOpenFile: (path: string) 
         {tab === 'properties' && <PropertiesPanel />}
         {tab !== 'properties' && <ScopeFilterRow />}
         {tab === 'artifacts' && <ArtifactsTab onOpenFile={onOpenFile} />}
-        {tab === 'files' && <WorkspaceTab tree={tree} onOpenFile={onOpenFile} refresh={refreshTree} />}
+        {tab === 'files' && <WorkspaceTab tree={tree} treeErr={treeErr} onOpenFile={onOpenFile} refresh={refreshTree} />}
         {tab === 'team' && (currentSid
           ? <TeamBoard sid={currentSid} profile={sessInfo?.profile || ''} onOpenCount={setTeamOpen} />
           : <div className="tb-empty">选择一个会话</div>)}
@@ -443,8 +458,9 @@ const EDITABLE_EXTS = new Set(['md', 'txt', 'json', 'csv', 'tsv', 'py', 'js', 't
   'jsx', 'css', 'html', 'htm', 'xml', 'yaml', 'yml', 'sh', 'log', 'ini', 'toml',
   'env', 'conf', 'sql', 'svg', 'lock', 'example']);
 
-function FilesTab({ tree, onOpenFile, refresh }: {
+function FilesTab({ tree, err, onOpenFile, refresh }: {
   tree: { path: string; dir: boolean; size: number | null }[];
+  err: string;
   onOpenFile: (path: string) => void;
   refresh: () => void;
 }) {
@@ -579,11 +595,20 @@ function FilesTab({ tree, onOpenFile, refresh }: {
           <button className="btn xs primary" disabled={busy} onClick={() => void createFile()}>建</button>
         </div>
       )}
-      <div className="file-tree">
-        {nodes.map(n => <FileNode key={n.path} node={n} depth={0} onOpen={onOpenFile} {...acts} />)}
-      </div>
-      {nodes.length === 0 && scope != null && (
-        <div className="panel-empty">该筛选条件下工作区暂无文件</div>
+      {err ? (
+        // 加载失败：红字 + 重试（重拉 tree）——不得落空白 / 空态（LB-030）
+        <div className="admin-msg err">文件树加载失败：{err}
+          <button className="link" style={{ marginLeft: 8 }} onClick={() => void refresh()}>重试</button>
+        </div>
+      ) : (
+        <>
+          <div className="file-tree">
+            {nodes.map(n => <FileNode key={n.path} node={n} depth={0} onOpen={onOpenFile} {...acts} />)}
+          </div>
+          {nodes.length === 0 && scope != null && (
+            <div className="panel-empty">该筛选条件下工作区暂无文件</div>
+          )}
+        </>
       )}
       {edit && (
         <div className="ws-editor">
@@ -606,8 +631,9 @@ function FilesTab({ tree, onOpenFile, refresh }: {
 
 /** 工作区 tab：三子 tab（文件/记忆/历史）——记忆=本工作区项目记忆域，
  * 历史=文件快照（可回滚）。子 tab 本地态，切会话不重置（无跨会话一致性风险）。 */
-function WorkspaceTab({ tree, onOpenFile, refresh }: {
+function WorkspaceTab({ tree, treeErr, onOpenFile, refresh }: {
   tree: { path: string; dir: boolean; size: number | null }[];
+  treeErr: string;
   onOpenFile: (path: string) => void;
   refresh: () => void;
 }) {
@@ -622,7 +648,7 @@ function WorkspaceTab({ tree, onOpenFile, refresh }: {
           </button>
         ))}
       </div>
-      {sub === 'files' && <FilesTab tree={tree} onOpenFile={onOpenFile} refresh={refresh} />}
+      {sub === 'files' && <FilesTab tree={tree} err={treeErr} onOpenFile={onOpenFile} refresh={refresh} />}
       {sub === 'memory' && <WorkspaceMemory />}
       {sub === 'history' && <SnapshotList />}
     </div>
@@ -643,6 +669,8 @@ function WorkspaceMemory() {
   const [summary, setSummary] = useState('');
   const [content, setContent] = useState('');
   const [err, setErr] = useState('');
+  // 列表加载失败（LB-031）：非 401 失败置错误态——此前 catch 落 [] 伪装「暂无记忆」
+  const [loadErr, setLoadErr] = useState('');
 
   const reload = async () => {
     if (!sid) return;
@@ -651,7 +679,12 @@ function WorkspaceMemory() {
         `/api/sessions/${encodeURIComponent(sid)}/memory`);
       setDomain(d.domain);
       setEntries([...d.entries].reverse());   // 新在前
-    } catch { setEntries([]); }
+      setLoadErr('');
+    } catch (e) {
+      // 已切走会话的迟到失败静默；401 交登录门；其余置错误态（不落空态）
+      if (useStore.getState().currentSid !== sid || isUnauthorized(e)) return;
+      setLoadErr(String(e));
+    }
   };
   useEffect(() => { setOpen(null); void reload(); }, [sid]);
 
@@ -695,6 +728,12 @@ function WorkspaceMemory() {
           {err && <div className="admin-err">{err}</div>}
         </div>
       )}
+      {loadErr ? (
+        // 加载失败：红字 + 重试——不得伪装成「（暂无记忆…）」空态（LB-031）
+        <div className="admin-msg err">记忆加载失败：{loadErr}
+          <button className="link" style={{ marginLeft: 8 }} onClick={() => void reload()}>重试</button>
+        </div>
+      ) : (
       <div className="admin-list">
         {entries.map(e => (
           <div key={e.id} className={`hub-card slim${open?.id === e.id ? ' on' : ''}`}>
@@ -723,6 +762,7 @@ function WorkspaceMemory() {
           <div className="panel-empty">（暂无记忆——本工作区会话沉淀的
             项目事实/教训会出现在这里；首次写入自动建域）</div>)}
       </div>
+      )}
     </div>
   );
 }
@@ -734,19 +774,33 @@ function SnapshotList() {
   const sid = useStore(s => s.currentSid);
   const [snaps, setSnaps] = useState<Snap[]>([]);
   const [busy, setBusy] = useState('');
+  // 清单加载失败（LB-032）：非 401 失败置错误态——此前 catch 落 [] 伪装「暂无快照」
+  const [loadErr, setLoadErr] = useState('');
   const reload = async () => {
     if (!sid) return;
     try {
       const d = await api<{ snapshots: Snap[] }>(
         `/api/sessions/${encodeURIComponent(sid)}/snapshots`);
       setSnaps(d.snapshots ?? []);
-    } catch { setSnaps([]); }
+      setLoadErr('');
+    } catch (e) {
+      // 已切走会话的迟到失败静默；401 交登录门；其余置错误态（不落空态）
+      if (useStore.getState().currentSid !== sid || isUnauthorized(e)) return;
+      setLoadErr(String(e));
+    }
   };
   useEffect(() => { void reload(); }, [sid]);
   if (!sid) return <div className="panel-empty">未选中会话</div>;
   return (
     <div className="ws-snaps">
       <div className="files-hint muted">每次文件改动的快照点；回滚会恢复当时的工作区文件</div>
+      {loadErr ? (
+        // 加载失败：红字 + 重试——不得伪装成「（暂无快照…）」空态（LB-032）
+        <div className="admin-msg err">快照加载失败：{loadErr}
+          <button className="link" style={{ marginLeft: 8 }} onClick={() => void reload()}>重试</button>
+        </div>
+      ) : (
+        <>
       {snaps.map(sp => (
         <div key={sp.point} className="hub-card slim">
           <div className="mono" style={{ fontSize: 'var(--fs-sm)' }}>{sp.point}</div>
@@ -768,6 +822,8 @@ function SnapshotList() {
         </div>
       ))}
       {!snaps.length && <div className="panel-empty">（暂无快照——文件改动后自动生成）</div>}
+        </>
+      )}
     </div>
   );
 }
