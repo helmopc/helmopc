@@ -11,6 +11,25 @@ router = APIRouter(prefix="/api")
 
 from ._common import _DL_HEADERS, _get_session_or_404
 
+_ARTIFACT_NOT_FOUND = "artifact not found"
+
+
+def _artifact_or_404(aid: int) -> dict:
+    """按 id 取产物并过属主门（LB-048）：产物的属主=所属会话的属主
+    （_get_session_or_404 单点：cookie 用户访问他人会话=404；token/宽限
+    通道与 admin 放行）。非属主与不存在同一句 404「artifact not found」——
+    属主门文案带 sid，原样抛出会泄漏会话 id 与存在性。"""
+    a = art.get_artifact(aid)
+    if a is None:
+        raise HTTPException(404, _ARTIFACT_NOT_FOUND)
+    try:
+        _get_session_or_404(a["session_id"])
+    except HTTPException as e:
+        if e.status_code != 404:
+            raise
+        raise HTTPException(404, _ARTIFACT_NOT_FOUND) from None
+    return a
+
 
 @router.get("/sessions/{sid}/artifacts")
 def get_artifacts(sid: str):
@@ -48,9 +67,7 @@ def post_export(sid: str, body: dict):
     return out
 @router.get("/artifacts/{aid}/download")
 def download_artifact(aid: int):
-    a = art.get_artifact(aid)
-    if a is None:
-        raise HTTPException(404, "artifact not found")
+    a = _artifact_or_404(aid)
     p = art.safe_resolve(ws_mod.ws_of(a["session_id"]), a["path"])
     if p is None:
         raise HTTPException(404, "file missing")
@@ -58,9 +75,7 @@ def download_artifact(aid: int):
                         headers={"Cache-Control": "no-store", **_DL_HEADERS})
 @router.get("/artifacts/{aid}/preview")
 def preview_artifact(aid: int):
-    a = art.get_artifact(aid)
-    if a is None:
-        raise HTTPException(404, "artifact not found")
+    a = _artifact_or_404(aid)
     p = art.safe_resolve(ws_mod.ws_of(a["session_id"]), a["path"])
     if p is None:
         raise HTTPException(404, "file missing")

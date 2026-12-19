@@ -16,11 +16,11 @@ docstring（security/userauth.py、api/routes/_common.py、integrations/share.py
    只读、URL 即凭证」：B 的会话与未登录上下文都能看到该产物；B 不能对 A
    的会话铸造（404）→ 删除 shares 行即吊销：B/匿名再开 404；重铸得新 token。
 ③ 审批越权：B（非属主 role=user）decide A 的审批 → 404 且仍 pending；
-   B 不能在 A 的会话上发起审批（404）；B 读 A 的审批详情 → 404（main 上
-   200 泄 sid/summary = LB-049，钉 xfail strict，修好后 XPASS 自动暴露）。
+   B 不能在 A 的会话上发起审批（404）；B 读 A 的审批详情 → 404（修前
+   200 泄 sid/summary = LB-049，night/20261219-owner-gate 修：status 过属主门）。
 ④ 会话可见性：B 读 A 的会话详情/timeline/approvals/artifacts → 404（不暴露
    存在性）；B 的会话列表不含 A 的会话；B 按 id 下载/预览 A 的产物 → 404
-   （main 上 200 = LB-048，钉 xfail strict）。
+   （修前 200 = LB-048，night/20261219-owner-gate 修：download/preview 过属主门）。
 ⑤ 属主裁决：A decide → approved + 注码；consume(码) → executed；错码/重复
    consume 拒。B 自己的审批 B 可读（自己的）。
 ⑥ 部门可见性：部门/数字员工「全局共享」（ATTACK_SURFACE 口径）——A 建的
@@ -341,7 +341,6 @@ async def test_04_b_cannot_read_a_session(server_url):
         await b.aclose()
 
 
-@pytest.mark.xfail(strict=True, reason="LB-048 普通用户按产物 id 可下载/预览他人产物（artifacts.py 无属主门）")
 async def test_05_b_cannot_download_a_artifact_by_id(server_url):
     """ATTACK_SURFACE：产物/文件域按 owner_id 收口，越权一律 404。产物 id 是
     自增整数——若按 id 可直接下载他人产物，等于产物域没有属主门。"""
@@ -360,7 +359,6 @@ async def test_05_b_cannot_download_a_artifact_by_id(server_url):
         await b.aclose()
 
 
-@pytest.mark.xfail(strict=True, reason="LB-049 审批详情 GET /api/approvals/{aid} 无属主检查，非属主可读 sid/summary")
 async def test_06_b_cannot_read_a_approval_detail(server_url):
     """decide 对非属主 404「不暴露存在性」——详情端点若对同一人 200 并回
     sid/summary，存在性与会话 id 就从旁路泄出去了。口径：userauth.py 模块

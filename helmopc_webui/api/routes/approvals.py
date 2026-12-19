@@ -33,6 +33,33 @@ async def _inject_confirm_code(sid: str, aid: int, code: str,
         return False
 
 
+_APPROVAL_NOT_FOUND = "approval not found: {aid}"
+
+
+def _approval_visible_or_404(aid: int) -> str:
+    """审批属主门（裁决 decide 与详情 status 共用）→ 返回审批所属 sid。
+
+    多用户批2：裁决权/可见性=会话属主；越权与不存在同一句 404（不暴露
+    存在性，文案不回 sid）；admin 全见；token/宽限通道（current_user()
+    为 None）放行——CLI 与渠道线程兼容。LB-049：此前只有 decide 带这段
+    判定，详情端点直接 approve.status(aid)，非属主可读他人审批的 sid/summary。
+    """
+    from ...security import approve as approve_mod
+    from ...security import userauth as _ua
+    try:
+        sid = str(approve_mod.status(aid)["sid"])
+    except LookupError:
+        raise HTTPException(404, _APPROVAL_NOT_FOUND.format(aid=aid)) from None
+    # 注意 _u 是 sqlite3.Row（session_user fetchone），无 .get——下标访问
+    _u = _ua.current_user()
+    if _u is not None and _u["role"] != "admin":
+        with db_mod.conn() as _c:
+            _sess = db_mod.get_session(_c, sid)
+        if _sess is None or not _ua.owner_ok(_sess, _u):
+            raise HTTPException(404, _APPROVAL_NOT_FOUND.format(aid=aid))
+    return sid
+
+
 @router.post("/approvals/{aid}/decide")
 async def decide_approval(aid: int, body: dict):
     """用户裁决（token 面）：{approve: bool}。批准响应携带一次性明文码。
@@ -49,24 +76,17 @@ async def decide_approval(aid: int, body: dict):
     from ...security import approve as approve_mod
     from ...security import userauth as _ua
     # 多用户批2：裁决权=会话属主（越权=404 不暴露存在性；token/宽限通道
-    # user=None 放行——CLI 与渠道线程兼容）
+    # user=None 放行——CLI 与渠道线程兼容）——判定在 _approval_visible_or_404
+    # 里，与详情端点共用（LB-049）
     _u = _ua.current_user()
     # 注意 _u 是 sqlite3.Row（session_user fetchone），无 .get——下标访问
     _is_admin = _u is not None and _u["role"] == "admin"
-    if _u is not None and not _is_admin:
-        try:
-            _sid = approve_mod.status(aid)["sid"]
-        except LookupError as e:
-            raise HTTPException(404, str(e))
-        with db_mod.conn() as _c:
-            _sess = db_mod.get_session(_c, _sid)
-        if _sess is None or not _ua.owner_ok(_sess, _u):
-            raise HTTPException(404, f"approval not found: {aid}")
+    _approval_visible_or_404(aid)
     try:
         out = approve_mod.decide(aid, bool(body.get("approve")),
                                  by="admin" if _is_admin else "user")
-    except LookupError as e:
-        raise HTTPException(404, str(e))
+    except LookupError:
+        raise HTTPException(404, _APPROVAL_NOT_FOUND.format(aid=aid)) from None
     injected = False
     if out.get("ok"):
         st = approve_mod.status(aid)
@@ -79,10 +99,11 @@ async def decide_approval(aid: int, body: dict):
 @router.get("/approvals/{aid}")
 def approval_status(aid: int):
     from ...security import approve as approve_mod
+    _approval_visible_or_404(aid)
     try:
         return approve_mod.status(aid)
-    except LookupError as e:
-        raise HTTPException(404, str(e))
+    except LookupError:
+        raise HTTPException(404, _APPROVAL_NOT_FOUND.format(aid=aid)) from None
 @router.post("/approvals/consume")
 def consume_approval(body: dict):
     """CLI 执行前验证（token 面）：{sid, action_type, params, confirm_code}。"""
