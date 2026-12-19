@@ -43,6 +43,19 @@ const fmtUptime = (s: number) => {
   return d > 0 ? `${d} 天 ${h} 时` : h > 0 ? `${h} 时 ${m} 分` : `${m} 分`;
 };
 
+/** 构建时间：服务端 UTC ISO 串（如 2026-12-18T20:41:19+00:00）→ 浏览器本地时间
+ *  YYYY-MM-DD HH:mm:ss（LB-041：此前表格直出原串带 T、KPI 卡 slice 把 UTC 当本地）。
+ *  与 fix-utc-time-display 分支 admin/shared 的 fmtLocalTime 同实现——该分支未合入，
+ *  合并时可统一过去。解析失败 → 原串；空 → ''（调用方自决占位）。 */
+const fmtBuildTime = (iso: string | null | undefined): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} `
+    + `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
 export default function SystemTab() {
   const [data, setData] = useState<SystemInfo | null>(null);
   const [engines, setEngines] = useState<Record<string, EngineState> | null>(null);
@@ -108,7 +121,7 @@ export default function SystemTab() {
             <div className="kpi-num">{data.version.running.version || '未知'}</div>
             <div className="kpi-sub">运行版本{data.version.running.source === 'repo' ? '（开发仓 · 包版本）' : ''}</div>
             {data.version.running.git_sha &&
-              <div className="kpi-sub">{data.version.running.git_sha.slice(0, 10)} · {data.version.running.built_at?.slice(0, 19)}</div>}
+              <div className="kpi-sub">{data.version.running.git_sha.slice(0, 10)} · {fmtBuildTime(data.version.running.built_at)}</div>}
           </div>
           <div className="kpi-card">
             <div className="kpi-num">{data.runtime.uptime_s != null ? fmtUptime(data.runtime.uptime_s) : '未知'}</div>
@@ -157,7 +170,7 @@ export default function SystemTab() {
                       <tr key={r.version}>
                         <td className="mono-cell">{r.version}</td>
                         <td className="mono-cell dim">{r.git_sha || '-'}</td>
-                        <td className="mono-cell dim">{r.built_at || '-'}</td>
+                        <td className="mono-cell dim">{fmtBuildTime(r.built_at) || '-'}</td>
                         <td>{r.current && <span className="chip on">current</span>}
                             {r.previous && <span className="chip">previous</span>}
                             {!r.current && !r.previous && '-'}</td>

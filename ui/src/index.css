@@ -207,6 +207,8 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .profile-select { background: var(--bg3); color: var(--text-dim); border: 1px solid var(--border);
   border-radius: 999px; padding: 4px 10px; font-size: var(--fs-md); cursor: pointer; outline: none; }
 .head-right { display: flex; align-items: center; gap: 14px; font-size: var(--fs-md); color: var(--text-dim); }
+/* LB-038：窄屏「自动续跑」「工作区」标签不逐字折行——按钮不收缩，宽度由左侧标题（省略号）让位 */
+.head-right .btn { white-space: nowrap; flex: none; }
 .conn { width: 8px; height: 8px; border-radius: 999px; background: var(--red); flex: none; }
 .conn.ok { background: var(--green); }
 .badge.run { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green);
@@ -988,6 +990,12 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 2px 5px; margin-right: 6px;
   vertical-align: 1px; flex-shrink: 0; }
 .sk-foot { display: flex; justify-content: space-between; align-items: center; }
+/* LB-040：模板库卡底部行（「建议档」文案 + 「一键启用」）此前两项都可被压缩折行——
+   「日程提醒」卡带「缺：…」提示时实证两行、其余 4 卡单行。行不换行，文案单行省略，
+   按钮不收缩（只挂模板库卡：SchedulePanel 的 .sk-foot.tpl-foot） */
+.sk-foot.tpl-foot { flex-wrap: nowrap; }
+.sk-foot.tpl-foot .sk-time { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-foot.tpl-foot .btn { flex: none; white-space: nowrap; }
 .sk-time { font-size: var(--fs-sm); color: var(--text-dim); }
 .sk-actions { display: flex; gap: 12px; }
 .danger-link { color: var(--red) !important; }
@@ -2206,12 +2214,14 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 }
 .res-secret-chip:hover { filter: brightness(1.15); }
 .res-actions { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
-.res-actions .res-btn {
+/* LB-037：.res-btn 样式此前只在 .res-actions 作用域内定义，而渠道卡「探测 getMe」
+   （ChannelsCard）落在 .setting-row 里 → 浏览器原生按钮外观。作用域放宽到任意容器 */
+.res-btn {
   font-size: var(--fs-sm); padding: 3px 10px; border-radius: var(--radius-xs); cursor: pointer;
   border: 1px solid var(--border); background: var(--bg3); color: var(--text-dim);
 }
-.res-actions .res-btn:hover { color: var(--accent); border-color: var(--accent); }
-.res-actions .res-btn:disabled { opacity: .5; cursor: default; }
+.res-btn:hover { color: var(--accent); border-color: var(--accent); }
+.res-btn:disabled { opacity: .5; cursor: default; }
 .res-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .res-toolbar .spacer { flex: 1; }
 .res-search {

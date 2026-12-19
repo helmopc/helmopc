@@ -771,7 +771,8 @@ export function RoutinesLib() {
                 }}>去配置 →</button>
               </div>
             )}
-            <div className="sk-foot">
+            {/* tpl-foot：底部行单行约束（LB-040）——「建议档」文案省略号、「一键启用」不折行 */}
+            <div className="sk-foot tpl-foot">
               <span className="sk-time">建议档：notify 推送</span>
               <button className="btn sm primary" disabled={!t.ready}
                 onClick={() => void install(t.key)}>一键启用</button>
