@@ -17,6 +17,11 @@ interface Ver { hash: string; date: string; subject: string }
 
 const DOMAIN = 'user';   // 本页只管用户级（跨项目）记忆
 
+/** 401 判定：api() 已派发 wd-unauthorized 交登录门兜底——不算「加载失败」
+ *  （口径同 SecurityPanel）。api() 抛的 Error message 形如「401：…」，按状态码前缀判。 */
+const isUnauthorized = (e: unknown): boolean =>
+  e instanceof Error && /^401\b/.test(e.message);
+
 export default function MemoryTab() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [sel, setSel] = useState<Entry | null>(null);
@@ -29,6 +34,8 @@ export default function MemoryTab() {
   const [busy, setBusy] = useState(false);
   const [opBusy, setOpBusy] = useState('');   // AC-5.5b：行操作 busy（del:<id>/restore:<hash>）
   const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
+  const [listLoading, setListLoading] = useState(true);   // 左侧列表首载未返回（挂起期显示「加载中…」而非空态）
+  const [listErr, setListErr] = useState('');   // 记忆列表加载失败原因（''=无错；独立于 msg，重试只重拉列表）
   // AC-5.3 竞态守卫：快速切条目/点版本时旧响应后到覆盖新状态——
   // 各异步面独立递增序号，响应回程序号不匹配即丢弃
   const pickSeq = useRef(0);
@@ -48,12 +55,17 @@ export default function MemoryTab() {
       const d = await api<{ entries: Entry[] }>(`/api/memory/entries?domain=${DOMAIN}`);
       if (seq !== entriesSeq.current) return;   // 已过时的响应——丢弃
       setEntries(d.entries.reverse());   // 新在前
+      setListErr('');
+      setListLoading(false);
     } catch (e) {
       if (seq !== entriesSeq.current) return;
-      setEntries([]);
+      // 401 静默交登录门（登录门 overlay 在场时不显示列表错误）
+      if (isUnauthorized(e)) return;
+      setListLoading(false);
       // 空域不是错误（先有写入才有域）——404 静默空态，其余真报错
-      if (!String(e).includes('404'))
-        setMsg({ t: `记忆列表加载失败：${String(e)}`, err: true });
+      if (String(e).includes('404')) { setEntries([]); setListErr(''); return; }
+      setEntries([]);
+      setListErr(String(e));   // 错误态：左侧不落「（暂无用户记忆）」空态行（LB-035）
     }
   }
   useEffect(() => { void reloadEntries(); }, []);
@@ -145,7 +157,14 @@ export default function MemoryTab() {
       }} />}
       <div className="mem-cols">
         <div className="admin-list" style={{ flex: 1 }}>
-          {entries.map(e => (
+          {listLoading && <div className="muted">加载中…</div>}
+          {listErr && (
+            <div className="admin-msg err">记忆列表加载失败：{listErr}
+              <button className="link" style={{ marginLeft: 8 }}
+                onClick={() => void reloadEntries()}>重试</button>
+            </div>
+          )}
+          {!listLoading && !listErr && entries.map(e => (
             <div key={e.id} className={`hub-card slim${sel?.id === e.id ? ' on' : ''}`}
               onClick={() => pick(e)} role="button">
               <b>{e.summary}{e.draft
@@ -161,7 +180,8 @@ export default function MemoryTab() {
               </div>
             </div>
           ))}
-          {!entries.length && <div className="panel-empty">（暂无用户记忆）</div>}
+          {!listLoading && !listErr && !entries.length
+            && <div className="panel-empty">（暂无用户记忆）</div>}
         </div>
         <div style={{ flex: 2 }}>
           {sel ? (
