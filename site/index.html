@@ -303,7 +303,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <header id="top">
   <div class="bg-grid"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
   <div class="wrap">
-    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.9.9 · 2026-12-19 发布 · Apache-2.0 · Python 3.11+</span></div>
+    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.9.10 · 2026-12-19 发布 · Apache-2.0 · Python 3.11+</span></div>
     <h1 data-i18n-html="h1">一个人，<br><span class="grad">一支 AI 团队。</span></h1>
     <p class="hero-sub" data-i18n-html="hero_sub">HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。</p>
     <p class="hero-formerly" data-i18n-html="formerly">曾用名 <b>loadn</b>——仓库与旧域名均已重定向。</p>
@@ -636,11 +636,17 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     <div class="sec-head reveal">
       <span class="kicker">Releases</span>
       <h2 data-i18n="cl_h">更新日志</h2>
-      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.9.9（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
+      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.9.10（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
     </div>
     <div class="rel reveal">
       <div class="rel-row latest">
-        <div class="rel-meta"><span class="rel-tag">v0.9.9</span><span class="rel-date">2026-12-19</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <div class="rel-meta"><span class="rel-tag">v0.9.10</span><span class="rel-date">2026-12-19</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r0910a">{r0910a}</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.9.9</span><span class="rel-date">2026-12-19"></div>
         <ul class="rel-items">
           <li data-i18n-html="r099a">{r099a}</li>
         </ul>
@@ -917,7 +923,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     </div>
     <div class="foot-base">
       <span>© 2026 HelmOPC · Apache-2.0</span>
-      <span>v0.9.9 · 2026-12-19</span>
+      <span>v0.9.10 · 2026-12-19</span>
     </div>
   </div>
 </footer>
@@ -925,7 +931,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <script>
 const I18N = {
 zh: {
-  badge:"v0.9.9 · 2026-12-19 发布 · Apache-2.0 · Python 3.11+",
+  badge:"v0.9.10 · 2026-12-19 发布 · Apache-2.0 · Python 3.11+",
   h1:'一个人，<br><span class="grad">一支 AI 团队。</span>',
   hero_sub:'HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。',
   motto:"一人公司 · 一支 AI 团队",
@@ -987,7 +993,7 @@ zh: {
   cta_h:"开始自托管部署", cta_p:"数据不出你的机器；任选端点与模型。一条命令起步。", cta_btn:"前往 GitHub",
   foot_d:"一人公司的 AI 团队平台：自托管的数字员工，先出计划再执行，每一步可审计。",
   fc1:"产品", fc1a:"HelmOPC 引擎", fc1b:"helmopc-web 平台", fc1c:"更新日志", fc2:"文档", fc2a:"配置参考", fc3:"项目",
-  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.9.9（PyPI 同步）。完整历史见仓库 CHANGELOG。",
+  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.9.10（PyPI 同步）。完整历史见仓库 CHANGELOG。",
   rel_latest:"最新", rel_batch:"稳定性止血批", rel_more:"完整更新日志（仓库 CHANGELOG）",
   r84a:"<b>审批批准即注码</b>：在 Web 上批准后，一次性确认码由平台自动送进会话（插进正在运行的轮次或排到下一轮）；打开或回到会话时自动补拉待处理审批。",
   r84b:"<b>规划模式升级</b>：新会话默认「自动」档——复杂任务先出结构化计划卡；规划轮只读由平台强制；计划卡可「打回修改」，修订后再执行。",
@@ -1017,6 +1023,7 @@ zh: {
   r097a:"<b>左侧列表的分类标签</b>：加入了分类的任务，在「最近」时间线、置顶、收藏、归档与搜索结果里都带一枚分类胶囊（图标 + 名称）；分类自己的空间里不重复，点胶囊直接切过去。",
   r097b:"<b>随版</b>：<code>release gc</code> 三处修正（保留方向、可清 v0.8.0 及更早旧布局目录、<code>--dry-run</code>、权限不足单目录跳过）；CI 覆盖率门禁改为真正计入引擎代码；27 份文档按 HelmOPC 品牌调性对齐并纠正过期事实。",
   r099a:"<b>桌面资产链修正</b>：修正 CI 新增的 <code>rootfs-arm64</code> 作业里 <code>actions/upload-artifact</code> 的钉版 SHA（v0.9.8 因此 2 秒红、Release 无 dmg）；其余同 v0.9.8。",
+  r0910a:"<b>修：移动端会话页横向溢出</b>：插话卡与用户气泡被无断点长串（如环境变量名）撑破、整列消息列表横向滚动、顶栏按钮与唤醒徽章折成多行——长串现在在卡内断开，窄屏顶栏单行、标题自动省略。",
   r098a:"<b>桌面版 macOS 线首次真机验证</b>（Apple Silicon）：修两处——随包 <code>vfkit</code> 没有可执行位（引导页报 Permission denied）、CI 产出的 mac 资产其实是 amd64（Apple Silicon 不可引导，新增 arm64 资产链作业）；第三处「guest 内核在 macOS 27 + vfkit 0.6.4 上不执行」已登记为阻塞项，dmg 仍为实验性。",
   r098b:"<b>服务端无变更</b>：生产升级只带上一版的分类标签与运维修复。",
   r91a:"<b>升级预检修复</b>：用 v0.9+ 的运维代码对「数据库仍是旧文件名」的老安装做升级预检不再被拦（老装的 DB 要等新版首启才改名）——v0.8.0 → v0.9.x 的迁移升级由目标版自身的 venv 代码驱动；运维包装 <code>helmopc-ops</code> / <code>helm-ops</code> / <code>opc-ops</code> 的 python 调用加 <code>-P</code>，在仓库目录下调用不再被工作树影子导入。",
@@ -1069,7 +1076,7 @@ zh: {
   title:"HelmOPC — 一人公司的 AI 团队平台"
 },
 en: {
-  badge:"v0.9.9 · released 2026-12-19 · Apache-2.0 · Python 3.11+",
+  badge:"v0.9.10 · released 2026-12-19 · Apache-2.0 · Python 3.11+",
   h1:'One person.<br><span class="grad">A full crew.</span>',
   hero_sub:'HelmOPC is the AI workforce platform for one-person companies: a self-hosted crew of digital employees — engineers, analysts, designers, operators — that plans before it acts, executes with real tools, reviews its own work and reports back, while you hold the helm. One <b>pip install</b>, any Anthropic-form or OpenAI-compatible endpoint, zero external services.',
   motto:"One person. A full crew.",
@@ -1132,7 +1139,7 @@ en: {
   cta_btn:"GitHub", 
   foot_d:"The AI workforce platform for one-person companies: self-hosted digital employees that plan before they act, with every step auditable.",
   fc1:"Product", fc1a:"HelmOPC engine", fc1b:"helmopc-web platform", fc1c:"Changelog", fc2:"Docs", fc2a:"Configuration reference", fc3:"Project",
-  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.9.9 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
+  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.9.10 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
   rel_latest:"Latest", rel_batch:"Stability batch", rel_more:"Full changelog (repository CHANGELOG)",
   r84a:"<b>Approvals inject the code for you</b>: approving on the Web delivers the one-time confirm code into the session automatically (steered into the running turn or queued next); pending approvals are re-pulled when you open or return to a session.",
   r84b:"<b>Plan mode upgraded</b>: new sessions default to “auto” — complex tasks produce a structured plan card first; the plan turn is read-only by platform enforcement; send a plan back with notes before it runs.",
@@ -1162,6 +1169,7 @@ en: {
   r097a:"<b>Category chips in the left list</b>: tasks that belong to a category now carry a small chip (icon + name) in the Recent timeline, Pinned, Starred, Archive and search results; the category's own space doesn't repeat it, and clicking the chip switches to that space.",
   r097b:"<b>Also in this release</b>: three <code>release gc</code> fixes (keep direction, sweeping v0.8.0-and-earlier legacy layout dirs, <code>--dry-run</code>, per-dir permission skip); the CI coverage gate now actually measures the engine; 27 docs aligned with the HelmOPC brand voice with stale facts corrected.",
   r099a:"<b>Desktop asset chain fix</b>: corrected the pinned SHA of <code>actions/upload-artifact</code> in the new <code>rootfs-arm64</code> CI job (v0.9.8 failed in two seconds and shipped no dmg); otherwise identical to v0.9.8.",
+  r0910a:"<b>Fix: horizontal overflow on the mobile session page</b>: steer cards and user bubbles were blown out by unbreakable long strings (env-var names), the message list scrolled sideways and header buttons wrapped — long strings now break inside the card; on narrow screens the header stays single-line and the title truncates.",
   r098a:"<b>First real-Mac validation of the desktop macOS line</b> (Apple Silicon): two fixes — the bundled <code>vfkit</code> had no execute bit (splash showed Permission denied), and CI's mac assets were actually amd64 (unbootable on Apple Silicon; a new arm64 asset job was added). The third finding — the guest kernel not executing on macOS 27 with vfkit 0.6.4 — is logged as a blocker; the dmg remains experimental.",
   r098b:"<b>No server-side change</b>: this upgrade only carries the previous category chips and ops fixes.",
   r91a:"<b>Upgrade preflight fixed</b>: running the v0.9+ ops code against an install whose database still carries the old file name no longer fails preflight (an existing install's DB is only renamed on the new version's first start) — the v0.8.0 → v0.9.x migration upgrade is driven by the target version's own venv; the <code>helmopc-ops</code> / <code>helm-ops</code> / <code>opc-ops</code> wrappers call python with <code>-P</code>, so invoking them from inside the repository no longer shadow-imports the working tree.",
