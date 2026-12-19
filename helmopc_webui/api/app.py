@@ -63,12 +63,14 @@ _ADMIN_PREFIXES = ("/api/skills", "/api/skillhub", "/api/tools",
 # admin 角色——凭证平台名/审计流/安全姿态/外联域名/渠道绑定/目标策略/
 # 全量设置属平台级数据，普通用户可读与「属主隔离」承诺相悖（横向信息
 # 泄露面）。token 双头通道不判（CLI/存量部署语义不变，W0 测试锁定）。
+# /api/stats 2026-12-19 补入（首页 cost widget 上线前）：按属主/模型/Top 会话
+# 聚合的成本与用量，此前普通用户可直接读全平台数字；CostPanel 本就在管理页。
 # /api/admin/tasks 不在此列：路由内已做属主过滤（非 admin 只见自己的）。
 _ADMIN_READ_PREFIXES = ("/api/admin/vault", "/api/admin/security",
                         "/api/admin/audit", "/api/admin/egress",
                         "/api/admin/channels", "/api/admin/target-policy",
                         "/api/admin/approvals", "/api/admin/resources",
-                        "/api/admin/system", "/api/settings")
+                        "/api/admin/system", "/api/settings", "/api/stats")
 
 # 会话级破坏性端点（W6.4）：路径形如 /api/sessions/{sid}/kill，前缀表
 # 表达不了通配，按末段判定（kill/rollback/unlock 非法 GET 一律双头）

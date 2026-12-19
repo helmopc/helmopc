@@ -502,7 +502,10 @@ async def test_admin_read_plane_user_403(client, monkeypatch):
                  "/api/admin/egress", "/api/admin/channels",
                  "/api/admin/approvals", "/api/admin/resources",
                  "/api/admin/target-policy", "/api/admin/system",
-                 "/api/settings"):
+                 "/api/settings",
+                 # v0.9.12：成本/用量统计是平台级数据（按属主/模型/Top 会话聚合）——首页 cost widget
+                 # 上线前补进读面分级；此前普通用户可直接读全平台成本
+                 "/api/stats/cost", "/api/stats/usage"):
         r = await client.get(path)
         assert r.status_code == 403, f"{path} 应要求 admin（读面分级）"
 
@@ -512,7 +515,7 @@ async def test_admin_read_plane_admin_ok(client, monkeypatch):
     from helmopc_webui.security import userauth as ua
     monkeypatch.setattr(ua, "session_user",
                         lambda _c: {"id": 1, "role": "admin", "username": "root"})
-    for path in ("/api/admin/vault", "/api/settings"):
+    for path in ("/api/admin/vault", "/api/settings", "/api/stats/cost"):
         r = await client.get(path)
         assert r.status_code == 200, path
 
