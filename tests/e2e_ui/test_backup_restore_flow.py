@@ -13,10 +13,13 @@ HELMOPC_BACKUP_ROOT / HELMOPC_HOME 均指向临时目录）的 `serve` 子进程
   重启服务 → A 的消息/产物同备份前快照、B 消失（DB 回滚 + workspace --delete）→
   UI 会话页消息/产物上屏。
 
-链路一次跑完落进模块级夹具 `chain`，四个用例分别断言各段——其中两段在 LB-025
+链路一次跑完落进模块级夹具 `chain`，四个用例分别断言各段——其中两段曾因 LB-025
 （备份模块主 DB 路径写死 var/loadn.db；v0.9.2 起库文件名已是 helmopc.db，主 DB 静默
-不进备份 → verify「缺主 DB」、restore 不回滚 DB）修复前必然失败：以
-xfail(strict=True) 钉住——修复后翻成 XPASS 即红，提示摘标。
+不进备份 → verify「缺主 DB」、restore 不回滚 DB）以 xfail(strict=True) 钉住。
+v0.9.11 合入夜间批的 LB-025 修复后逐段摘标：restore 段直接翻绿；备份段修好后又暴露
+第二层——全新数据根没有 config.yaml / vault.enc，verify 把「备份时就不存在」的关键
+文件当「缺」报（备份本身完整却永远红）→ run 把缺失清单记进 manifest.absent_files、
+verify 据此放行（test_backup.py 两条对赌），本文件两段钉均已摘。
 
 UI 断言在 chromium 不可用时降级为等价的 API 断言（打印 UI_DOWNGRADED 行）。
 """
@@ -47,8 +50,6 @@ pytestmark = [pytest.mark.coverage("e2e.ui")]
 PREFIX = "sub-integration-"
 REPO = Path(__file__).resolve().parent.parent.parent
 ADMIN = {"username": "admin", "password": "admin-pass-123"}
-BUG_DB_PATH = ("LB-025：备份模块主 DB 路径写死 var/loadn.db"
-               "（v0.9.2 起库文件名为 helmopc.db）——主 DB 静默不进备份")
 
 
 # ---------------------------------------------------------------- 子进程服务
@@ -317,11 +318,10 @@ def test_backup_run_copies_workspace_and_lists_complete(chain):
         chain["ui_backup_row"]
 
 
-@pytest.mark.xfail(strict=True, reason=BUG_DB_PATH)
 def test_backup_contains_main_db_and_verify_passes(chain):
     assert (chain["bdir"] / "var" / chain["db_name"]).is_file(), \
         f"备份件缺主 DB var/{chain['db_name']}"
-    assert chain["verify"]["rc"] == 0, chain["verify"]
+    assert chain["verify"]["rc"] == 0, chain["verify"].get("detail") or chain["verify"]
     if chain["ui"]:
         assert any("verify 成功" in x for x in chain["ui_backup_chip"]), \
             chain["ui_backup_chip"]
@@ -334,7 +334,6 @@ def test_restore_rejects_incomplete_backup(chain):
     assert "不是完成品" in r.stdout + r.stderr
 
 
-@pytest.mark.xfail(strict=True, reason=BUG_DB_PATH)
 def test_restore_rolls_back_db_and_keeps_workspace_intact(chain):
     r = chain["restore"]
     assert r.returncode == 0 and "恢复完成" in r.stdout, r.stdout + r.stderr

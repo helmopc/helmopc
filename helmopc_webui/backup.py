@@ -101,9 +101,11 @@ def cmd_backup_run(full_workspace: bool = False) -> int:
 
     # 1) 关键小文件（直接拷贝）
     print("[1/3] 关键文件（config/token/vault/audit）")
+    absent: list[str] = []                     # 备份时就不存在的（全新安装可能没有 config.yaml / vault.enc）
     for rel in CRITICAL_FILES:
         src = data_root / rel
         if not src.exists():
+            absent.append(rel)
             continue
         dst_f = dst / rel
         dst_f.parent.mkdir(parents=True, exist_ok=True)
@@ -178,6 +180,7 @@ def cmd_backup_run(full_workspace: bool = False) -> int:
         "data_root": str(data_root),
         "full_workspace": full_workspace,
         "errors": errors,
+        "absent_files": absent,          # 备份时就不存在的关键文件：verify 据此不把它们当「缺」
     }
     (dst / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
@@ -234,12 +237,24 @@ def cmd_backup_verify(date: str | None = None) -> int:
     d = dirs[0]
     problems = []
 
+    # 备份时就不存在的关键文件（run 记在 manifest.absent_files）不算「缺」：全新安装没有
+    # config.yaml / vault.enc 时，备份本身完整，verify 却固定报「缺 config.yaml / 缺
+    # var/vault.enc」（LB-025 同类的假警报，2026-12-19 e2e 链路实证）。旧 manifest 没有这个键
+    # → 按原规则；manifest 损坏在下面单独报。
+    absent_then: set[str] = set()
+    mf0 = d / "manifest.json"
+    if mf0.exists():
+        try:
+            absent_then = set(json.loads(mf0.read_text()).get("absent_files") or [])
+        except (OSError, json.JSONDecodeError):
+            absent_then = set()
+
     # 关键文件
     for rel in CRITICAL_FILES:
         f = d / rel
         if not f.exists():
             # vault_key 可选
-            if rel == "var/.vault_key":
+            if rel == "var/.vault_key" or rel in absent_then:
                 continue
             problems.append(f"缺 {rel}")
 

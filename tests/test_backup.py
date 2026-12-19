@@ -201,6 +201,44 @@ def test_verify_no_backup(_iso, capsys):
     assert "无备份" in capsys.readouterr().err
 
 
+def test_verify_fresh_install_without_optional_critical_files(_iso, capsys):
+    """>>> 全新安装（没有 config.yaml / vault.enc）备份后 verify 必须 0：run 把「备份时
+    就不存在」的关键文件记进 manifest.absent_files，verify 不再把它们当「缺」。修前
+    固定报「缺 config.yaml / 缺 var/vault.enc」——备份本身完整却永远红（e2e 链路
+    test_backup_contains_main_db_and_verify_passes 在 LB-025 修好后仍 xfail 即此）。"""
+    root = _iso
+    (root / "var" / "server_token").write_text("tok", encoding="utf-8")
+    (root / "var" / "audit.db").write_bytes(b"audit")
+    _mk_db(bk._db_path(root))
+    assert bk.cmd_backup_run() == 0
+    mf = next(bk.BACKUP_ROOT.iterdir()) / "manifest.json"
+    m = json.loads(mf.read_text(encoding="utf-8"))
+    assert "config.yaml" in m["absent_files"] and "var/vault.enc" in m["absent_files"], m["absent_files"]
+    assert bk.cmd_backup_verify() == 0
+    assert "完整" in capsys.readouterr().out
+
+
+def test_verify_still_flags_real_losses(_iso, capsys):
+    """>>> 否定路径：①备份时在、备份件里丢了 → 仍报「缺」；②旧 manifest（没有
+    absent_files 键）对缺失文件保持原规则——放行只认 manifest 的记录，不是「缺了就算了」。"""
+    _seed(_iso)
+    assert bk.cmd_backup_run() == 0
+    d = next(bk.BACKUP_ROOT.iterdir())
+    (d / "config.yaml").unlink()                        # ① 备份时存在：丢了必须报
+    assert bk.cmd_backup_verify() == 1
+    assert "缺 config.yaml" in capsys.readouterr().out
+    # ② 同一备份件抹掉 absent_files 键、放回 config.yaml、再拿掉 vault.enc → 按旧规则报缺
+    mf = d / "manifest.json"
+    m = json.loads(mf.read_text(encoding="utf-8"))
+    m.pop("absent_files")
+    mf.write_text(json.dumps(m), encoding="utf-8")
+    (d / "config.yaml").write_text("server: {}\n", encoding="utf-8")
+    (d / "var" / "vault.enc").unlink()
+    assert bk.cmd_backup_verify() == 1
+    out = capsys.readouterr().out
+    assert "缺 var/vault.enc" in out and "缺 config.yaml" not in out, out
+
+
 # ---------------------------------------------------------------- restore
 def test_restore_roundtrip(_iso, monkeypatch, capsys):
     _seed(_iso)
