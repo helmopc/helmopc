@@ -80,6 +80,10 @@ def activity(sid: str = "", kind: str = "", status: str = "",
     # ③ 拦截（审计 tool_call_blocked）
     from ...security import audit as audit_mod
     for row in audit_mod.tail(200, "tool_call_blocked"):
+        # sid 过滤对拦截源同样生效（v0.9.14 修：此前只有工具/审批源过滑——?sid= 的分页
+        # 结果集被其它会话的拦截行插队，两页重叠；台账按会话看时也混入他人拦截行）
+        if sid and (row["sid"] or "") != sid:
+            continue
         try:
             d = json.loads(row["detail_json"] or "{}")
         except ValueError:

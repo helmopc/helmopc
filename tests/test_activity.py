@@ -67,6 +67,10 @@ async def test_activity_pagination_and_bounds(client):
                          params={"sid": sid, "limit": 2, "offset": 0})
     d = r.json()
     assert len(d["items"]) == 2 and d["has_more"] is True
+    # 结果集真的闭在本会话（含拦截源——此前 ?sid= 对审计拦截行不过滑，CI coverage job 实证两页重叠）
+    assert all(x["sid"] == sid for x in d["items"]), d["items"]
+    assert {x["source"] for x in (await client.get("/api/activity", params={"sid": sid, "limit": 50})).json()["items"]} \
+        <= {"tool", "approval", "blocked"}
     r2 = await client.get("/api/activity",
                           params={"sid": sid, "limit": 2, "offset": 2})
     assert not (set(x["title"] for x in r2.json()["items"])
