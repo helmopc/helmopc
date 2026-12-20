@@ -360,7 +360,9 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
   font-size: .84em; line-height: 1.65; }
 .md pre code, .md-preview pre code { background: none; padding: 0; margin: 0;
   border: none; color: inherit; font-size: inherit; font-weight: inherit; }
-.md table, .md-preview table { border-collapse: collapse; margin: .7em 0; font-size: .92em; }
+/* v0.9.15：多列表格在窄视口（320px）撑破 .chat-stream（生产探针实测 32px 横滚）——display:block +
+   max-width:100% + overflow-x:auto 让表格在自身宽度内横向滚动，不再撑宽父容器 */
+.md table, .md-preview table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: .7em 0; font-size: .92em; }
 .md th, .md td, .md-preview th, .md-preview td { border: 1px solid var(--border); padding: 6px 12px; }
 .md th, .md-preview th { background: color-mix(in srgb, var(--text) 6%, transparent); font-weight: 600; }
 .md a, .md-preview a { color: var(--accent2); text-decoration: none; }

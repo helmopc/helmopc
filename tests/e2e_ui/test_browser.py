@@ -281,7 +281,7 @@ async def test_browser_session_row_shows_category_chip(server_url, client, logge
             await browser.close()
 
 
-async def test_browser_mobile_long_steer_no_horizontal_overflow(server_url, client, logged_context):
+async def test_browser_mobile_long_steer_no_horizontal_overflow(server_url, client, logged_context, ws_root):
     """2026-12-19 用户（iPhone 390pt 截图）：插话卡正文比卡片宽、整列消息列表横向滚动、
     顶栏「自动续跑/工作区」折成多行。根因：.steer-text 是 flex 子项且无 min-width:0，
     pre-wrap + overflow-wrap:break-word 不影响 min-content——正文里 83 字符路径把它撑到
@@ -301,6 +301,12 @@ async def test_browser_mobile_long_steer_no_horizontal_overflow(server_url, clie
     r = await client.post("/api/sessions", json={"title": title})
     assert r.status_code == 200, r.text
     sid = r.json()["session"]["id"]
+    # v0.9.15：让假引擎回一张多列宽表格（生产 320 视口实测 .chat-stream 被撑出 32px 横滚）
+    wide_row = "| woldytrap合规蜜罐建设方案 | 9 条（高 2 / 中 3 / 低 4），含商品描述净化器可绕过 → 存储型 XSS | 已修 3 | 副本里做的，补丁未合并 | 维护中 | 否 |"
+    (ws_root / sid / ".fake").mkdir(parents=True, exist_ok=True)
+    (ws_root / sid / ".fake" / "reply").write_text(
+        "巡检结果如下：\n\n| 仓库 | 问题 | 已修 | 状态 | 备注 | 上线 |\n|---|---|---|---|---|---|\n"
+        + wide_row + "\n" + wide_row.replace("woldytrap", "grinpet") + "\n", encoding="utf-8")
     r = await client.post(f"/api/sessions/{sid}/messages",
                           json={"text": f"看这个文件 {long_path} 还有环境变量 {unbreakable}"})
     assert r.status_code == 200, r.text
@@ -364,5 +370,17 @@ async def test_browser_mobile_long_steer_no_horizontal_overflow(server_url, clie
             assert all(h <= 36 for h in m["btnHeights"]) and m["btnHeights"], f"顶栏按钮折行：{m}"
             assert 0 < m["badgeH"] <= 36, f"唤醒徽章折行：{m}"
             assert m["crumbsW"] >= 60, f"标题区被挤没（ crumbs {m['crumbsW']}px）：{m}"
+            # v0.9.15：多列 markdown 表格在 320 视口不再撑宽消息列表——表格在自身内部横向滚动
+            await page.set_viewport_size({"width": 320, "height": 844})
+            await page.wait_for_timeout(400)
+            t = await page.evaluate(
+                """() => { const cs = document.querySelector('.chat-stream');
+                   const tb = [...document.querySelectorAll('.chat-stream .md table')].pop();
+                   return {docOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                           chatOver: cs.scrollWidth - cs.clientWidth,
+                           tableOver: tb ? tb.getBoundingClientRect().right - cs.getBoundingClientRect().right : null,
+                           tableScrolls: tb ? tb.scrollWidth > tb.clientWidth : false}; }""")
+            assert t["tableScrolls"] and t["docOver"] <= 0 and t["chatOver"] <= 0, f"宽表格撑破消息列表：{t}"
+            assert t["tableOver"] is None or t["tableOver"] <= 1, f"表格右缘超出消息列表：{t}"
         finally:
             await browser.close()
