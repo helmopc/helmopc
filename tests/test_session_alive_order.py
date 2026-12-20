@@ -81,3 +81,39 @@ async def test_heartbeat_stops_after_turn(client, monkeypatch, ws_root):
     u1 = await _updated_at(client, a)
     await asyncio.sleep(0.7)
     assert await _updated_at(client, a) == u1                 # 收尾后不再被触碰
+
+
+async def test_no_bump_wake_switch(client, monkeypatch, ws_root):
+    """定时唤醒不置顶（用户 12-21 裁决「合理」）：会话开了开关后，平台唤醒投递（文本以【定时唤醒 开头）
+    的 turn 排队/运行心跳/收尾都不触碰 updated_at；用户手动消息照常置顶；开关本身不 touch；关着时唤醒照常置顶。"""
+    from helmopc_webui import engine as eng
+    monkeypatch.setattr(eng, "ALIVE_TOUCH_S", 0.2)
+    monkeypatch.setenv("HELMOPC_FAKE_HANG_S", "1.2")
+    _as(monkeypatch, UA)
+    a = await _mk(client, "不置顶")
+    (ws_root / a / ".fake").mkdir(parents=True, exist_ok=True)
+    (ws_root / a / ".fake" / "hang").write_text("", encoding="utf-8")
+    wake = "【定时唤醒 3/10】请继续巡检并汇报。"
+    # 开关关着：唤醒投递照常置顶（排队触碰）
+    r = await client.post(f"/api/sessions/{a}/messages", json={"text": wake, "mode": "background"})
+    await _wait_done(client, a, r.json()["turn"]["id"])
+    u_after_wake = await _updated_at(client, a)
+    assert u_after_wake >= (await client.get(f"/api/sessions/{a}")).json()["created_at"]
+    # 开开关：纯标记不 touch
+    r = await client.patch(f"/api/sessions/{a}", json={"no_bump_wake": True})
+    assert r.status_code == 200 and r.json()["session"]["no_bump_wake"] == 1, r.text
+    assert await _updated_at(client, a) == u_after_wake
+    await asyncio.sleep(1.1)                                   # 跨过秒级时间戳，确保「不变」可判
+    r = await client.post(f"/api/sessions/{a}/messages", json={"text": wake, "mode": "background"})
+    tid = r.json()["turn"]["id"]
+    await asyncio.sleep(0.7)                                   # 运行中：心跳也不触碰
+    assert await _updated_at(client, a) == u_after_wake
+    await _wait_done(client, a, tid)
+    assert await _updated_at(client, a) == u_after_wake        # 收尾也不触碰
+    # 用户手动消息照常置顶
+    r = await client.post(f"/api/sessions/{a}/messages", json={"text": "我来了，继续", "mode": "background"})
+    await _wait_done(client, a, r.json()["turn"]["id"])
+    assert await _updated_at(client, a) > u_after_wake
+    # 列表行带开关字段
+    row = next(x for x in (await client.get("/api/sessions", params={"limit": 50})).json()["sessions"] if x["id"] == a)
+    assert row["no_bump_wake"] == 1

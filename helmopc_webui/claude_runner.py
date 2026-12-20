@@ -214,6 +214,9 @@ class TurnCall:
     # spawn 后立刻回调（engine 落 turns.pid/log_out/log_err——daemon 中途死也
     # 能凭这份数据收养）；回调故障不阻断 turn
     on_spawned: Callable[[int, Path, Path], None] | None = None
+    # 运行中存活回调（v0.9.15）：主等待循环每 0.5s 调一次——engine 据此按节流触碰 sessions.updated_at
+    # （列表「最近动作倒序」：无事件的静默长调用也要被顶上来）；回调故障不阻断 turn
+    on_alive: Callable[[], None] | None = None
 
 
 @dataclass
@@ -528,6 +531,11 @@ async def run_turn(call: TurnCall, stop: StopHandle | None = None) -> TurnProcRe
                     await sink.feed_raw(raw)
             if tick % 5:                      # 控制检查 0.5s 一拍
                 continue
+            if call.on_alive is not None:
+                try:
+                    call.on_alive()
+                except Exception:  # noqa: BLE001
+                    log.debug("on_alive 回调异常（忽略）", exc_info=True)
             elapsed = time.time() - t0
             if stop is not None and stop.requested:
                 stopped = True

@@ -15,6 +15,7 @@ export interface SessionInfo {
   project_id?: string | null; project_title?: string | null;
   starred?: number; pinned?: number; category_id?: number | null;
   auto_continue?: number;   // rev18 自动续跑：1=turn 完成后 todo 未完自动续
+  no_bump_wake?: number;   // v0.9.15 定时唤醒不置顶：1=平台唤醒投递的 turn 不触碰 updated_at
   plan_mode?: number;       // 规划模式（rev23 三态）：0=关 1=一律先规划 2=自动判定
   verify_cmd?: string | null;   // AV：平台验收命令（JSON 数组，turn done 后独立执行）
   session_fresh: number; claude_session_id: string | null;

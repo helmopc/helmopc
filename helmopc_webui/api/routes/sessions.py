@@ -322,6 +322,10 @@ async def patch_session(sid: str, body: dict):
         # 自动续跑（rev18）：纯行为开关不扰动 updated_at——1=turn 完成后
         # todo 未完自动投「继续」开新 turn（上限/清零见 engine._maybe_auto_continue）
         updates["auto_continue"] = 1 if bool(body["auto_continue"]) else 0
+    if "no_bump_wake" in body:
+        # v0.9.15：定时唤醒不置顶——纯行为开关不扰动 updated_at；1=平台唤醒投递
+        # （文本以【定时唤醒 开头）的 turn 排队/运行心跳/收尾都不触碰 updated_at
+        updates["no_bump_wake"] = 1 if bool(body["no_bump_wake"]) else 0
     if "plan_mode" in body:
         # 规划模式（rev22/rev23）：纯行为开关——1=新任务一律先进 plan 轮（只读
         # 规划+计划卡裁决），批准才投执行；2=自动（复杂任务先规划、轻量应答
@@ -410,7 +414,7 @@ async def patch_session(sid: str, body: dict):
             mode=(ov.get("egress") if isinstance(ov, dict) else None))
     if updates:
         # 纯分区标记（收藏/置顶/分类）不 touch：分区操作不该把会话顶到「最近」最上
-        pure_partition = {"starred", "pinned", "category_id"}
+        pure_partition = {"starred", "pinned", "category_id", "no_bump_wake"}
         with db_mod.conn() as c:
             db_mod.update_session(c, sid, touch=not set(updates) <= pure_partition, **updates)
             if "title" in updates:            # 手动改名优先，停用自动标题

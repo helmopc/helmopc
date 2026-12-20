@@ -546,6 +546,9 @@ function SessionRow({ sid, onClick, current, archived = false, hideCatId }: {
       key: 'promote', label: '升级为项目（共享工作区容器）', icon: Box,
       onClick: () => void promoteSession(s.id),
     }] : []),
+    // v0.9.15：定时唤醒不置顶——周期性任务的唤醒 turn 不把会话顶到「最近」最上（用户手动消息照常置顶）
+    { key: 'nobump', label: '定时唤醒不置顶', icon: Clock, check: !!s.no_bump_wake,
+      onClick: () => void useStore.getState().patchSession(s.id, { no_bump_wake: s.no_bump_wake ? 0 : 1 }) },
     { kind: 'divider', key: 'sep-arch' } as MenuEntry,
     { key: 'archive', label: '归档', icon: Archive,
       onClick: () => void archiveSession(s.id) },

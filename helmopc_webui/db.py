@@ -58,7 +58,9 @@ from .config import PATHS
 #       （参与者「不全」、用量少记、关联派单丢）；UNIQUE 是表级约束 → 旧库重建表（列不变）
 # rev29：首页「待确认」记账（2026-12-19）——confirmations：各会话回复末尾【等待用户裁决】块里的
 #       条目（engine._finish 提取），首页逐项/统一回复送回会话或用户在会话内回复，都记 replied
-SCHEMA_REV = 29
+# rev30：任务列表「最近动作倒序」（2026-12-21）——sessions.no_bump_wake：定时唤醒不置顶开关
+#       （平台唤醒投递的 turn 排队/运行心跳/收尾都不触碰 updated_at；用户手动消息照常置顶）
+SCHEMA_REV = 30
 from .util import iso
 
 # PERF-1：已完成 executescript+_migrate 的库路径（进程内短路，见 conn()）
@@ -69,6 +71,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   size_bytes INTEGER,                    -- BD-3：workspace 占用缓存（后台/惰性重算）
   size_checked_at TEXT,                  -- BD-3：最近一次占用统计时刻（iso）
   auto_continue INTEGER DEFAULT 0,       -- 自动续跑（rev18：1=todo 未完自动续 turn）
+  no_bump_wake INTEGER DEFAULT 0,      -- 定时唤醒不置顶（rev30：平台唤醒投递的 turn 不触碰 updated_at）
   plan_mode INTEGER DEFAULT 2,           -- 规划模式（rev22；rev25 默认 2=自动：0=关 1=一律先规划）
   verify_cmd TEXT,                       -- 平台验收命令（AV：JSON 数组 ≤5 条，用户持有 agent 不可写）
   id TEXT PRIMARY KEY,              -- 形如 20260902_1430-a1b2
@@ -561,6 +564,8 @@ def _migrate(c: sqlite3.Connection) -> None:
     # rev18（自动续跑）：sessions.auto_continue 开关列（旧库补列；新表走 SCHEMA）
     if "auto_continue" not in scols:
         c.execute("ALTER TABLE sessions ADD COLUMN auto_continue INTEGER DEFAULT 0")
+    if "no_bump_wake" not in scols:   # rev30：定时唤醒不置顶
+        c.execute("ALTER TABLE sessions ADD COLUMN no_bump_wake INTEGER DEFAULT 0")
 
     # rev22（规划模式）：sessions.plan_mode 开关列（旧库补列；新表走 SCHEMA）
     scols = {r["name"] for r in c.execute("PRAGMA table_info(sessions)")}

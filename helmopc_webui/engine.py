@@ -73,6 +73,19 @@ _SUB_TAG_RE = re.compile(r"^子(\d+)·")
 # 详情展示的截断上限（SSE 事件与 blocks_json 同一份，防大 payload 打爆前端）
 _THINK_CAP = 20000        # 单个 thinking 块
 ALIVE_TOUCH_S = 20.0      # v0.9.15：运行中按活动心跳触碰 sessions.updated_at（列表「最近动作倒序」）
+_PLATFORM_TURN_PREFIXES = ("【定时唤醒",)   # 平台投递的 turn（定时唤醒）；会话开了 no_bump_wake 则不置顶
+
+
+def _no_bump_turn(sess, text) -> bool:
+    """定时唤醒不置顶（v0.9.15，用户 12-21：「周期性任务每次被唤醒也会被顶上来——若嫌吵，
+    给定时任务加不置顶开关」）：turn 的用户消息是平台唤醒投递（前缀【定时唤醒）且会话
+    no_bump_wake=1 → 排队/心跳/收尾都不触碰 updated_at；用户手动消息照常置顶。"""
+    if not sess or not str(text or "").startswith(_PLATFORM_TURN_PREFIXES):
+        return False
+    try:
+        return bool(sess["no_bump_wake"])
+    except (IndexError, KeyError):
+        return False
 _RESULT_CAP = 4000        # 单个 tool_result 内容（保留换行）
 _INPUT_VAL_CAP = 1200     # tool input 单值
 _INPUT_KEY_MAX = 24       # tool input 最多展示的字段数
@@ -201,6 +214,7 @@ class ActiveTurn:
     # 消费的（插话落在最后一轮后）由 _finish 回队列为新 turn，不丢话
     steers: list = field(default_factory=list)
     last_touch: float = 0.0   # 上次活动心跳触碰 updated_at 的时刻（v0.9.15）
+    no_bump: bool = False     # 定时唤醒不置顶（v0.9.15）：本 turn 全程不触碰 updated_at
     # 子代理人名学习表：Task 卡 tool_use_id（sub_N）→ agent_name（引擎取名）。
     # 「子N·」转发块自身不带人名，靠本表回填（Task 卡先到的顺序保证）
     agent_names: dict = field(default_factory=dict)
@@ -833,7 +847,9 @@ class Engine:
                     pq["prev"] = _prev_plan[:8000]   # 上一版计划随修订轮带上下文
                 db_mod.kv_set(c, f"planq:{sid}",
                               json.dumps(pq, ensure_ascii=False))
-            db_mod.update_session(c, sid)
+            # v0.9.15「定时唤醒不置顶」：平台唤醒投递（文本以【定时唤醒 开头）且会话开了开关 → 排队不触碰
+            if not _no_bump_turn(qsess, text):
+                db_mod.update_session(c, sid)
             # 任务列表批：子任务排队也顶起父项目组（左侧项目组按最近活动
             # 序——此前子任务排队/完成都不碰 projects.updated_at，组在执行
             # 中靠前端 kidsRunning 置顶、完成后回落创建序=「回到原位」bug）
@@ -1090,6 +1106,7 @@ class Engine:
                     db_mod.update_session(c, sid, pending_anchor=None)
             at = ActiveTurn(turn_id=tid, session_id=sid, stop=StopHandle(),
                             started_at=time.time())
+            at.no_bump = _no_bump_turn(sess, msg["content"])
             self.active[tid] = at
             self.publish(sid, "turn_started", {"turn_id": tid, "mode": turn["mode"],
                                                "resume": resume}, tid)
@@ -1132,22 +1149,10 @@ class Engine:
                 task_type_help=_task_type_help(prof),
                 team_gate=(getattr(prof, "completion_gate", "") == "team"),
                 engine_env=_team_engine_env(sid, prof, engine=spec.name))
-            # 活动心跳兜底（v0.9.15）：无事件的静默长调用也要按节流触碰 updated_at——否则列表里
-            # 「最近动作」会停在上一个事件；turn 结束即停。
-            hb_stop = asyncio.Event()
-
-            async def _alive_heartbeat() -> None:
-                while not hb_stop.is_set():
-                    try:
-                        await asyncio.wait_for(hb_stop.wait(), timeout=ALIVE_TOUCH_S)
-                    except TimeoutError:
-                        self._alive_touch(sid, at)
-            hb = asyncio.create_task(_alive_heartbeat())
-            try:
-                res = await run_turn(call, at.stop)
-            finally:
-                hb_stop.set()
-                await asyncio.gather(hb, return_exceptions=True)
+            # 活动心跳兜底走 run_turn 主等待循环的 on_alive 回调（0.5s 一拍，engine 侧按 ALIVE_TOUCH_S
+            # 节流）——不另起 asyncio 任务（engine 禁裸 create_task，见 test_engine_has_no_bare_create_task）
+            call.on_alive = lambda: self._alive_touch(sid, at)
+            res = await run_turn(call, at.stop)
             await self._finish(sid, tid, at, sess, res, anchor=anchor)
         finally:
             self.active.pop(tid, None)
@@ -1183,8 +1188,10 @@ class Engine:
         """运行中按活动触碰 sessions.updated_at（v0.9.15，用户 12-21：「任务列表应按最近的动作
         倒序——长任务跑着的时候被期间收尾的短任务压到下面」）。此前 updated_at 只在排队与收尾
         时写：一个跑 40 分钟的 turn 在列表里停在 40 分钟前的位置。事件驱动（_consume 每个事件）
-        + 定时兜底（_run_turn 心跳任务，覆盖无事件的静默长调用）都走这里，按 ALIVE_TOUCH_S 节流。
+        + 定时兜底（run_turn 主等待循环的 on_alive 回调，覆盖无事件的静默长调用）都走这里，按 ALIVE_TOUCH_S 节流。
         纯触碰（无字段）= 只写 updated_at，不扰动任何业务字段。"""
+        if getattr(at, "no_bump", False):
+            return
         now = time.time()
         if now - at.last_touch < ALIVE_TOUCH_S:
             return
@@ -1855,6 +1862,7 @@ class Engine:
             db_mod.update_session(
                 c, sid, cost_usd=(sess["cost_usd"] or 0) + (res.cost_usd or 0),
                 usage_json=json.dumps(merged, ensure_ascii=False), resume_failures=0,
+                touch=not getattr(at, "no_bump", False),   # 定时唤醒不置顶：收尾也不触碰
                 **({} if fast_failed else {"session_fresh": 0,
                                            "claude_session_id": res.session_id or sess["claude_session_id"]}))
             # 任务列表批：子任务完成→父项目 updated_at 跟随（项目组按完成
