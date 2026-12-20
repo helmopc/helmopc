@@ -204,12 +204,12 @@ async def test_browser_confirmations_category_filter(server_url, logged_context,
     await _reset_state()
     s1 = await _session_with_block(client, ws_root, "confirm-e2e-代码会话", BLOCK_S1)
     s2 = await _session_with_block(client, ws_root, "confirm-e2e-无分类会话", BLOCK_S2)
-    r = await client.post("/api/categories", json={"name": "代码"})
-    if r.status_code == 409:                                   # 共享库里已存在（另一用例建的）
-        cid = next(c["id"] for c in (await client.get("/api/categories")).json()["categories"] if c["name"] == "代码")
-    else:
-        assert r.status_code == 200, r.text
-        cid = r.json()["category"]["id"]
+    # 分类名全局唯一且列表按属主过滤：固定名在 CI 全量序里会被更早的用例先建（409）且对测试用户不可见
+    # （0914b 全矩阵红的根因）→ 每例唯一名
+    import uuid
+    r = await client.post("/api/categories", json={"name": f"代码-{uuid.uuid4().hex[:6]}"})
+    assert r.status_code == 200, r.text
+    cid = r.json()["category"]["id"]
     assert (await client.patch(f"/api/sessions/{s1}", json={"category_id": cid})).status_code == 200
     assert (await client.get("/api/confirmations", params={"category": cid})).json()["pending_count"] == 3
 

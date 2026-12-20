@@ -377,12 +377,12 @@ async def test_list_category_filter_and_scoped_send_drafts(client, monkeypatch):
     _as(monkeypatch, UA)
     s1 = await _mk_session(client, "代码分类会话")
     s2 = await _mk_session(client, "无分类会话")
-    r = await client.post("/api/categories", json={"name": "代码"})
-    if r.status_code == 409:                                   # 共享库里已存在（另一用例建的）
-        cid = next(c["id"] for c in (await client.get("/api/categories")).json()["categories"] if c["name"] == "代码")
-    else:
-        assert r.status_code == 200, r.text
-        cid = r.json()["category"]["id"]
+    # 分类名全局唯一且列表按属主过滤：固定名在 CI 全量序里会被更早的用例先建（409）且对测试用户不可见
+    # （0914b 全矩阵红的根因）→ 每例唯一名
+    import uuid
+    r = await client.post("/api/categories", json={"name": f"代码-{uuid.uuid4().hex[:6]}"})
+    assert r.status_code == 200, r.text
+    cid = r.json()["category"]["id"]
     assert (await client.patch(f"/api/sessions/{s1}", json={"category_id": cid})).status_code == 200
     cf.record_from_reply(s1, 1, BLOCK)                       # 3 条
     cf.record_from_reply(s2, 1, "【等待用户裁决】\n1. 只有一问？")
