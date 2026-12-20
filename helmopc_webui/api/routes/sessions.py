@@ -164,6 +164,12 @@ def list_sessions(limit: int = 0, offset: int = 0, include_archived: bool = True
         # 聊天框模式下拉读列表（轮询），这里带上自动角色标记
         r["profile_auto"] = f"profile_auto:{r['id']}" in pa
         r["next_wake"] = wake.get(r["id"])
+    # v0.9.15「最近动作倒序」的 tie-break：updated_at 是秒级 ISO，同一秒内多个会话
+    # 并列时 SQL 的顺序不定——运行中的排前（再按 turn 起跑时刻），其余保持 SQL 序（稳定排序）。
+    rows.sort(key=lambda r: (str(r.get("updated_at") or ""),
+                             1 if r.get("active_turn") else 0,
+                             str((r.get("active_turn") or {}).get("started_at") or "")),
+              reverse=True)
     return {"sessions": rows}
 @router.get("/sessions/{sid}")
 def session_detail(sid: str, request: Request):

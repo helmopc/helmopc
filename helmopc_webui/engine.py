@@ -72,6 +72,7 @@ _FILE_TOOLS = {"Write", "Edit", "NotebookEdit", "Bash"}
 _SUB_TAG_RE = re.compile(r"^子(\d+)·")
 # 详情展示的截断上限（SSE 事件与 blocks_json 同一份，防大 payload 打爆前端）
 _THINK_CAP = 20000        # 单个 thinking 块
+ALIVE_TOUCH_S = 20.0      # v0.9.15：运行中按活动心跳触碰 sessions.updated_at（列表「最近动作倒序」）
 _RESULT_CAP = 4000        # 单个 tool_result 内容（保留换行）
 _INPUT_VAL_CAP = 1200     # tool input 单值
 _INPUT_KEY_MAX = 24       # tool input 最多展示的字段数
@@ -199,6 +200,7 @@ class ActiveTurn:
     # loadn 注入上下文时回 steer 事件标记 consumed——turn 结束仍未
     # 消费的（插话落在最后一轮后）由 _finish 回队列为新 turn，不丢话
     steers: list = field(default_factory=list)
+    last_touch: float = 0.0   # 上次活动心跳触碰 updated_at 的时刻（v0.9.15）
     # 子代理人名学习表：Task 卡 tool_use_id（sub_N）→ agent_name（引擎取名）。
     # 「子N·」转发块自身不带人名，靠本表回填（Task 卡先到的顺序保证）
     agent_names: dict = field(default_factory=dict)
@@ -1130,7 +1132,22 @@ class Engine:
                 task_type_help=_task_type_help(prof),
                 team_gate=(getattr(prof, "completion_gate", "") == "team"),
                 engine_env=_team_engine_env(sid, prof, engine=spec.name))
-            res = await run_turn(call, at.stop)
+            # 活动心跳兜底（v0.9.15）：无事件的静默长调用也要按节流触碰 updated_at——否则列表里
+            # 「最近动作」会停在上一个事件；turn 结束即停。
+            hb_stop = asyncio.Event()
+
+            async def _alive_heartbeat() -> None:
+                while not hb_stop.is_set():
+                    try:
+                        await asyncio.wait_for(hb_stop.wait(), timeout=ALIVE_TOUCH_S)
+                    except TimeoutError:
+                        self._alive_touch(sid, at)
+            hb = asyncio.create_task(_alive_heartbeat())
+            try:
+                res = await run_turn(call, at.stop)
+            finally:
+                hb_stop.set()
+                await asyncio.gather(hb, return_exceptions=True)
             await self._finish(sid, tid, at, sess, res, anchor=anchor)
         finally:
             self.active.pop(tid, None)
@@ -1162,7 +1179,24 @@ class Engine:
         # 事件入账——delta 分块若入 at.texts 会在 "\n\n".join 时插入假空行
         self._emit(at, sid, "thinking" if kind == "think" else "text",
                    {"turn_id": tid, "text": buf, "delta": True})
+    def _alive_touch(self, sid: str, at: ActiveTurn) -> None:
+        """运行中按活动触碰 sessions.updated_at（v0.9.15，用户 12-21：「任务列表应按最近的动作
+        倒序——长任务跑着的时候被期间收尾的短任务压到下面」）。此前 updated_at 只在排队与收尾
+        时写：一个跑 40 分钟的 turn 在列表里停在 40 分钟前的位置。事件驱动（_consume 每个事件）
+        + 定时兜底（_run_turn 心跳任务，覆盖无事件的静默长调用）都走这里，按 ALIVE_TOUCH_S 节流。
+        纯触碰（无字段）= 只写 updated_at，不扰动任何业务字段。"""
+        now = time.time()
+        if now - at.last_touch < ALIVE_TOUCH_S:
+            return
+        at.last_touch = now
+        try:
+            with db_mod.conn() as c:
+                db_mod.update_session(c, sid)
+        except Exception:  # noqa: BLE001 — 心跳失败不影响 turn
+            log.debug("活动心跳触碰失败 sid=%s", sid, exc_info=True)
+
     async def _consume(self, sid: str, tid: int, at: ActiveTurn, ev: dict) -> None:
+        self._alive_touch(sid, at)
         t = ev.get("type")
         if t == "stream_event":
             # 逐 delta 直播（--verbose 下 claude CLI / loadn 同形）：缓冲合流
