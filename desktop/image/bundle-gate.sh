@@ -31,6 +31,17 @@ ls -la "$BUNDLE_DIR" 2>&1 | head -20
 if compgen -G "$BUNDLE_DIR/$EXT/*.$EXT" > /dev/null; then
   echo "OK：$BUNDLE_DIR/$EXT/ 下有 *.$EXT"
   ls -la "$BUNDLE_DIR/$EXT"
+  # 2026-12-22（v0.9.20 实证）：壳 tauri.conf.json 的占位版本 0.1.0 原样进了文件名 HelmOPC_0.1.0_* 与
+  # msi 的 ProductVersion——文档写 HelmOPC_<ver>_*，MSI 同版本号也不触发升级。tag 触发时产物文件名必须含版本号。
+  VER="${DESK_TAG#v}"; [ -z "$VER" ] && VER="${GITHUB_REF_NAME#v}"
+  if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+    if ls "$BUNDLE_DIR/$EXT"/*."$EXT" | grep -q "_${VER}[._]"; then
+      echo "OK：产物文件名含 tag 版本号 $VER"
+    else
+      echo "::error title=WRONG_VERSION::产物文件名不含 tag 版本号 $VER（实际：$(ls "$BUNDLE_DIR/$EXT" | tr "\n" " ")）"
+      exit 1
+    fi
+  fi
   exit 0
 fi
 

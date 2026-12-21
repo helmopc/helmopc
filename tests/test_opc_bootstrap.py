@@ -161,6 +161,35 @@ def test_ensure_roles_on_legacy_db(tmp_path, monkeypatch):
     assert res2["roles_added"] == [] and res2["bound"] == [] and res2["departments_added"] == []
 
 
+def test_ensure_roles_seeds_full_roster_on_fresh_db(tmp_path, monkeypatch):
+    """2026-12-22 净室实证：全新安装岗位目录只有 5 人——ensure_roles 只插 5 个 OPC 新岗，
+    init_org 的「仅空库可用」护栏随后挡死默认 24 岗（文档里的周砚/林知夏/江晓永远不存在）。
+    空库必须直接种完整花名册；二次运行幂等。"""
+    from helmopc_webui import opc_bootstrap as ob
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    c = _fresh_db(tmp_path)
+    res = ob.ensure_roles(c)
+    assert res.get("seeded") == 24, res
+    names = {r["name"] for r in c.execute("SELECT name FROM org_employees")}
+    assert len(names) == 24 and {"周砚", "林知夏", "江晓", "陆知远", "霍谨言"} <= names, sorted(names)
+    assert c.execute("SELECT COUNT(*) FROM org_departments").fetchone()[0] == 10
+    skills = {r["name"]: r["skills"] for r in c.execute("SELECT name, skills FROM org_employees")}
+    assert "quality-risk-verification" in (skills.get("周砚") or ""), "种子须带岗位主 Skill 绑定"
+    res2 = ob.ensure_roles(c)
+    assert "seeded" not in res2 and res2["roles_added"] == [] and res2["departments_added"] == []
+
+
+def test_ensure_roles_partial_org_keeps_legacy_behavior(tmp_path, monkeypatch):
+    """非空库（有部门无员工，或存量 19 岗）走原补齐路径：不重种、只补部门与 5 新岗。"""
+    from helmopc_webui import opc_bootstrap as ob
+    monkeypatch.setenv("HELMOPC_HOME", str(tmp_path / "home"))
+    c = _fresh_db(tmp_path)
+    ob._ensure_dept(c, "运营部", "briefcase", 1)
+    res = ob.ensure_roles(c)
+    assert "seeded" not in res and sorted(res["roles_added"]) == sorted(ob.NEW_ROLE_NAMES)
+    assert sorted(res["departments_added"]) == ["增长与客户部"] or res["departments_added"] == [] or set(res["departments_added"]) <= {"财务与经营支持部", "安全与 AI 治理部", "增长与客户部"}
+
+
 def test_ensure_roles_fresh_db_after_init_is_noop(tmp_path, monkeypatch):
     from helmopc_webui import opc_bootstrap as ob
     from helmopc_webui import org as org_mod

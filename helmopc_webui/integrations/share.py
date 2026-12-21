@@ -38,7 +38,7 @@ def mint(sid: str, path: str) -> dict:
     """
     base = (CONFIG.share.base_url or "").rstrip("/")
     if not base:
-        raise ValueError("share 未配置：config.yaml 的 share.base_url 为空")
+        raise ValueError("share 未配置：config.yaml 的 share.base_url 为空（本机自用填 http://127.0.0.1:8792/share，对外填公网地址；见 docs/guides/artifacts-sharing.md）")
     if not path.startswith("artifacts/"):
         raise ValueError("只能分享 artifacts/ 下的产物")
     p = art.safe_resolve(ws_mod.ws_of(sid), path)

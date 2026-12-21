@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import uuid
 from pathlib import Path
@@ -96,8 +97,13 @@ class EngineSpec:
             # 未安装的可选引擎（resolve_bin 约定返回空）：别去执行 ''——净室首装实证 doctor 报
             # `[Errno 13] Permission denied: ''`，让人误以为权限问题（2026-12-17 自检）
             return {"bin": "（未安装）", "version": "unavailable", "ok": False,
-                    "error": "未安装（可选引擎，不影响 loadn 引擎）"}
+                    "error": "未安装（可选引擎，不影响 helmopc 引擎）"}
         cmd = binp if isinstance(binp, list) else [binp]
+        # 解析出路径但文件不存在（claude 的 resolve 给的是默认安装路径）：别去执行——净室实证 doctor 打出
+        # 「/root/.local/bin/claude / FAILED ([Errno 2] No such file…)」像坏了，其实只是没装（2026-12-22）。
+        if shutil.which(cmd[0]) is None:
+            return {"bin": "（未安装）", "version": "unavailable", "ok": False,
+                    "error": "未安装（可选引擎，不影响 helmopc 引擎）"}
         label = " ".join(cmd)
         try:
             r = subprocess.run([*cmd, "--version"], capture_output=True, text=True,

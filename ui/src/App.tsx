@@ -250,7 +250,7 @@ function Welcome({ onNew, onMenu }: { onNew: () => void; onMenu: () => void }) {
       <div className="welcome-card">
         <img className="welcome-logo" src="/icons/apple-touch-icon.png?v=20251218" alt="HelmOPC" />
         <h1>HelmOPC</h1>
-        <p>多 agent 任务平台 · 每个对话一个独立工作区 · 底层 Claude Code</p>
+        <p>多 agent 任务平台 · 每个对话一个独立工作区 · 引擎可选（helmopc / Claude Code / opencode）</p>
         <button className="btn primary" onClick={onNew}><Plus size={15} /> 新建任务</button>
         <div className="welcome-hints">
           <span><Flask size={14} /> 深度研究（多轮搜索 + 引用审计）</span>

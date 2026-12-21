@@ -84,6 +84,31 @@ def _backup_dir(date: str | None = None) -> Path:
     return BACKUP_ROOT / d
 
 
+def _sync_tree(src: Path, dst: Path, excludes: list[str], *, delete: bool = False) -> tuple[bool, str]:
+    """目录树同步：有 rsync 用 rsync（保权限/符号链接/增量），没有就走纯 Python 拷贝。
+
+    2026-12-22 净室实证：python:3.12-slim 这类干净环境没有 rsync，`backup run` 在 workspace 段直接
+    `FileNotFoundError: 'rsync'` traceback，留下没有 manifest 的半截备份目录（verify 报「缺 manifest」）。
+    rsync 不是 Python 包能带的依赖——降级为纯 Python（慢但可用），返回 (ok, 错误尾)。"""
+    try:
+        args = ["rsync", "-a"] + (["--delete"] if delete else [])
+        for exc in excludes:
+            args.append(f"--exclude={exc}")
+        args += [str(src) + "/", str(dst) + "/"]
+        r = subprocess.run(args, capture_output=True, text=True, timeout=3600)
+        return r.returncode == 0, (r.stderr or "")[-200:]
+    except FileNotFoundError:
+        pass
+    try:
+        if delete and dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns(*excludes))
+        return True, ""
+    except OSError as e:
+        return False, str(e)[-200:]
+
+
 def cmd_backup_run(full_workspace: bool = False) -> int:
     """执行备份（手动或 cron 调用）。"""
     base = _backup_dir()
@@ -165,14 +190,9 @@ def cmd_backup_run(full_workspace: bool = False) -> int:
         ws_dst = dst / "workspace"
         excludes = WORKSPACE_EXCLUDES if not full_workspace else [
             "node_modules", ".venv", ".snapshots"]
-        rsync_args = ["rsync", "-a", "--delete"]
-        for exc in excludes:
-            rsync_args += [f"--exclude={exc}"]
-        rsync_args += [str(ws_src) + "/", str(ws_dst) + "/"]
-        r = subprocess.run(rsync_args, capture_output=True, text=True,
-                           timeout=3600)
-        if r.returncode != 0:
-            errors.append(f"workspace rsync: {r.stderr[-200:]}")
+        ok_ws, err_ws = _sync_tree(ws_src, ws_dst, excludes)
+        if not ok_ws:
+            errors.append(f"workspace 同步: {err_ws}")
 
     # manifest
     manifest = {
@@ -366,20 +386,17 @@ def cmd_backup_restore(date: str) -> int:
     ws_src = src / "workspace"
     if ws_src.exists():
         try:
-            r = subprocess.run(
-                ["rsync", "-a", "--delete",
-                 str(ws_src) + "/", str(data_root / "workspace") + "/"],
-                timeout=3600)
+            ok_ws, err_ws = _sync_tree(ws_src, data_root / "workspace", [], delete=True)
         except subprocess.TimeoutExpired:
-            print("✗ workspace rsync 超时——恢复不完整，请检查后重试",
+            print("✗ workspace 同步超时——恢复不完整，请检查后重试",
                   file=sys.stderr)
             return 1
-        if r.returncode != 0:
-            print(f"✗ workspace rsync 失败（rc={r.returncode}）——恢复不完整",
+        if not ok_ws:
+            print(f"✗ workspace 同步失败（{err_ws}）——恢复不完整",
                   file=sys.stderr)
             return 1
 
-    print(f"✓ 恢复完成（来源 {date}）——建议 systemctl restart loadn")
+    print(f"✓ 恢复完成（来源 {date}）——建议重启 helmopc-web serve / systemctl restart helmopc")
     return 0
 
 

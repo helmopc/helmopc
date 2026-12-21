@@ -103,13 +103,21 @@ jobs:
         with: { targets: aarch64-apple-darwin }
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 #v2
         with: { workspaces: desktop/shell }
-      - name: 壳 + dmg（资产注入 resources）
+      - name: 壳 + dmg（资产注入 resources；版本号按 tag 注入）
         working-directory: desktop/shell
+        env:
+          DESK_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           npm ci
           # --verbose 落 build.log：产件门红时把 bundle/skip 相关行抬进 annotations（job 日志需 admin 才能看）
+          # 版本号必须跟 tag（2026-12-22 v0.9.20 实证：壳 tauri.conf.json 的占位版本 0.1.0 原样进了文件名
+          # HelmOPC_0.1.0_aarch64.dmg 与 msi 的 ProductVersion——文档写的是 HelmOPC_<ver>_*，且 MSI 同版本号
+          # 不触发升级）。workflow_dispatch 时取 inputs.tag。
+          VER="${DESK_TAG#v}"
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.+-]+)?$ ]] || { echo "::error::tag 不是语义化版本：$DESK_TAG"; exit 1; }
+          echo "desktop version: $VER" | tee -a "$GITHUB_STEP_SUMMARY"
           npx tauri build --target aarch64-apple-darwin \
-            --config '{"bundle":{"targets":["dmg"],"resources":{"../../image/dist-platform/":"vm-assets/"}}}' \
+            --config "{\"version\":\"$VER\",\"bundle\":{\"targets\":[\"dmg\"],\"resources\":{\"../../image/dist-platform/\":\"vm-assets/\"}}}" \
             --bundles dmg --verbose 2>&1 | tee build.log
           rc=${PIPESTATUS[0]}; echo "TAURI_BUILD_RC=$rc"; exit "$rc"
       - name: 产件门（dmg 必须在位，不在位带证据红）
@@ -152,14 +160,22 @@ jobs:
           mkdir -p desktop/image/dist-platform
           cd desktop/image/dist
           cp rootfs-wsl-* SHA256SUMS-* ../dist-platform/
-      - name: 壳 + msi（资产注入 resources）
+      - name: 壳 + msi（资产注入 resources；版本号按 tag 注入）
         working-directory: desktop/shell
+        env:
+          DESK_TAG: ${{ inputs.tag || github.ref_name }}
         shell: bash
         run: |
           npm ci
           # --verbose 落 build.log：产件门红时把 bundle/skip 相关行抬进 annotations（job 日志需 admin 才能看）
+          # 版本号必须跟 tag（2026-12-22 v0.9.20 实证：壳 tauri.conf.json 的占位版本 0.1.0 原样进了文件名
+          # HelmOPC_0.1.0_aarch64.dmg 与 msi 的 ProductVersion——文档写的是 HelmOPC_<ver>_*，且 MSI 同版本号
+          # 不触发升级）。workflow_dispatch 时取 inputs.tag。
+          VER="${DESK_TAG#v}"
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.+-]+)?$ ]] || { echo "::error::tag 不是语义化版本：$DESK_TAG"; exit 1; }
+          echo "desktop version: $VER" | tee -a "$GITHUB_STEP_SUMMARY"
           npx tauri build --target x86_64-pc-windows-msvc \
-            --config '{"bundle":{"targets":["msi"],"resources":{"../../image/dist-platform/":"vm-assets/"}}}' \
+            --config "{\"version\":\"$VER\",\"bundle\":{\"targets\":[\"msi\"],\"resources\":{\"../../image/dist-platform/\":\"vm-assets/\"}}}" \
             --bundles msi --verbose 2>&1 | tee build.log
           rc=${PIPESTATUS[0]}; echo "TAURI_BUILD_RC=$rc"; exit "$rc"
       - name: 产件门（msi 必须在位，不在位带证据红）

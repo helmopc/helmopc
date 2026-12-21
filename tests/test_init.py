@@ -138,3 +138,12 @@ def test_init_systemd_user_falls_back_to_login_user(tmp_path, monkeypatch):
     user_line = next(ln for ln in unit.splitlines() if ln.startswith("User="))
     assert user_line == f"User={getpass.getuser()}"
     assert user_line != "User=user"
+
+
+def test_init_template_has_share_section(tmp_path):
+    """2026-12-22 净室实证：全新安装点「分享」报 400「share.base_url 为空」，而 init 生成的模板里
+    根本没有 share 段可照抄。模板必须带 share.base_url（留空=未启用）及两种填法说明。"""
+    from helmopc_webui.init_cmd import _config_template
+    t = _config_template("off", [])
+    assert "\nshare:\n  base_url: \"\"" in t, "模板缺 share 段"
+    assert "127.0.0.1:8792/share" in t and "your-domain.com/share" in t

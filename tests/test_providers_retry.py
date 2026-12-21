@@ -204,6 +204,25 @@ def test_is_retriable_exc():
     assert not is_retriable_exc(ValueError("x"))
 
 
+def test_billing_429_is_not_retriable():
+    """2026-12-22 净室实证：GLM 429「余额不足或无可用资源包,请充值。」被当普通 429 退避重试 80s
+    （retry_call 5 次 × loop 流重试 2 次）才报错。计费 / 额度耗尽类 429 必须立刻失败；限流 429 照旧重试。"""
+    req = httpx.Request("POST", "https://x/v1/chat/completions")
+
+    def err(msg: str, body: str = "") -> httpx.HTTPStatusError:
+        r = httpx.Response(429, request=req, text=body)
+        return httpx.HTTPStatusError(f"HTTP 429: {msg}", request=req, response=r)
+
+    assert not is_retriable_exc(err("余额不足或无可用资源包,请充值。"))
+    assert not is_retriable_exc(err("You exceeded your current quota, please check your plan and billing details."))
+    assert not is_retriable_exc(err("rate limit reached", body='{"error":{"code":"insufficient_quota"}}')), "响应体里的计费措辞也算"
+    assert is_retriable_exc(err("rate limit reached, please slow down")), "普通限流 429 仍可重试"
+    assert is_retriable_exc(err("too many requests")), "too many requests 仍可重试"
+    # 非 429 的 5xx 即使带同样措辞也照旧重试（措辞只对 429 生效）
+    r5 = httpx.Response(503, request=req, text="余额不足")
+    assert is_retriable_exc(httpx.HTTPStatusError("HTTP 503: 余额不足", request=req, response=r5))
+
+
 def test_gateway_config_error_503_is_not_retriable():
     """出口网关的「未配上游凭证」503 带配置错标记——配置错重试无益，不重试
     （2026-12-15 净室实证：引擎把它当普通 5xx 退避重试 5 次，首条消息空转 64s）。"""

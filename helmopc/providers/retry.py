@@ -65,10 +65,35 @@ CONFIG_ERROR_HEADER = "x-helmopc-config-error"
 LEGACY_CONFIG_ERROR_HEADERS = ("x-loadn-config-error",)   # 旧出口代理仍可能回旧头
 
 
+# 计费 / 额度耗尽类 429：不是瞬时故障——退避重试只是把「没余额」拖成长时间空转
+# （2026-12-22 净室实证：GLM `/api/paas/v4` 回 429「余额不足或无可用资源包,请充值。」，
+# retry_call 5 次退避 × loop 层流重试 2 次 = 80s 后才报错，文案还说「重试 2 次后仍失败」）。
+# 只认明确的计费措辞；普通限流 429（rate limit / too many requests）照旧重试。
+_BILLING_PATTERNS = (
+    "余额不足", "无可用资源包", "充值", "欠费",
+    "insufficient_quota", "insufficient quota", "exceeded your current quota",
+    "billing hard limit", "billing",
+)
+
+
+def is_billing_error(exc: BaseException) -> bool:
+    """HTTP 429 且错误文本是计费 / 额度耗尽措辞（异常文本 + 已读到的响应体两处看）。"""
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code != 429:
+        return False
+    try:
+        body = exc.response.text
+    except Exception:  # 响应体未读（流式）→ 只看异常文本
+        body = ""
+    t = (str(exc) + "\n" + body).lower()
+    return any(p.lower() in t for p in _BILLING_PATTERNS)
+
+
 def is_retriable_exc(exc: BaseException) -> bool:
-    """异常级可重试判定：HTTP 状态类按码（网关配置错标记除外），传输/连接/超时类一律可重试。"""
+    """异常级可重试判定：HTTP 状态类按码（网关配置错标记、计费类 429 除外），传输/连接/超时类一律可重试。"""
     if isinstance(exc, httpx.HTTPStatusError):
         if exc.response.headers.get(CONFIG_ERROR_HEADER) or any(exc.response.headers.get(h) for h in LEGACY_CONFIG_ERROR_HEADERS):
+            return False
+        if is_billing_error(exc):
             return False
         return is_retriable_status(exc.response.status_code)
     return isinstance(exc, (httpx.TransportError, ConnectionError, TimeoutError))

@@ -74,6 +74,12 @@ server:
   # token 已自动生成（var/server_token）；浏览器提示输入时：cat var/server_token
   # 轮换：helmopc-web token rotate
 
+# 产物分享（可选）：配了才能在任务「产物」区点「分享」生成只读链接（/share/<token>）。
+# 本机自用可填 http://127.0.0.1:8792/share；对外分享填你的公网地址（VPS 反代 → 本机 8792）。
+# 留空 = 未启用（点「分享」会提示 share.base_url 为空）。
+share:
+  base_url: ""             # 如 https://your-domain.com/share
+
 # LLM 引擎（必填——不填无法启动引擎 turn）
 # provider 必须与端点形态匹配（写错=用错协议打端点，404/400）：
 #   openai_compat → OpenAI 兼容端点（GLM /api/paas/v4、DeepSeek /v1、Moonshot /v1、本地 vLLM）

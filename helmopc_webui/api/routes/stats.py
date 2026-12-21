@@ -170,17 +170,21 @@ def stats_cost(days: int = 14):
         "tools": tools,
         "pricing": pricing_mod.pricing_overview(),
     }
+def _release_payload() -> dict:
+    """release 字段：release 布局读 RELEASE.json（R7：让 healthcheck 能验证新版本真在跑）；
+    pip 安装没有这个文件 → 回填包版本。2026-12-22 净室实证：pip 用户看到的 health 是 "release":{}，
+    而 quickstart §4 的预期输出带 "version":"v0.9.x"。"""
+    try:
+        from ...config import CODE_ROOT as _CR
+        return json.loads((_CR / "RELEASE.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError):
+        import helmopc as _hp
+        return {"version": f"v{_hp.__version__}", "source": "pip"}
+
+
 @router.get("/health")
 def health():
-    # R7：release 字段（读 RELEASE.json——让 healthcheck 能验证新版本真在跑）
-    release = {}
-    try:
-        import json as _j
-
-        from ...config import CODE_ROOT as _CR
-        release = _j.loads((_CR / "RELEASE.json").read_text())
-    except (OSError, ValueError, KeyError):
-        pass
+    release = _release_payload()
     from ... import engines as engines_mod
 
     engines = {name: spec.health() for name, spec in engines_mod.ENGINES.items()}

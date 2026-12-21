@@ -154,6 +154,15 @@ def ensure_roles(c: sqlite3.Connection) -> dict:
     out = {"departments_added": [], "roles_added": [], "bound": [],
            "backfilled": [], "defs_refreshed": []}
 
+    # 全新安装（2026-12-22 净室实证）：部门与员工都为空 → 直接种**完整默认花名册**（24 岗）。
+    # 此前这里只插 5 个 OPC 新岗，而 init_org 的「仅空库可用」护栏随后就把默认 24 岗挡死——
+    # 新装用户的岗位目录只剩 5 人，文档里的「周砚·测试 / 林知夏·产品 / 江晓·前端」永远不存在。
+    n_dept = c.execute("SELECT COUNT(*) FROM org_departments").fetchone()[0]
+    n_emp = c.execute("SELECT COUNT(*) FROM org_employees").fetchone()[0]
+    if n_dept == 0 and n_emp == 0:
+        out["seeded"] = org_mod.init_org(c)
+        return out
+
     # 部门：两个新独立职能必建；增长与客户部角色优先落既有「运营部」（不改名）
     for name, icon, sort in NEW_DEPARTMENTS:
         if _dept_id(c, name) is None:

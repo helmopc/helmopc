@@ -417,6 +417,9 @@ def test_injected_head_and_negation_not_correction():
     # 其他系统标签头
     assert cs.detect_correction("【定时唤醒】例行检查：昨天的任务不对劲，继续盯") is None
     assert cs.detect_correction("【附件】这份文档说接口写错了，参考一下") is None
+    # 2026-12-22 净室实证：计划卡「批准并开始执行」后平台注入的执行指令含「不要再」→ 曾被判 teach
+    assert cs.detect_correction(
+        "【计划已获用户批准——按以下计划执行，不要再规划，直接动手】\n用户任务：写报告\n目标：…") is None
     # 否定前缀：词被整体否定
     assert cs.detect_correction("不要重做已完成步骤，另外把接口补上") is None
     assert cs.detect_correction("不用重来，直接改那一行就行") is None

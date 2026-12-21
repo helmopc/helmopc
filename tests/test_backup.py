@@ -476,3 +476,35 @@ def test_engine_home_items_roundtrip(_iso, monkeypatch):
             pool.unlink(missing_ok=True)
         else:
             pool.write_text(old, encoding="utf-8")
+
+
+def test_backup_and_restore_without_rsync(_iso, monkeypatch, capsys):
+    """2026-12-22 净室实证：干净环境（python:3.12-slim）没有 rsync，`backup run` 在 workspace 段直接
+    FileNotFoundError traceback 且留下半截备份目录。没有 rsync 必须降级为纯 Python 拷贝，备份/恢复都完整。"""
+    root = _iso
+    real_run = bk.subprocess.run
+
+    def no_rsync(args, **kw):                    # 任何 rsync 调用都当「没装」
+        if args and args[0] == "rsync":
+            raise FileNotFoundError(2, "No such file or directory", "rsync")
+        return real_run(args, **kw)
+    monkeypatch.setattr(bk.subprocess, "run", no_rsync)
+    _seed(root)
+    (root / "workspace" / "s1").mkdir(parents=True)
+    (root / "workspace" / "s1" / "note.md").write_text("x", encoding="utf-8")
+    (root / "workspace" / "s1" / "node_modules").mkdir()
+    (root / "workspace" / "s1" / "node_modules" / "junk.js").write_text("j", encoding="utf-8")
+    assert bk.cmd_backup_run() == 0
+    dirs = sorted(p.name for p in bk.BACKUP_ROOT.iterdir() if p.is_dir())
+    dst = bk.BACKUP_ROOT / dirs[-1]
+    assert (dst / "manifest.json").exists(), "没有 rsync 也必须写出 manifest（完成品）"
+    assert (dst / "workspace" / "s1" / "note.md").exists()
+    assert not (dst / "workspace" / "s1" / "node_modules").exists(), "排除项照旧生效"
+    assert bk.cmd_backup_verify() == 0
+    # 恢复：同样走纯 Python（delete=True 先清目标）
+    (root / "workspace" / "s1" / "note.md").unlink()
+    (root / "workspace" / "s2").mkdir()
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "yes")
+    assert bk.cmd_backup_restore(dst.name) == 0
+    assert (root / "workspace" / "s1" / "note.md").exists()
+    assert not (root / "workspace" / "s2").exists(), "--delete 语义：目标里多出的目录要清掉"
