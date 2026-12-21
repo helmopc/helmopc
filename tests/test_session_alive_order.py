@@ -44,7 +44,7 @@ async def _wait_done(client, sid: str, tid: int, timeout_s: float = 40) -> None:
 async def test_running_long_task_stays_above_later_finished_short_task(client, monkeypatch, ws_root):
     from helmopc_webui import engine as eng
     monkeypatch.setattr(eng, "ALIVE_TOUCH_S", 0.2)
-    monkeypatch.setenv("HELMOPC_FAKE_HANG_S", "2.5")        # 假 CLI：hang 2.5s（长任务）
+    monkeypatch.setenv("HELMOPC_FAKE_HANG_S", "6")          # 假 CLI：hang 6s（长任务；负载下也够跑完断言）
     _as(monkeypatch, UA)
     a = await _mk(client, "长任务")
     b = await _mk(client, "短任务")
@@ -56,11 +56,15 @@ async def test_running_long_task_stays_above_later_finished_short_task(client, m
     rb = await client.post(f"/api/sessions/{b}/messages", json={"text": "跑", "mode": "background"})
     tb = rb.json()["turn"]["id"]
     await _wait_done(client, b, tb)                           # B 先收尾：updated_at = 收尾时刻
+    # A 仍在跑：等心跳把 A 的 updated_at 追到不早于 B 的收尾（按条件轮询，最多 6s——固定 sleep 在负载下会错过窗口）
+    ua = ub = ""
+    for _ in range(40):
+        ua, ub = await _updated_at(client, a), await _updated_at(client, b)
+        if ua >= ub:
+            break
+        await asyncio.sleep(0.15)
     a_running = next(x for x in (await client.get(f"/api/sessions/{a}")).json()["turns"] if x["id"] == ta)
     assert a_running["status"] in ("queued", "running"), a_running
-    await asyncio.sleep(0.6)                                  # 给心跳两次机会
-    # A 仍在跑但 updated_at 已被触碰 → 列表里 A 在 B 之上
-    ua, ub = await _updated_at(client, a), await _updated_at(client, b)
     assert ua >= ub, (ua, ub)                                # 秒级时间戳：至少不早于 B 的收尾
     order = [s["id"] for s in (await client.get("/api/sessions", params={"limit": 50})).json()["sessions"]]
     assert order.index(a) < order.index(b), order[:6]
