@@ -113,7 +113,14 @@ def goal_ctx_for(job: dict) -> dict:
     return {}
 
 
-_AWAIT_LINE_RE = re.compile(r"^\s*(?:>*\s*|[-*•]\s+)*(?:\*\*|__)?\s*" + re.escape(AWAIT_MARK))
+# v0.9.18：结构必须无歧义——v0.9.16 写成 `(?:>*\s*|[-*•]\s+)*`，两分支都能匹配空串，
+# 行首长缩进/长引用串即指数回溯（每 +2 字符 ×4：24 空格 5s、26 空格 20s、48 空格跑不完）。
+# 生产实证 2026-12-21 10:54：某会话回复含 48 空格缩进行，待确认回填扫到它，事件循环被
+# 卡死 30+ 分钟（HTTP 不回包、journal 戛然而止、主线程 R/wchan=0）。本正则跑在**每个
+# turn 收尾**（check_await_gate）与回填全量扫描上，输入是 LLM 产出、长度不可控——改动
+# 此处必须保证：重复组每次迭代至少消费一个确定字符（`[>\s]*` 单字符类 / `[-*•][ \t]+`
+# 必带列表符），禁止「可空分支 + *」的组合。对赌见 tests/test_confirmations.py。
+_AWAIT_LINE_RE = re.compile(r"^[>\s]*(?:[-*•][ \t]+)*(?:\*\*|__)?[ \t]*" + re.escape(AWAIT_MARK))
 _MARK_LINE_RE = _AWAIT_LINE_RE       # confirmations.parse_await_block 共用
 
 

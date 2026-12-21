@@ -510,6 +510,55 @@ async def test_marker_detection_accepts_bold_quote_bullet_forms():
     assert not _await_hit("我说【等待用户裁决】这个标记很有用。")
 
 
+def test_marker_regex_semantics_unchanged_after_redos_fix():
+    """v0.9.18 修回溯不得改语义：该命中的形态一个不少，不该命中的一个不多。"""
+    from helmopc_webui.scheduler import _await_hit
+    M = "【等待用户裁决】"
+    hits = [M, f"**{M}**", f"__{M}__", f"> {M}", f"> **{M}**", f">>> {M}", f"- {M}",
+            f"  {M}", f"** {M}**", f"> > {M}", f"    - {M}"]
+    misses = [f"我说{M}这个标记很有用。", "普通文本", "", f"-{M}", f"_{M}", f"代码 {M}"]
+    for line in hits:
+        assert _await_hit(line), f"应命中：{line!r}"
+    for line in misses:
+        assert not _await_hit(line), f"不应命中：{line!r}"
+
+
+def test_marker_regex_is_linear_on_deep_indent_and_quote_runs():
+    """v0.9.18 事故对赌（否定路径）：v0.9.16 的 `(?:>*\\s*|[-*•]\\s+)*` 两分支皆可匹配空串，
+    行首 48 个空格即指数回溯——生产 2026-12-21 10:54 事件循环被卡死 30+ 分钟（会话
+    20261020_0945-新任务053d 的回复里有 48 空格缩进行，待确认回填端点扫到它）。
+
+    断言**耗时**而非仅布尔：旧实现的失败形态是「不返回」，光断言 False 杀不死它。
+    用例顺序是设计的一部分——首例必须是「旧实现慢但有限」的规模（24 空格实测 5.1s），
+    回溯复发时第一例就在 5 秒内红掉、跑不到后面那些真正跑不完的用例。**不要**把它挪到
+    列表后面：`re` 在 C 层匹配不让出 GIL，线程/信号都拦不住，只能靠「先撞有限规模」。
+    """
+    import time
+
+    from helmopc_webui.scheduler import _await_hit
+    landmine = " " * 48 + "能，而且你这问题问到点子上"          # 生产原形（48 空格缩进）
+    adversarial = [
+        " " * 24 + "正文",                                     # ← 哨兵：旧实现 5.1s（有限）
+        landmine,
+        " " * 72 + "正文",                                     # 全库最长行首（72）
+        " " * 1000 + "正文",
+        ">" * 48 + " 正文",
+        ">" * 200 + " 正文",
+        "> - * " * 50 + "正文",                                # 引用/列表/星号交替
+        "-" * 200 + " 正文",
+        "*" * 200 + " 正文",
+        "•" * 200 + " 正文",
+        "_" * 200 + "正文",
+        "\n".join([landmine] * 20),                            # 多行同形（回填扫整篇）
+    ]
+    for content in adversarial:
+        t0 = time.perf_counter()
+        hit = _await_hit(content)
+        cost = time.perf_counter() - t0
+        assert hit is False, repr(content[:40])
+        assert cost < 0.05, f"{content[:24]!r} 耗时 {cost:.3f}s——回溯又爆了"
+
+
 def test_implicit_block_catches_unmarked_ending_questions():
     from helmopc_webui.confirmations import IMPLICIT_NOTE, awaiting_items
     note, items = awaiting_items("四校材料已整理。\n\n需要我把四校材料清单合并成一张「申请材料准备总表」吗？")

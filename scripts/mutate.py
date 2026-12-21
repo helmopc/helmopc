@@ -489,6 +489,11 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_dormant_gate.py",
         "tests/test_routines.py",
         "tests/test_scheduler_survivors.py",
+        # 2026-12-21 补映射：_AWAIT_LINE_RE 的 ReDoS 对赌在 test_confirmations
+        # （v0.9.16 的 `(?:>*\s*|…)*` 指数回溯把生产事件循环卡死 30 分钟；守卫在
+        # scheduler.py、断言在 test_confirmations——不补这条映射，把正则改回可空
+        # 分支的变异永远没人跑得到）
+        "tests/test_confirmations.py",
     ],
     "helmopc_webui/api/routes/files.py": [
         "tests/test_archive.py",
