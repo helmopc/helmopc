@@ -10,6 +10,8 @@
 
 ## [Unreleased]
 
+## [0.9.20] - 2026-12-22
+
 ### Fixed
 - **桌面版 mac 在 Apple M4 / macOS 27.2.1 上壳永远拿不到执行域界面**（用户 12-21「Mac guest 问题」；v0.9.7–v0.9.19 的 mac 版在这代机器上都起不来）。真机逐条实证五处：
   ① vfkit `virtio-vsock` 缺省 `listen`（宿主等 guest 来连）与壳需要的「宿主→guest」方向相反——宿主侧 unix socket 从未出现 → 改 `,connect`；
