@@ -304,7 +304,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <header id="top">
   <div class="bg-grid"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
   <div class="wrap">
-    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.9.20 · 2026-12-22 发布 · Apache-2.0 · Python 3.11+</span></div>
+    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.9.21 · 2026-12-22 发布 · Apache-2.0 · Python 3.11+</span></div>
     <h1 data-i18n-html="h1">一个人，<br><span class="grad">一支 AI 团队。</span></h1>
     <p class="hero-sub" data-i18n-html="hero_sub">HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。</p>
     <p class="hero-formerly" data-i18n-html="formerly">曾用名 <b>loadn</b>——仓库与旧域名均已重定向。</p>
@@ -637,11 +637,18 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     <div class="sec-head reveal">
       <span class="kicker">Releases</span>
       <h2 data-i18n="cl_h">更新日志</h2>
-      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.9.20（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
+      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.9.21（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
     </div>
     <div class="rel reveal">
       <div class="rel-row latest">
-        <div class="rel-meta"><span class="rel-tag">v0.9.20</span><span class="rel-date">2026-12-22</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <div class="rel-meta"><span class="rel-tag">v0.9.21</span><span class="rel-date">2026-12-22</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r0921a">{r0921a}</li>
+          <li data-i18n-html="r0921b">{r0921b}</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.9.20</span><span class="rel-date">2026-12-22</span></div>
         <ul class="rel-items">
           <li data-i18n-html="r0920a">{r0920a}</li>
           <li data-i18n-html="r0920b">{r0920b}</li>
@@ -982,7 +989,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     </div>
     <div class="foot-base">
       <span>© 2026 HelmOPC · Apache-2.0</span>
-      <span>v0.9.20 · 2026-12-22</span>
+      <span>v0.9.21 · 2026-12-22</span>
     </div>
   </div>
 </footer>
@@ -990,7 +997,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <script>
 const I18N = {
 zh: {
-  badge:"v0.9.20 · 2026-12-22 发布 · Apache-2.0 · Python 3.11+",
+  badge:"v0.9.21 · 2026-12-22 发布 · Apache-2.0 · Python 3.11+",
   h1:'一个人，<br><span class="grad">一支 AI 团队。</span>',
   hero_sub:'HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。',
   motto:"一人公司 · 一支 AI 团队",
@@ -1052,7 +1059,7 @@ zh: {
   cta_h:"开始自托管部署", cta_p:"数据不出你的机器；任选端点与模型。一条命令起步。", cta_btn:"前往 GitHub",
   foot_d:"一人公司的 AI 团队平台：自托管的数字员工，先出计划再执行，每一步可审计。",
   fc1:"产品", fc1a:"HelmOPC 引擎", fc1b:"helmopc-web 平台", fc1c:"更新日志", fc2:"文档", fc2a:"配置参考", fc3:"项目",
-  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.9.20（PyPI 同步）。完整历史见仓库 CHANGELOG。",
+  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.9.21（PyPI 同步）。完整历史见仓库 CHANGELOG。",
   rel_latest:"最新", rel_batch:"稳定性止血批", rel_more:"完整更新日志（仓库 CHANGELOG）",
   r84a:"<b>审批批准即注码</b>：在 Web 上批准后，一次性确认码由平台自动送进会话（插进正在运行的轮次或排到下一轮）；打开或回到会话时自动补拉待处理审批。",
   r84b:"<b>规划模式升级</b>：新会话默认「自动」档——复杂任务先出结构化计划卡；规划轮只读由平台强制；计划卡可「打回修改」，修订后再执行。",
@@ -1091,6 +1098,8 @@ zh: {
   r0918a:"<b>安全：标记正则灾难回溯（ReDoS）修复</b>——v0.9.16 放宽【等待用户裁决】识别的正则在长空格行上指数回溯，把生产事件循环卡死 30 分钟（10:54–11:26 事故）；改为线性正则，并加「耗时」对赌（旧实现的失败形态是不返回，用例断言毫秒级返回）。",
   r0919a:"<b>侧栏底栏「累计 tokens」↔「Coding Plan 额度剩余」30 秒轮换</b>——端点落在 bigmodel.cn / api.z.ai 即识别为 GLM Coding Plan：5 小时 / 周 / 月各窗剩余百分比（只显示套餐实际有的窗；剩余 ≤20% 变黄、≤5% 变红；悬停显示重置时刻并暂停轮换；点击进成本分析）；非 Coding Plan 配置与之前完全一致。",
   r0920a:"<b>桌面版 mac 在 Apple M4 / macOS 27.2.1 上壳拿不到执行域界面——五处根因修复</b>：vfkit vsock 缺省方向相反、壳没有控制台、bookworm 6.1 内核在这代机器上不引导（arm64 换 backports 6.12 通用内核）、退出直接杀进程等于给 VM 拔电（改为 REST 优雅关机，guest 走完整关机流程）、中继不传半关闭；真机 18 秒出界面。",
+  r0921a:"<b>按文档逐项验证后的修复批</b>：全新安装岗位目录只有 5 人（现自带 24 岗）、计费类 429「余额不足」不再重试 80 秒、doctor 对未安装的可选引擎不再报 Errno、pip 安装的 <code>/api/health</code> 带版本号、「教导提炼」不再把平台注入的计划批准当成你的教导、备份 / 恢复不再依赖 rsync 且默认落数据根（可用 <code>HELMOPC_BACKUP_ROOT</code> 指到异盘）。",
+  r0921b:"<b><code>helmopc-web seed</code> 示例数据 + 桌面资产版本号</b>：一条命令写入 2 个分类 / 1 个项目 / 3 个示例任务（含置顶产物、收藏、暂停态定时任务），全新安装一打开就有东西可看；dmg / msi 文件名与 MSI 版本号随 tag（此前恒为 0.1.0）。文档按净室验证修订并嵌入截图 / 录屏。",
   r0920b:"<b>升级自愈 + 第二次启动必挂修复</b>：随包资产（内核 / initrd / rootfs）变了就自动重置备执行域（旧 rootfs 留底一份），并清掉上一轮残留的 vsock socket。v0.9.7–v0.9.19 的 mac 版任何机器都从未出过界面——老用户直接装新版即可，无需恢复出厂。",
   r0919b:"<b>成本分析页额度条</b>：各窗剩余百分比 + 进度条 + 重置时刻，月窗按联网工具分项；数据来自智谱监控接口（与官方控制台同一接口，新端点 <code>GET /api/quota/coding-plan</code>），密钥只进请求头、不出服务端；非 Coding Plan 端点不出网。",
   r0917a:"<b>文档体系版</b>：按《开源项目帮助文档编写规范》补齐——安装指南、快速开始（实跑验证）、8 篇使用手册、FAQ、故障排查、迁移指南、术语表；CLI / HTTP API / 配置参考由脚本从 <code>--help</code>·OpenAPI·默认值生成，CI 校验漂移；README 中英瘦身；CI 新增 docs job（markdownlint / 死链）；Issue 模板加「文档问题」。随 v0.9.18 发布。",
@@ -1153,7 +1162,7 @@ zh: {
   title:"HelmOPC — 一人公司的 AI 团队平台"
 },
 en: {
-  badge:"v0.9.20 · released 2026-12-22 · Apache-2.0 · Python 3.11+",
+  badge:"v0.9.21 · released 2026-12-22 · Apache-2.0 · Python 3.11+",
   h1:'One person.<br><span class="grad">A full crew.</span>',
   hero_sub:'HelmOPC is the AI workforce platform for one-person companies: a self-hosted crew of digital employees — engineers, analysts, designers, operators — that plans before it acts, executes with real tools, reviews its own work and reports back, while you hold the helm. One <b>pip install</b>, any Anthropic-form or OpenAI-compatible endpoint, zero external services.',
   motto:"One person. A full crew.",
@@ -1216,7 +1225,7 @@ en: {
   cta_btn:"GitHub", 
   foot_d:"The AI workforce platform for one-person companies: self-hosted digital employees that plan before they act, with every step auditable.",
   fc1:"Product", fc1a:"HelmOPC engine", fc1b:"helmopc-web platform", fc1c:"Changelog", fc2:"Docs", fc2a:"Configuration reference", fc3:"Project",
-  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.9.20 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
+  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.9.21 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
   rel_latest:"Latest", rel_batch:"Stability batch", rel_more:"Full changelog (repository CHANGELOG)",
   r84a:"<b>Approvals inject the code for you</b>: approving on the Web delivers the one-time confirm code into the session automatically (steered into the running turn or queued next); pending approvals are re-pulled when you open or return to a session.",
   r84b:"<b>Plan mode upgraded</b>: new sessions default to “auto” — complex tasks produce a structured plan card first; the plan turn is read-only by platform enforcement; send a plan back with notes before it runs.",
@@ -1255,6 +1264,8 @@ en: {
   r0918a:"<b>Security: catastrophic regex backtracking (ReDoS) fixed</b> — the v0.9.16 regex that relaxed 【等待用户裁决】 detection backtracked exponentially on long whitespace runs and froze the production event loop for 30 minutes (10:54–11:26 incident); rewritten as a linear regex with a wall-clock test (the old implementation's failure mode was never returning).",
   r0919a:"<b>Sidebar footer: cumulative tokens ↔ Coding Plan quota remaining, rotating every 30s</b> — endpoints on bigmodel.cn / api.z.ai are recognised as GLM Coding Plan: remaining percentage per window — 5-hour / weekly / monthly (only the windows your plan actually has; ≤20% turns amber, ≤5% red; hovering shows reset times and pauses rotation; click opens cost analysis); non-Coding-Plan setups are unchanged.",
   r0920a:"<b>Desktop for mac never showed the execution-domain UI on Apple M4 / macOS 27.2.1 — five root causes fixed</b>: vfkit's vsock default direction was reversed, the shell had no console, the bookworm 6.1 kernel does not boot on this generation (arm64 now ships the backports 6.12 generic kernel), quitting killed the VM process (now a graceful REST shutdown — the guest runs its full shutdown sequence), and the relay did not propagate half-close; the UI now appears in 18s on real hardware.",
+  r0921a:"<b>Fix batch from doc-by-doc clean-room verification</b>: a fresh install now ships the full 24-role roster (was 5), billing-type 429s (insufficient balance) fail immediately instead of retrying for 80s, doctor no longer shows an Errno for optional engines that are simply not installed, pip installs report a version in <code>/api/health</code>, lesson extraction no longer mistakes the platform's plan-approval banner for your teaching, and backup/restore no longer needs rsync and defaults to the data root (point it at another disk with <code>HELMOPC_BACKUP_ROOT</code>).",
+  r0921b:"<b><code>helmopc-web seed</code> demo data + desktop asset versions</b>: one command writes 2 categories / 1 project / 3 sample tasks (with a pinned artifact, a favourite and a paused schedule) so a fresh install is no longer empty; dmg / msi file names and the MSI product version now follow the tag (previously stuck at 0.1.0). Docs revised from the clean-room run with screenshots and recordings.",
   r0920b:"<b>Self-healing upgrades + second-launch fix</b>: when the bundled assets (kernel / initrd / rootfs) change, the execution domain is reprovisioned automatically (the old rootfs is kept as one backup) and stale vsock sockets from the previous run are cleared. Every mac build from v0.9.7 to v0.9.19 never showed the UI on any machine — existing users just install the new version, no factory reset needed.",
   r0919b:"<b>Quota strip on the cost-analysis page</b>: remaining percentage + progress bar + reset time per window, the monthly window broken down by web tool; data from the Zhipu monitoring endpoint (the same one the official console uses; new <code>GET /api/quota/coding-plan</code>), the key only ever enters request headers and never leaves the server; non-Coding-Plan endpoints never trigger a request.",
   r0917a:"<b>Documentation release</b>: per the open-source documentation standard — install guide, quick start (actually run), 8 task guides, FAQ, troubleshooting, migration guide, glossary; CLI / HTTP API / config references are generated from <code>--help</code> · OpenAPI · defaults with CI drift checks; slimmer READMEs (zh/en); new CI docs job (markdownlint / dead links); a docs issue template. Shipped inside v0.9.18.",
