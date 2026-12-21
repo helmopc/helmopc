@@ -1,6 +1,6 @@
 """数据备份系统（R8）：定时+手动备份，异盘存储，恢复验证。
 
-备份目标（/mnt/sata1/loadn-backup/<date>/——异物理盘，NVMe 坏不丢）：
+备份目标（<数据根>/var/backups/<date>/；环境变量 HELMOPC_BACKUP_ROOT 可指到异物理盘——NVMe 坏不丢）：
   config.yaml        配置（小，每次必备）
   var/helmopc.db     主 DB（201M，sqlite3 backup API 保证一致性；文件名按 config 规则
                      解析——helmopc.db > 旧名 loadn.db > helmopc.db）
@@ -32,8 +32,23 @@ from pathlib import Path
 
 from .config import PATHS, _resolve_db_path
 
-BACKUP_ROOT = Path(os.environ.get(
-    "HELMOPC_BACKUP_ROOT", "/mnt/sata1/loadn-backup"))
+# 老部署的异盘备份目录（维护机/生产原本就落这里）。**只在它已存在时沿用**：
+# 2026-12-22 净室实证——默认值写死成 /mnt/sata1/loadn-backup，用户机器上该路径不存在：
+# 非 root 直接 PermissionError、root 悄悄在根目录建目录；而文档写的是「落 <数据根>/var/backups/<日期>/」。
+_LEGACY_BACKUP_ROOT = Path("/mnt/sata1/loadn-backup")
+
+
+def _default_backup_root() -> Path:
+    """备份根：环境变量 HELMOPC_BACKUP_ROOT 优先 → 老部署的异盘目录已存在则沿用 → 数据根 var/backups。"""
+    env = os.environ.get("HELMOPC_BACKUP_ROOT")
+    if env:
+        return Path(env)
+    if _LEGACY_BACKUP_ROOT.is_dir():
+        return _LEGACY_BACKUP_ROOT
+    return PATHS["root"] / "var" / "backups"
+
+
+BACKUP_ROOT = _default_backup_root()
 
 # 每次必备的小文件（快速，秒级）
 CRITICAL_FILES = [

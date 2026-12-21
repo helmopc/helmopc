@@ -508,3 +508,18 @@ def test_backup_and_restore_without_rsync(_iso, monkeypatch, capsys):
     assert bk.cmd_backup_restore(dst.name) == 0
     assert (root / "workspace" / "s1" / "note.md").exists()
     assert not (root / "workspace" / "s2").exists(), "--delete 语义：目标里多出的目录要清掉"
+
+
+def test_backup_root_default_is_data_root_unless_legacy_dir_exists(monkeypatch, tmp_path):
+    """2026-12-22 净室实证：BACKUP_ROOT 默认值写死成维护机的 /mnt/sata1/loadn-backup——用户机器上不存在，
+    非 root PermissionError、root 悄悄建到根目录；文档写的却是 <数据根>/var/backups。"""
+    from helmopc_webui.config import PATHS
+    monkeypatch.delenv("HELMOPC_BACKUP_ROOT", raising=False)
+    monkeypatch.setitem(PATHS, "root", tmp_path / "root")
+    legacy = tmp_path / "legacy"
+    monkeypatch.setattr(bk, "_LEGACY_BACKUP_ROOT", legacy)
+    assert bk._default_backup_root() == tmp_path / "root" / "var" / "backups", "默认落数据根 var/backups（与文档一致）"
+    legacy.mkdir()
+    assert bk._default_backup_root() == legacy, "老部署的异盘目录已存在则沿用（生产不改配置不变行为）"
+    monkeypatch.setenv("HELMOPC_BACKUP_ROOT", str(tmp_path / "elsewhere"))
+    assert bk._default_backup_root() == tmp_path / "elsewhere", "环境变量优先"

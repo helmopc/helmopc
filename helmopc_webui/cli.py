@@ -895,6 +895,10 @@ def main(argv: list[str] | None = None) -> int:
     _bres = bk_sub.add_parser("restore", help="恢复备份（危险）")
     _bres.add_argument("date", help="备份日期目录名")
 
+    p_seed = sub.add_parser("seed", help="写入示例数据（2 分类 / 1 项目 / 3 示例任务 + 暂停态定时任务；零模型调用）")
+    p_seed.add_argument("--force", action="store_true", help="先删旧示例再重建")
+    p_seed.add_argument("--dry-run", action="store_true", help="只打印计划")
+
     p_init = sub.add_parser("init", help="初始化数据根（新用户第一步）")
     p_init.add_argument("path", nargs="?", default="",
                         help="数据根路径（缺省 ~/.loadn-data）")
@@ -1035,6 +1039,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "rollback":
         from . import ops as ops_mod
         return ops_mod.cmd_rollback(args.version or None, yes=args.yes)
+    if args.cmd == "seed":
+        from . import seed as seed_mod
+        return seed_mod.cmd_seed(force=args.force, dry_run=args.dry_run)
     if args.cmd == "init":
         from . import init_cmd
         return init_cmd.cmd_init(args.path, force=args.force,
