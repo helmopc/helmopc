@@ -82,7 +82,7 @@ export function quotaTitle(s: QuotaSnapshot): string {
     return n + amt + r;
   });
   const head = `GLM Coding Plan${s.plan ? `（${s.plan}）` : ''} 额度剩余`;
-  const upd = s.fetched_at ? `· 更新 ${new Date(s.fetched_at * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : '';
+  const upd = s.fetched_at ? `更新 ${new Date(s.fetched_at * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : '';
   return [head, ...parts, upd, '点击到管理中心的成本分析'].filter(Boolean).join(' · ');
 }
 
