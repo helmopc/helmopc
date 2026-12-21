@@ -10,6 +10,8 @@
 
 ## [Unreleased]
 
+## [0.9.19] - 2026-12-21
+
 ### Added
 - **侧栏底栏「累计 tokens」↔「Coding Plan 额度剩余」30 秒轮换**（用户 12-21 18:3x：「右下角累计 token，如果配置里面用了 coding plan，显示 5 小时 / 周 / 月额度，30s 轮换——一会儿 token 消耗、一会儿额度剩余」）。端点 host 落在 `open.bigmodel.cn` / `bigmodel.cn`（国内站）或 `api.z.ai`（海外站）即识别为 GLM Coding Plan：`GET /api/quota/coding-plan`（新 `integrations/coding_plan.py`）代理智谱监控接口 `GET {站点}/api/monitor/usage/quota/limit`（与官方控制台 / 状态栏插件同一接口；三源交叉 + 生产只读实测）。`limits[]` 按 `unit` 归窗（3=小时 6=周 5=月，z.ai 前端源码语义；`TOKENS_LIMIT` / `TIME_LIMIT` / `CREDIT_LIMIT` 三种套餐形态都收），只渲染套餐实际有的窗（生产 Max 实测：5 小时窗只有已用百分比 + 重置时刻、无周窗、月窗是联网工具调用配额 13/4000）。底栏额度屏 `5h 83% · 周 95% · 月 99%`，剩余 ≤20% 黄 / ≤5% 红，悬停暂停轮换并显示各窗重置时刻；成本分析页顶部同数据**额度条**（进度条 + 剩余/总量 + 重置时刻 + 月窗工具分项）。
   **边界**：端点/密钥复用 `model_picker.engine_endpoint`（与引擎 provider_config 同序，不吃请求参数——无 SSRF 面）；密钥只进请求头、缓存键只存指纹；国内站原始 key / 海外站 `Bearer`，业务码 401/1001 换另一形重试一次；非 Coding Plan 端点 **不出网**（`reason=not_coding_plan`），底栏与之前完全一致；成功缓存 60s、无套餐 10 分钟、失败 2 分钟；前端拉取节奏同拍（`visibilitychange` 回到前台且过期即刷）。
