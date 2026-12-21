@@ -155,7 +155,7 @@ def cmd_seed(*, force: bool = False, dry_run: bool = False) -> int:
     if existing and not force:
         print(f"示例数据已存在（{len(existing)} 个示例任务）——跳过。重做：helmopc-web seed --force")
         return 0
-    plan = [f"分类 ×{len(SEED_CATEGORIES)}", "项目 ×1", f"示例任务 ×{len(SEEDS)}（含 1 条暂停的定时任务、1 个置顶产物、1 个收藏）"]
+    plan = [f"分类 ×{len(SEED_CATEGORIES)}", "项目 ×1（含 1 个子任务）", f"示例任务 ×{len(SEEDS)}（含 1 条暂停的定时任务、1 个置顶产物、1 个收藏）"]
     print("将创建：" + "；".join(plan) + (f"；先删除旧示例任务 ×{len(existing)}" if existing else ""))
     if dry_run:
         print("（--dry-run：未写入）")
@@ -193,7 +193,8 @@ def cmd_seed(*, force: bool = False, dry_run: bool = False) -> int:
         with db_mod.conn() as c:
             if owner is not None:
                 c.execute("UPDATE projects SET owner_id=? WHERE id=?", (owner, project_id))
-            db_mod.update_project(c, project_id, touch=False, category_id=cat_ids["示例·研究"])
+            # 项目与其子任务不落分类：侧栏按「分类 → 否则最近」分桶，项目分组只在「最近」桶内生效
+            # （子任务若带分类会脱离项目组、项目组计数显示 0——2026-12-22 复验实证）
     else:
         project_id = r["id"]
 
@@ -207,7 +208,8 @@ def cmd_seed(*, force: bool = False, dry_run: bool = False) -> int:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(content, encoding="utf-8")
         with db_mod.conn() as c:
-            db_mod.update_session(c, sid, touch=False, category_id=cat_ids[s["category"]],
+            db_mod.update_session(c, sid, touch=False,
+                                  category_id=None if s["project"] else cat_ids[s["category"]],
                                   starred=s["starred"], owner_id=owner, engine="helmopc")
             total_cost, total_dur, in_tok, out_tok = 0.0, 0.0, 0, 0
             for k, (u, a) in enumerate(s["turns"]):

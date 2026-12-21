@@ -194,6 +194,7 @@ helmopc                       # REPL: /help /resume /fork /compact /todos
 ```bash
 pip install "helmopc[webui]"
 helmopc-web init            # data root + config.yaml template + access token
+helmopc-web seed            # optional: demo data (2 categories / 1 project / 3 sample tasks, no model calls)
 helmopc-web serve           # http://127.0.0.1:8792 — interactive API docs at /docs
 ```
 

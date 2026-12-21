@@ -16,7 +16,7 @@ HelmOPC 有三种装法，按需要选：
 - **Python ≥ 3.11**（3.10 自 v0.7.85 退役；3.11 / 3.12 / 3.13 / 3.14 已逐一验证）。
 - **Node.js ≥ 18**：`claude` 引擎需要 Claude Code CLI（`npm i -g @anthropic-ai/claude-code`）；`opencode` 引擎同理可选。默认 `helmopc` 引擎（OpenAI / Anthropic 兼容端点）**不需要** Node。
 - **模型端点**：任意 OpenAI 兼容端点（GLM `/api/paas/v4`、DeepSeek `/v1`、本地 vLLM…）或 Anthropic 形态端点；你需要它的 `base_url`、模型名与 `<your-api-key>`。
-- 可选：`bwrap`（文件系统沙箱）、`chromium|chrome`（分享页 mermaid 预渲染）、`git`、`socat`（网络隔离桥）——缺了不影响启动，`helmopc-web doctor` 会告诉你哪项没生效。
+- 可选：`bwrap`（文件系统沙箱）、`chromium|chrome`（分享页 mermaid 预渲染）、`ripgrep`（Grep 工具更快；缺失自动走纯 Python 扫描）、`git`、`socat`（网络隔离桥）——缺了不影响启动，`helmopc-web doctor` 会告诉你哪项没生效。备份/恢复不需要 `rsync`（有则用，没有走内置拷贝）。
 
 ## Linux / macOS：pip 安装（推荐）
 
@@ -34,8 +34,8 @@ pip install "helmopc[webui]"        # 只要引擎就 pip install helmopc
 验证（预期输出见右侧注释）：
 
 ```bash
-helmopc --version                   # HelmOPC 0.9.16 (engine: helmopc)
-helmopc-web --help | head -3        # usage: cli.py [-h] {serve,doctor,engines,scan,...}
+helmopc --version                   # HelmOPC 0.9.21 (engine: helmopc)
+helmopc-web --help | head -3        # usage: helmopc-web [-h] {serve,doctor,init,seed,schedule,backup,upgrade,...}
 ```
 
 ## 源码安装（想改代码 / 跟 main）
@@ -88,10 +88,10 @@ docker run --rm -v "$PWD:/ws" -w /ws \
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| macOS（Apple Silicon） | `HelmOPC_<ver>_aarch64.dmg` | 内置 Linux 虚拟机承载平台；**macOS 27.2.1 + vfkit 0.6.4 上 guest 内核不执行**（已知阻塞，见 KNOWN-ISSUES），其余版本可用 |
+| macOS（Apple Silicon） | `HelmOPC_<ver>_aarch64.dmg` | 内置 Linux 虚拟机承载平台。v0.9.20 起修复了 macOS 27.2.1 / Apple M4 上起不来的问题（v0.9.7–v0.9.19 的 mac 版在该环境不可用）；Apple Silicon 全系可用 |
 | Windows x64 | `HelmOPC_<ver>_x64_en-US.msi` | 安装后从开始菜单启动 |
 
-桌面版首次启动会自检运行时并下载数据根；它和 pip 安装共享同一套数据根布局（`~/.helmopc-data`），**不要同时跑两份**指向同一数据根。
+桌面版首次启动会从随包资产置备虚拟机（约 1 分钟，含首启 venv 装配），之后 10–20 秒出界面；升级后随包资产变了会**自动重置备**执行域（旧 rootfs 留底一份）。它和 pip 安装共享同一套数据根布局（`~/.helmopc-data`），**不要同时跑两份**指向同一数据根。
 
 ## 配置端点
 
@@ -107,14 +107,25 @@ helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --mod
 `--force` 会连同 API token 一起重新生成——手里拿旧 token 的脚本要换新值；只想改端点就直接编辑 `config.yaml` 再重启。
 引擎 CLI 不用配置文件：按 `$HELMOPC_HOME/config.json` → 环境变量（`HELMOPC_PROVIDER` / `HELMOPC_BASE_URL` / `HELMOPC_API_KEY`…）→ `~/.claude/settings.json` 的 `env` 块顺序解析；交互式终端首次运行会进引导向导，无头 `-p` 模式未配置即快速失败（exit 2）。
 
+## 装点示例数据（可选）
+
+全新安装一切为空。想先看看「任务 / 计划卡 / 产物 / 定时任务 / 项目」长什么样，一条命令写入示例数据（零模型调用，不花 token）：
+
+```bash
+helmopc-web seed            # 2 个分类、1 个项目、3 个示例任务（含置顶产物、收藏、一条暂停态的每日巡检）
+helmopc-web seed --dry-run  # 只看计划；--force 删旧示例重建
+```
+
+示例任务可以随意改、删；它们没有引擎会话记录，续聊等于新开一轮。
+
 ## 安装验证
 
 ```bash
 helmopc-web doctor                 # 逐项自检：root/db/bwrap/引擎/endpoint/exporter/外部资源
-curl -s http://127.0.0.1:8792/api/health | head -c 200   # serve 起来后：{"release":{"version":"v0.9.16",...
+curl -s http://127.0.0.1:8792/api/health | head -c 200   # serve 起来后：{"release":{"version":"v0.9.21","source":"pip"},...
 ```
 
-`doctor` 的 `endpoint:` 行若为 `FAIL 未配置模型端点`，按提示填 `engines.helmopc` 段即可；其余 `FAIL` 多为可选外部资源（ocr/sms/mail…），不用就不用配。
+`doctor` 的 `endpoint:` 行若为 `FAIL 未配置模型端点`，按提示填 `engines.helmopc` 段即可；未安装的可选引擎（claude / opencode）标「未安装」，不影响判定；其余 `FAIL` 多为可选外部资源（ocr/sms/mail…），不用就不用配。
 
 ## 卸载
 

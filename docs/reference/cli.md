@@ -66,11 +66,11 @@ options:
 <!-- gen:helmopc-web rc=0 -->
 ```text
 usage: cli.py [-h]
-              {serve,doctor,engines,scan,backfill-costs,subtask,schedule,sched,r,res,verify,release,upgrade,rollback,backup,init,token,models,kill-all,kill-all-clear,policy-check,vault,audit}
+              {serve,doctor,engines,scan,backfill-costs,subtask,schedule,sched,r,res,verify,release,upgrade,rollback,backup,seed,init,token,models,kill-all,kill-all-clear,policy-check,vault,audit}
               ...
 
 positional arguments:
-  {serve,doctor,engines,scan,backfill-costs,subtask,schedule,sched,r,res,verify,release,upgrade,rollback,backup,init,token,models,kill-all,kill-all-clear,policy-check,vault,audit}
+  {serve,doctor,engines,scan,backfill-costs,subtask,schedule,sched,r,res,verify,release,upgrade,rollback,backup,seed,init,token,models,kill-all,kill-all-clear,policy-check,vault,audit}
     serve               启动 API 服务
     doctor              环境自检
     engines             引擎清单与状态（bin/version/能力位）
@@ -84,6 +84,7 @@ positional arguments:
     upgrade             升级到指定版本（含自动回滚）
     rollback            回滚到指定版本
     backup              数据备份（R8：run/list/verify/restore）
+    seed                写入示例数据（2 分类 / 1 项目 / 3 示例任务 + 暂停态定时任务；零模型调用）
     init                初始化数据根（新用户第一步）
     token               API token 管理（W0）
     models              模型档位诊断（Claude Code 的 fable/opus/sonnet/haiku 档怎么映射）

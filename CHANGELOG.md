@@ -10,6 +10,25 @@
 
 ## [Unreleased]
 
+### Added
+- **`helmopc-web seed`**：一条命令写入示例数据（2 个分类 / 1 个项目 + 子任务 / 3 个示例任务，含置顶产物、收藏、一条**暂停态**的每日巡检），零模型调用、幂等（`--force` 重建、`--dry-run` 只看计划）。全新安装不再是空壳，快速开始里的示例也有东西可读。
+
+### Fixed
+- **按文档净室验证（`python:3.12-slim` + PyPI 真包）发现并修复**：
+  - 计费 / 额度耗尽类 429（GLM「余额不足或无可用资源包」）此前被当普通 429 退避重试（5 次 × 流重试 2 次 = 80 秒）才报错，文案「重试 2 次后仍失败」与日志不一致 → 立刻失败；
+  - 全新安装岗位目录只有 5 人：启动引导只插 5 个 OPC 新岗、`init_org`「仅空库可用」护栏被挡 → 空库直接种 24 岗默认花名册；
+  - `doctor` 对未安装的可选引擎打出「路径 + [Errno 2]」像坏了 → 归「未安装（可选引擎，不影响 helmopc 引擎）」；
+  - pip 安装 `/api/health` 的 `release` 为空（快速开始的示例对不上）→ 回填包版本 `{"version":"v0.9.x","source":"pip"}`；
+  - 「教导提炼」把平台注入的计划批准横幅（含「不要再」）当成用户教导弹卡 → 系统注入头加入判定；
+  - 备份 / 恢复依赖 `rsync`：干净环境 traceback 并留下半截备份目录 → 无 rsync 降级纯 Python；
+  - 备份根默认值写死维护机路径 `/mnt/sata1/loadn-backup`（用户机器上不存在：非 root PermissionError、root 建到根目录）→ 环境变量优先、老部署异盘目录已存在则沿用、否则 `<数据根>/var/backups`（与文档一致，生产零改动）；
+  - `init` 生成的 config 模板没有 `share` 段（点「分享」报 base_url 为空却无从照抄）→ 补段 + 报错给修法；
+  - 桌面资产版本号：壳 `tauri.conf.json` 的占位 0.1.0 进了文件名 `HelmOPC_0.1.0_*.dmg` 与 MSI ProductVersion → CI 按 tag 注入 version，产件门校验文件名含版本号；
+  - 空状态文案「底层 Claude Code」→「引擎可选（helmopc / Claude Code / opencode）」；恢复提示 `restart loadn` → helmopc。
+
+### Docs
+- 按文档逐项验证后的修订：安装指南（`helmopc-web --help` 预期输出、版本示例、桌面版「已知阻塞」已修、可选依赖、seed 一节）、快速开始（Coding Plan 端点写法与 429 行为、示例任务、health 示例、截图 / 录屏）、第一个任务（计划卡按钮名、截图 / 录屏）、定时唤醒（内置心跳巡检）、数字员工（默认 24 岗目录）、多用户（用户卡在「设置」）、产物分享（`share.base_url` 前置）、备份恢复（恢复流程配方、`HELMOPC_BACKUP_ROOT`、不需要 rsync）、桌面版（首启与升级自愈、资产命名）。
+
 ## [0.9.20] - 2026-12-22
 
 ### Fixed

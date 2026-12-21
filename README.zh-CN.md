@@ -181,6 +181,7 @@ helmopc                       # REPL：/help /resume /fork /compact /todos
 ```bash
 pip install "helmopc[webui]"
 helmopc-web init            # 数据根 + config.yaml 模板 + 访问 token
+helmopc-web seed            # 可选：示例数据（2 个分类 / 1 个项目 / 3 个示例任务，不花 token）
 helmopc-web serve           # http://127.0.0.1:8792 —— /docs 有交互式 API 文档
 ```
 

@@ -9,7 +9,7 @@
 2. **预览**：md / html / 图片 / PDF 直接看；mermaid 图由服务端预渲染（需本机 `chromium|chrome`，缺失回退客户端脚本）。
 3. **导出**：md → html / docx（`python-docx`），导出件本身也是一个产物。
 4. **置顶**：钉住的产物出现在首页「置顶产物」widget（来自你置顶的任务）。
-5. **分享**：生成只读链接 `/share/<id>`——旧域 `workdaddy.cc/share/*` 301 到 `helmopc.com`；分享页零脚本（CSP sandbox），可撤回。
+5. **分享**：生成只读链接 `/share/<id>`——旧域 `workdaddy.cc/share/*` 301 到 `helmopc.com`；分享页零脚本（CSP sandbox），可撤回。**首次使用先配对外地址**：管理中心 → 设置 → 「产物分享」填 `https://你的域名/share`（本机自用可填 `http://127.0.0.1:8792/share`），或直接写 `config.yaml` 的 `share.base_url`；留空时点「分享」会提示「share 未配置」。
 
 ## 用 CLI
 
