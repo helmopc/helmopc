@@ -3,9 +3,27 @@
 本项目的全部显著变更记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+> **分类口径（自 [0.9.17] 起）**：每个版本按 Keep a Changelog 的六类分组——**Added / Changed / Deprecated / Removed / Fixed / Security**；之前的版本是按主题的自由要点，不回填。
+> 文档同步是发版的一部分：功能变更的 PR 必须同步 `docs/`（PR 模板有勾选项）；生成页（`docs/reference/*.md`）由脚本产出，CI 校验漂移。
+
 > **更名说明（2026-12-18）**：项目由 **loadn** 更名为 **helmopc**（GitHub 组织与仓库 `loadn-ai/loadn` → `helmopc/helmopc`，官网 `loadn.net` → `helmopc.com`，旧地址重定向）。自 v0.8.0 起分发名 / 命令为新名，旧名保留为 alias 至 v1.0；历史条目保留原名不改写。
 
 ## [Unreleased]
+
+## [0.9.17] - 2026-12-21
+
+> 本版是**文档体系版**：按《开源项目帮助文档编写规范》补齐用户文档 / 开发者文档 / 工程化（审计见 `artifacts/docs-gap-audit.md`）。用户裁决：文档站点走「Markdown + 官网入口页」、多语言「中文为主 + 英文 README」。无功能变更；v0.9.15 未单独发布（其 CI 被后继提交的 concurrency 取消，内容已随 v0.9.16 一同发布）。
+
+### Added
+- **用户文档**：[安装指南](docs/getting-started/install.md)（Linux / macOS / Windows / Docker / 桌面版 / 验证 / 卸载 / extras）、[快速开始](docs/getting-started/quickstart.md)（引擎 CLI 与完整平台两条路线，带预期输出；路线 A 已实跑验证）、8 篇[使用手册](docs/guides/README.md)（第一个任务 / 接入模型端点 / 定时唤醒 / 数字员工 / 产物导出与分享 / 多用户与权限 / 桌面版 / 备份与恢复）、[FAQ](docs/faq.md)（安装失败 / 权限 / 性能 / 兼容 / 概念 / 扩展）、[故障排查](docs/troubleshooting.md)（现象 → 原因 → 办法 + 日志 / 诊断表）、[迁移指南](docs/migration.md)（v0.7.85 / v0.8.0 / v0.9.x 改名与生产升级）、[术语表](docs/glossary.md)、[功能巡览](docs/features.md)、文档总索引 [docs/index.md](docs/index.md)、根目录 [SUPPORT.md](SUPPORT.md)。
+- **开发者文档**：[开发环境搭建](docs/contributing/development.md)、[测试指南](docs/contributing/testing.md)（从 CONTRIBUTING 拆出并补齐隔离 / 时序纪律）。
+- **生成式参考（脚本产出 + CI 漂移校验）**：[命令行参考](docs/reference/cli.md)（`scripts/gen_docs_cli.py` 从 `--help`）、[HTTP API 参考](docs/reference/api.md)（`scripts/gen_docs_api.py` 从 OpenAPI，含认证面 / 属主口径注记）、[配置参考](docs/reference/config.md)（`scripts/gen_docs_config.py` 从 CONFIG 默认值：114 个键 / 类型 / 默认值）；`tests/test_docs_generated.py` 在测试矩阵里也跑 `--check`。
+- **CI `docs` job**：markdownlint + 死链检查（lychee，失败只警告）+ 生成页漂移门；Issue 模板新增「文档问题」；PR 模板新增「功能变更已同步文档」必选项。
+### Changed
+- **CHANGELOG 补回 [0.9.12]–[0.9.15] 四个节头**（此前四次 release 准备脚本都把上一版节头当锚点替换掉，条目挤在下一版下）。
+- **README 中英瘦身**（498 / 549 行 → 292 / 310 行）：徽章 6 → 5；「功能巡览」下沉为 8 条要点 + [docs/features.md](docs/features.md)；快速开始只留三步与最小平台示例，端点解析顺序 / 档位别名 / 沙箱与出口 / extras 下沉到文档；「文档」段改为索引入口；FAQ 下沉到 [docs/faq.md](docs/faq.md)；新增「获取帮助 / 支持」段（SUPPORT）。
+- **CONTRIBUTING** 补「分支模型 / 提交信息 / 版本号」小节；开发环境与测试要求改为指向新页；**RELEASE.md** 增「文档同步」步骤与「弃用清单」（`loadn*` 命令、`LOADN_*` 变量、`X-Loadn-Token` 头、`import loadn`：v1.0 移除）。
+- `Dockerfile` 注释与镜像名改为 `helmopc`（`loadn` 旧名）；官网导航加「文档」入口（指向 `docs/index.md`）。
 
 ## [0.9.16] - 2026-12-21
 
@@ -14,10 +32,14 @@
 - **计划卡末尾固定一问「还有没有其他需要交代的事？（没有可留空）」**（用户：「plan 模式下无法追加说明，最后一步可以问一下」）：计划落库时追加该开放问题（agent 已问同类不重复），卡的末项是补充说明框，答复随「批准」一并回传执行轮。
 - **测试**：`tests/test_confirmations.py` +5（加粗/引用/列表/缩进标记识别与正文提及不算；无标记结尾提问三类正例三类反例；`ENGINE.submit` 入口全局标记 + 平台投递不标记；移入「定时任务」分类自动不置顶 + 分类内新建 + 移出不改；计划卡末问识别）。
 
+## [0.9.15] - 2026-12-21（未单独发布——CI 被后继提交取消，内容随 v0.9.16 发布）
+
 - **任务列表按「最近动作」倒序（用户 12-21 02:4x）**：侧栏列表一直按 `sessions.updated_at` 倒序，但 `updated_at` 只在排队与收尾时写——一个跑 40 分钟的长任务在列表里停在 40 分钟前的位置，期间收尾的短任务全压在它上面（「正在运行的任务没排在前面」）。改为运行中按活动心跳触碰：`Engine._alive_touch`（纯触碰，只写 `updated_at`，不改任何业务字段）——事件驱动（每个 turn 事件）+ 定时兜底（`_run_turn` 心跳任务，覆盖无事件的静默长调用），按 `ALIVE_TOUCH_S`=20s 节流（定时兜底走 `run_turn` 主等待循环的 `on_alive` 回调，不另起 asyncio 任务——engine 禁裸 `create_task`），turn 结束即停；列表同秒并列时运行中的优先（再按 turn 起跑时刻，`iso()` 是秒级）。
 - **定时唤醒不置顶开关**（用户裁决「合理」）：周期性任务每次被唤醒也会被顶上来——会话右键菜单「定时唤醒不置顶」（`sessions.no_bump_wake`，schema_rev 30；`PATCH /api/sessions/{sid} {no_bump_wake}`，纯标记不 touch）：开启后平台唤醒投递（文本以【定时唤醒 开头）的 turn 排队 / 运行心跳 / 收尾都不触碰 `updated_at`；你在该会话里手动发消息照常置顶。
 - **修：多列 markdown 表格撑破移动端消息列表**（v0.9.14 上线探针 320 视口实测 `.chat-stream` 横滚 32px——某会话新进的 7 列巡检表格；360/390 刚放得下所以此前为 0）：`.md table` 改 `display:block; max-width:100%; overflow-x:auto`，表格在自身内部横向滚动。
 - **测试**：`tests/test_session_alive_order.py` 3 例（长任务运行中排在后收尾的短任务之上且纯触碰不改业务字段；收尾后心跳停止；不置顶开关——关着时唤醒置顶、开着时排队/心跳/收尾都不触碰、手动消息仍置顶、列表行带字段）；移动端横滚 e2e 加 320 视口宽表格段（撤修复红：chatOver 22px）。
+
+## [0.9.14] - 2026-12-20
 
 - **修：待确认账本漏掉升级前就在等裁决的会话**（用户 12-20 00:4x：「待确认项是不是不全？」）。v0.9.13 的入账只挂在 turn 收尾钩子上——升级前就已停在【等待用户裁决】的会话永远进不了账（生产实测：12 个会话在等、账上 0 条）。加一次性回填 `confirmations.backfill()`：非归档会话里「最后一条 user/assistant 消息是带标记的 assistant 回复」= 仍在等裁决 → 条目入账（走同一套解析与 qhash 去重；标记回复之后若有任何用户消息——含平台续跑/唤醒投递——即视为已在处理，不回填）；启动时后台线程跑一次（kv `confirmations_backfill` 幂等，不阻塞启动）+ `POST /api/admin/confirmations/backfill` 手动触发（管理面：普通 cookie 用户 403，token 通道照旧）。生产 v0.9.13 上已用同款代码手动回填：扫 254 会话 / 16 个在等 / 新建 24 条，账本 9 → 33 条。
 - **首页「待确认」widget 默认显示条数 8 → 12、四套模板 6 → 12**（20+ 条时只露 6 条也像「不全」；超出仍走「还有 N 项 → 全部记录」）。
@@ -25,9 +47,13 @@
 - **修：`/api/activity?sid=` 的 sid 过滤对拦截源不生效**（本版首轮 CI `coverage` job 红的根因）。三源聚合里只有工具源与审批源过滑，审计 `tool_call_blocked` 行不带 sid 条件——其它会话的后台 turn 在两次分页请求之间写入同题拦截行即插到最前，`test_activity_pagination_and_bounds` 两页重叠（KNOWN-ISSUES「activity 分页用例」记的是症状，没定到因）。拦截源补 sid 过滤（按会话看台账也不再混入他人拦截行）；测试加「结果集真闭在本会话」断言。
 - **测试**：`tests/test_confirmations.py` +3（回填只进「在等」的会话：已回话 / 无标记不进，幂等，`backfill_once` 标记；管理接口 403 / 200；分类过滤 + 限定 `ids` 统一发送 + 他人分类不可见）；e2e +1（widget 属性选分类 → 过滤生效且随布局保存 → 账本页下拉）；API 面快照 +1。
 
+## [0.9.13] - 2026-12-19
+
 - **首页「待确认」记账（用户 12-19 18:5x）**：各会话回复末尾【等待用户裁决】块里的条目自动汇成一本账，首页逐项确认并把结果发送回各会话；会话内回复与首页回复都记账并标「已回复」；可「回复一个发送一个」，也可「先逐项回复，再统一发送」。实现（规格 `work/confirm-ledger-spec.md`）：新表 `confirmations`（schema_rev 29）——`engine._finish` 在 done 轮紧随既有的 `check_await_gate` 提取**最后一个**行首标记行到下一个标题/分隔线之间的条目（编号行起一条、其余非空行并入、标记行同行文字与首个编号行前的说明=前言、无编号条目则整段一条、≤12 条/轮），`qhash`（问题文本归一化 sha1[:16]）同题重提只更新 `last_seen_at`/`seen_count`/`turn_id`，草稿与状态不动；**刚答复/刚忽略的同题 10 分钟内不复活**（首页回复会触发会话新一轮，agent 常把整块问题原样复述——e2e 首跑实证没有这道闸刚答完的条目立刻回到待回复；文本不同的追问照常新建）。记账规则：用户在会话里回话（`POST /sessions/{sid}/messages`）= 该会话全部待确认的裁决本身 → `replied`（via=session，reply=那条消息，与既有 `resume_await_jobs` 同语义，响应新增 `confirmations_replied`）；首页逐项「回复并发送」（`POST /api/confirmations/{id}/reply`，text 缺省取草稿）先把 `【裁决答复】（来自首页）问：… 答：…` 作为用户消息投回会话（恢复 await 暂停的唤醒 + 引擎 submit，熔断/端点校验照常）**成功后才记账**（via=home，`reply_turn_id`=新 turn），发送失败条目保持待回复、草稿保留；「统一发送」（`POST /api/confirmations/send-drafts`）把本人「待回复且有草稿」的条目**按会话分组各发一条合并消息**（`共 N 项` 编号问答），单会话失败只影响该组；草稿随行落库（`PATCH`，仅待回复，≤8000）；`dismiss` 标已过时（不自动 supersede——agent 是否仍在等这条只有用户知道）。接口 `/api/confirmations`（列表 + `pending_count`，`status=pending|replied|dismissed|all`、`?sid=`；待回复排除已归档会话）走普通面，条目经所属会话 `owner_id` 过滤——他人会话的条目一律 404 不暴露存在性，admin / token 通道全见。
 - **界面**：首页第 10 个 widget「待确认」（默认 8×2，按会话分组、草稿防抖 600ms 落服务端刷新不丢、「回复并发送」/「忽略」、顶部「统一发送（N 项草稿）」、空态一行、已回复折叠）；四套模板把它放第一行；**老布局一次性迁移 v1→v2**（`GET /api/home/layout` 见 v1 记录且无该 widget → 头部插入并升 v2，用户之后删掉不会再被加回——`PUT` 保留 v2，首页 store 同步保留）；全量账本页 `#/confirmations[?sid=]`（待回复 / 已回复 / 全部，来源徽标「首页回复」「会话内回复」，待回复行同样可写草稿/发送）；rail 首页按钮有待回复时出红点；会话头「待确认 N」徽标点开账本按会话过滤；条目 15s 轮询（页面可见时）。
 - **测试**：`tests/test_confirmations.py` 19 例（解析 / 入账去重 / 宽限期不复活 / 属主隔离·admin·token·归档过滤 / 草稿规则 / 逐项回复真发回会话 / 发送失败不记账 / 统一发送按会话合并 / 部分失败 / 会话内回复记账 / `engine._finish` 真收尾链路 / dismiss / 首页白名单与 v1→v2 迁移）；`tests/e2e_ui/test_browser_confirmations.py`（假引擎回标记块 → 首页分组·红点·会话头徽标 → 草稿刷新仍在 → 逐项发送 → 会话内回复记账 → 统一发送合并一条 → 账本页过滤 → 三视口零横溢）；API 面快照 +4。
+
+## [0.9.12] - 2026-12-19
 
 - **首页 + 可自定义 widget 看板（用户 12-19 15:1x 插话）**：左侧 icon rail 在「最近」之上新增「首页」入口（`#/home`，再点收起回会话页）。主区是 12 栅格看板（`w`=3/4/6/8/12 列跨、`h`=1–4 行 ×132px，≤700px 单列），首版 9 个 widget：快速开始（内置 4 套提示词模板，一键新建任务并把模板提示词放进输入框草稿）/ 最近任务 / 置顶产物 / 定时任务 / 成本概览 / 团队任务单 / 系统状态 / 便签 / 快捷链接——全部用现成接口；加载失败按全站口径「<模块>加载失败：<原因>」+ 重试，空态有文案。4 套模板（默认 / 极简 / 运维 / 个人）一键切换；编辑态支持低代码拖拽排序（HTML5 DnD，按指针落在目标前/后半段算插入位；键盘等价「上移 / 下移」）、右下角把手缩放（吸附允许的列跨、按行高换算并 clamp 到该 widget 的 min/max）、删除（便签/链接有内容时二次确认）、内联属性编辑（条数 / 便签正文 / 链接列表）、「添加组件」面板、「撤销」回上次保存的快照；不引新依赖。**布局持久化** `GET/PUT /api/home/layout`（每用户一份，kv `home_layout:<uid>`，token 通道 `global`；服务端校验 type 白名单 / w∈{3,4,6,8,12} / h∈1..4 / id 唯一 / ≤24 项 / ≤64KB，bool 不混过 int 校验，非法 400 不落库；路径不走 `/api/settings/`——该前缀整体属管理面，普通用户 403）。「保存布局」显式落库；有未保存改动离开首页（rail 再点 / 管理页 / 组织页 / 定时页 / 侧栏点会话）先问一句，取消留在首页。对赌 `tests/test_home_layout.py` 4 例（匿名 401 / 回读与缺省补齐 / 按 uid 隔离与 token 通道 / 非法 400 且不落库）+ e2e `test_browser_home.py` 2 例（rail 顺序与入口 / 缺省模板 ≥5 widget / 添加便签→写字→上移→保存→刷新仍在 / 三视口零横向溢出无 pageerror / 再点收起；未保存改动离开守卫取消留在首页 + 撤销）。
 - **修：侧栏搜索框触发浏览器密码自动填充**（用户 12-19 15:1x 报障）。旧注释假设「Chrome 把 `type=search` 排除在用户名候选外」不成立：Chromium 把 search 也算文本类输入，登录后登录门已卸载、页面只剩它一个文本类输入 → 被当成「仅用户名表单」，站点有已存凭据时聚焦就弹账号/密码建议；`autocomplete="off"` 对密码管理器无效是 Chromium 既定策略（iOS Safari 同理）。三层修：①搜索框前放不可见、不可聚焦的诱饵登录表单（一对 `username` / `current-password`，不用 `display:none` / `readonly`——解析器会忽略），凭据绑定进它；②搜索框挂载时 `readOnly`、pointerdown（先于 focus，iOS 上 readOnly 不弹键盘所以要提前翻）摘掉，补 `inputMode="search"` / `autoCapitalize="off"` / `role="searchbox"` 等语义；③第三方密码管理器忽略属性（LastPass / 1Password / Bitwarden）。e2e 断言诱饵表单在位、autocomplete 正确、不可聚焦不可见、搜索框挂载 readOnly 点进可输入；真机效果由用户在桌面 Chrome + iPhone Safari 确认。

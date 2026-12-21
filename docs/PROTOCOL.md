@@ -11,7 +11,7 @@
 
 ## 1. argv 方言
 
-```
+```bash
 helmopc -p --verbose --output-format stream-json \
   --dangerously-skip-permissions --permission-mode bypassPermissions \
   --effort E \
@@ -200,6 +200,7 @@ HelmOPC 引擎 SessionStart/SessionEnd hooks **无触发点**（声明不支持�
 ### 7.1 事件清单（`helmopc/protocol/manifest.json`，代码侧 `helmopc.protocol`）
 
 每事件三维声明（opencode event-manifest 同构）：
+
 - `since`：引入版本（1 或 2）
 - `durable`：终态后回放是否必须（对接 P2-2 选择性落盘——v1 仅 `result`
   durable；v2 的 `permission_request` durable=审计要求）

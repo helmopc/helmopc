@@ -2,7 +2,7 @@
 
 ## 架构
 
-```
+```text
 /opt/helmopc/                          # 部署根（与代码仓彻底分离）
 ├── releases/v0.7.83/                # 每版自包含（代码+venv+前端+RELEASE.json）
 ├── current -> releases/v0.7.83      # 原子符号链接
@@ -24,6 +24,7 @@
 v）再打 tag——`release build` 校验两者 == tag，不一致直接拒发。CHANGELOG.md 把
 `## [Unreleased]` 节改名为 `## [X.Y.Z] - YYYY-MM-DD`。提交信息惯例
 `release vX.Y.Z: <摘要>`（`git log --grep='^release v'`），版本 bump + CHANGELOG
+
 + tag 同一提交。
 
 ```bash
@@ -175,7 +176,7 @@ helmopc-web release gc --include-legacy --keep 4             # 实删：保护 c
 
 ## 升级流水线（全自动）
 
-```
+```text
 build（代码仓内，零停机）:
   校验 tag 存在 + 脏树门禁 → git archive tag → 版本对齐校验（pyproject/__init__ == tag）
   → 仓库 ui/ npm build 拷入 → wheelhouse 预热（lock 哈希）→ mv 到 releases/<tag>/
@@ -235,6 +236,25 @@ helmopc-web rollback v0.7.82
 ```
 
 仅在出现破坏性 schema 迁移时需要（additive-only 契约下不应发生）。
+
+## 文档同步（发版的一部分）
+
+1. CHANGELOG 本版本节按 **Added / Changed / Deprecated / Removed / Fixed / Security** 六类写齐（自 0.9.17 起）。
+2. 功能变更对应的 `docs/` 页已更新（PR 模板勾选项）；生成页漂移：`python scripts/gen_docs_cli.py --check && python scripts/gen_docs_api.py --check && python scripts/gen_docs_config.py --check`。
+3. 文档巡检：`grep -rn "TODO\|待补充" docs/ README*.md` 清零；快速开始按文档实操一次（或容器演练）；官网更新日志加本版行。
+4. 破坏性变更 → [迁移指南](migration.md) 同步；弃用项 → 下表登记。
+
+## 弃用清单（Deprecations）
+
+| 项 | 弃用版本 | 移除版本 | 替代 |
+|---|---|---|---|
+| 命令 `loadn` / `loadn-web`（alias） | v0.8.0 | v1.0 | `helmopc` / `helmopc-web` |
+| 环境变量 `LOADN_*` | v0.8.0 | v1.0 | `HELMOPC_*`（别名层同步，显式旧名优先） |
+| 请求头 `X-Loadn-Token` | v0.8.0 | v1.0 | `X-Helmopc-Token` / `Authorization: Bearer` |
+| `import loadn` / `import loadn_webui` | v0.9.0 | v1.0 | `helmopc` / `helmopc_webui`（DeprecationWarning 已打） |
+| 引擎 id `loadn` | v0.9.0 | v1.0 | `helmopc`（启动时自动迁移行） |
+| `?token=` 查询参数（脚本 / SSE 旧用法） | 宽限期机制引入时 | 宽限期结束后的次版本 | SSE ticket / `Authorization` 请求头 |
+| 旧域名 `loadn.net` / `workdaddy.cc/share` | v0.8.0 | — | `helmopc.com`（301 保留） |
 
 ## 回滚门禁
 

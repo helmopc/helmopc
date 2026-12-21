@@ -18,6 +18,7 @@
 - [ ] 协议契约（docs/PROTOCOL.md——改动需 bump 版本并过 tests/contract）
 - [ ] 安全面（W0-W6——改动请同步 docs/ATTACK_SURFACE.md）
 - [ ] 仅文档
+- [ ] 功能变更已同步文档（README 或 docs/ 对应页；生成页跑 `python scripts/gen_docs_*.py`）——仅文档 PR 也勾这项
 
 ## 怎么验证的
 <!-- 测试/真机 turn/对抗用例编号；「手测过」不算契约变更的验证

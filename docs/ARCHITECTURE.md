@@ -5,7 +5,7 @@
 
 ## 三个平面
 
-```
+```text
 ┌────────────────────────── 控制域（平台）──────────────────────────┐
 │  helmopc_webui（FastAPI, :8792）          ui/（React SPA）          │
 │  · 会话/turn/调度/成本/分享/组织/规划 API  · TokenGate + 管理中心  │
@@ -93,7 +93,7 @@ tests/          单元+集成+e2e+契约+架构铁律（test_architecture.py）+
 
 ## 数据布局（代码与数据彻底分离）
 
-```
+```text
 源码仓（开发）          发布实例（生产）                数据根（用户）
 /data/…/helmopc   →    /opt/helmopc/releases/vX.Y.Z/  ~/.helmopc-data/
 git tag 驱动           current -> vN（原子符号链）     config.yaml

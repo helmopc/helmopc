@@ -342,8 +342,8 @@ egress_allow 白名单 / shared_readonly）、`resources`（外部资源端点�
 | 想放什么 | 操作 | 作用域 |
 |---|---|---|
 | 单个域名 | 安全中心「数据流向」一键放行（或 yaml `egress_allow` 追加） | 全局 |
-| 整档放开 | `PUT /api/admin/egress/policy` `mode: warn|off`（warn=记事件放行；off=全放） | 全局 |
-| 只放开一个任务 | 会话属性面板 params `egress: off|warn` | 单会话 |
+| 整档放开 | `PUT /api/admin/egress/policy` `mode: warn\|off`（warn=记事件放行；off=全放） | 全局 |
+| 只放开一个任务 | 会话属性面板 params `egress: off\|warn` | 单会话 |
 | 临时授权 | agent 发起审批（限时+审计+到期自动收回） | 单会话限时 |
 
 白名单条目手编容错：`https://x.com:8443/api`、`*.cdn.x.com`、大写、
@@ -418,6 +418,7 @@ def load(ext):
 ```
 
 **放置位置**（信任面同 hooks——这是任意代码执行面）：
+
 - 全局：`$HELMOPC_HOME/extensions/*.py`
 - 项目级：`.loadn/extensions/*.py`（P0-2 信任门——clone 的仓库不得自带；
   未过门整目录跳过并告警）

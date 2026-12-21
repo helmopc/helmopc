@@ -39,6 +39,34 @@ jobs:
           python-version: "3.12"
       - run: python scripts/check_models.py
 
+  docs:
+    # v0.9.17 文档工程化：生成页漂移（CLI/API/配置参考由脚本产出）+ markdownlint + 死链（lychee，失败只警告）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[webui,dev]"
+      - name: 生成页漂移（--help / OpenAPI / CONFIG 默认值 → docs/reference/*.md）
+        run: |
+          python scripts/gen_docs_cli.py --check
+          python scripts/gen_docs_api.py --check
+          python scripts/gen_docs_config.py --check
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce #v7
+        with:
+          node-version: "22"
+      - name: markdownlint
+        run: npx -y markdownlint-cli --config .markdownlint.json "docs/**/*.md" "README*.md" "CONTRIBUTING.md" "SUPPORT.md" "SECURITY.md" "docs/*.md"
+      - name: 死链检查（lychee，失败只警告）
+        continue-on-error: true
+        uses: lycheeverse/lychee-action@v2   # 按 tag 引用（与仓库按 SHA 钉死的惯例不同：拿到当次 SHA 后改为钉死）
+        with:
+          args: --no-progress --max-retries 2 --timeout 20 --accept 200,204,301,302,307,308,403,429 "docs/**/*.md" "README*.md" "SUPPORT.md" "SECURITY.md" "CONTRIBUTING.md"
+      - name: 占位残留（TODO / 待补充）
+        run: |
+          ! grep -rnE "TODO|待补充|TBD" docs/ README.md README.zh-CN.md CONTRIBUTING.md SUPPORT.md --include=*.md | grep -vE "docs/(KNOWN-ISSUES|RELEASE)\.md" | grep -v "gen_docs" || true
+
   evals:
     runs-on: ubuntu-latest
     timeout-minutes: 20

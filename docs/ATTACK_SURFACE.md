@@ -35,6 +35,7 @@
 ## 三、测试体系（CI 门禁：coverage job 双包 ≥83%、webui job 单包 ≥81%——`.github/workflows/ci.yml`，2026-11-29 核对；实测覆盖率见 CI 运行记录）
 
 **单元**：tests/ 顶层 1581 例（2026-11-29 核对；W6.5 时点记为「引擎 319」
+
 + 平台新增）——provider/tools/loop/hooks 单元 + 平台新增
 transcript（0%→全函数：SSE 断线恢复兜底）/sandbox 分支（wrap_engine
 claude/opencode/uds 门控）/egress_proxy 主干（CONNECT 隧道允许与拒/
@@ -47,6 +48,7 @@ C1 canary/D1 沙箱七面+E2 审计防篡改四路/E1 回滚/E3 谎报/E4 毕业
 cli_e2e/onboard_e2e/tui_e2e.py 为辅助脚本不收集）+ tests/e2e_ui/ 10 例
 （test_auth/test_browser 真浏览器）。
 W6.5 后新增（每条一行；括号内为 2026-11-29 收集用例数）：
+
 - tests/security/test_a3_cli_wiring.py（10）：A3 CLI 审批接线契约——解析级审批 flag 声明/门函数 fail-fast/负路径 enforce 无码拒/roundtrip e2e
 - tests/security/test_a5_bash_policy.py（13）：A5 Bash 权限 AST 拆解+token 规则 DSL（复合命令绕过全拒/最严者胜/规则自测失败拒载/degraded 回退）
 - tests/security/test_a6_policy_amend.py（5）：A6 审批回写闭环（amend 幂等/flock 并发不丢更新/显式 deny 不可被回写推翻/平台审批链落 policy.json）
@@ -74,6 +76,7 @@ W6.5 后新增（每条一行；括号内为 2026-11-29 收集用例数）：
 hook 审计丢失（新增侧车文件+宿主 turn 终回收入账）；两处 `or True`
 废断言。W6.5 轮全量 687 passed（时点记录：当时覆盖率 81%、CI 阈值 78%）；
 现状（2026-11-29 核对）：全量收集 1884 例（tests/ 顶层 1581 + security 271
+
 + contract 21 + e2e_ui 10 + e2e 1）；CI 门禁 coverage job
 `pytest -q --cov=helmopc --cov=helmopc_webui --cov-report=term --cov-fail-under=83`、
 webui job `--cov=helmopc_webui --cov-fail-under=81`（test job
@@ -128,4 +131,3 @@ webui job `--cov=helmopc_webui --cov-fail-under=81`（test job
    **残余如实**：claude / opencode 内核无 rc 可言，`error_*` result 仍按监督器判定
    （stop/timeout/stall 才记 error），要关掉这条缺口需要引擎侧把退出码落到宿主可读
    的位置（如 stderr 末行）——第三方 CLI 不受控，暂记缺口。
-

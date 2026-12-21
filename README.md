@@ -9,7 +9,6 @@
 [![Release](https://img.shields.io/github/v/release/helmopc/helmopc)](https://github.com/helmopc/helmopc/releases)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
-[![Code Style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
 [![Tests](https://img.shields.io/badge/tests-2396%20%C2%B7%200%20API%20calls-green)](tests/TEST-PLAN.md)
 
 English | **[简体中文](README.zh-CN.md)**
@@ -91,152 +90,19 @@ questions back to you.
 - If a model fails to emit the structured plan, a fallback card shows the
   raw planning text and still offers the same two decisions.
 
-## Feature tour
+## Features
 
-| Screenshot | What you are looking at |
-|---|---|
-| [![workbench](docs/assets/chat-workspace.png)](docs/assets/chat-workspace.png) | **Workbench** — live agent stream with thinking cards, tool-call cards, subagent dispatch, steering notes; right panel groups deliverables per subtask and agent. |
-| [![artifacts](docs/assets/artifacts-panel.png)](docs/assets/artifacts-panel.png) | **Artifacts panel** — every deliverable the session produced, with preview / download / share / export-to-html-docx. |
-| [![preview](docs/assets/artifact-preview.png)](docs/assets/artifact-preview.png) | **In-place artifact preview** — read a deliverable without leaving the session. |
-| [![workspace](docs/assets/workspace-panel.png)](docs/assets/workspace-panel.png) | **Workspace browser** — the task's whole working tree, filtered per subtask, one-click zip export. |
-| [![org](docs/assets/org-page.png)](docs/assets/org-page.png) | **Digital employees** — departments and named employees, each an agent definition (persona, skills, duty) hot-injected into the subagent registry; dispatch by name with `Task(subagent_type="xiaoming")`, or type `@` in the composer to pick an employee (suggestions ranked by how often and how recently you chose them). |
-| [![skills](docs/assets/skills-page.png)](docs/assets/skills-page.png) | **Skills library** — local and marketplace skills (agentskills.io `SKILL.md`), lifecycle states, and a suggestion loop that turns your corrections into reviewable skills. |
-| [![resources](docs/assets/resource-hub.png)](docs/assets/resource-hub.png) | **Resource hub** — every resource is a `Resource.md`; credentials bind from the encrypted vault **by reference** and inject into the task environment as `HELMOPC_SVC_*` variables. |
-| [![drawer](docs/assets/resource-drawer.png)](docs/assets/resource-drawer.png) | **Resource drawer** — structured form ↔ markdown source, two-way live sync, with a preview of exactly what the agent will see. |
-| [![security](docs/assets/security-center.png)](docs/assets/security-center.png) | **Security center** — sandbox, approvals, egress, vault, audit, canary and target-policy posture on one screen. |
-| [![cost](docs/assets/cost-panel.png)](docs/assets/cost-panel.png) | **Cost accounting** — three-way cost (CLI nominal / API metered / plan credits) across 7/30/90-day windows. |
-| [![schedules](docs/assets/schedule-panel.png)](docs/assets/schedule-panel.png) | **Scheduling** — wake-up timers and scheduled tasks per session, with run history. |
-| [![team](docs/assets/team-board.png)](docs/assets/team-board.png) | **Team panel** — who participated, the collaboration timeline (one lane per person, overlapping bars = running concurrently), task cards linked to dispatches (`Task(team_task=…)`), and the relay order derived from dependencies. |
-| [![calendar](docs/assets/calendar.png)](docs/assets/calendar.png) | **Calendar** — turns, dispatches and artifacts grouped by local day, with month navigation. |
+- **Plan round, human adjudication**: complex tasks start with a read-only plan card (goal / steps / risks / questions); nothing executes until you approve, revise, or abort.
+- **Real tools + self-review**: files, shell, subagents (digital workers dispatched by name), a completion self-check before reporting.
+- **Vendor-neutral model layer**: Anthropic-shaped or any OpenAI-compatible endpoint; Claude Code tier aliases (sonnet / opus / haiku) work as-is.
+- **Claude Code `stream-json` compatible**: the CLI speaks the same dialect, so harnesses built for `claude -p` drive it unchanged.
+- **Multi-task workbench + home board**: session stream / artifacts / workspace tree; customizable home widgets (pending decisions, recent tasks, schedules, cost…).
+- **Decisions ledger**: every question an agent leaves for you lands on the home page; answer one by one or in batch — answered anywhere, marked everywhere.
+- **Scheduling, wakes, auto-continue**: one-shot / interval / cron; an await gate pauses wakes while a decision is pending; a light model decides whether to continue after each turn.
+- **Seven-layer execution security**: permission policy, egress allowlist, sandbox, vault, approval codes, hash-chained audit, kill switch.
+- **Cost discipline & quality gates**: per-turn / per-task token and cost accounting; 2,500+ tests with zero API calls, mutation-kill gate.
 
-![admin center tour: organization console → security posture → resource hub → cost accounting](docs/assets/demo-admin-center.gif)
-
-### Agent runtime
-
-- Agent loop with a permission engine, hooks, and a two-tier loop guard
-  that interrupts repeated identical tool calls (soft reminder, then hard
-  break).
-- Context compaction at a 92% window that preserves tool-call pairing;
-  stream interruptions and retriable provider errors are retried inside the
-  loop, so a turn never ends with a bogus success.
-- Session persistence: append-only JSONL transcripts with a SQLite index;
-  replay resumes from the last compaction point. Reloaded sessions replay
-  byte-identically with the live stream.
-- `helmopc daemon` keeps AgentCore alive across disconnects (UDS attach), so
-  cache warmth and context survive UI reconnects.
-- Long-running work: foreground commands exceeding 60 s are adopted into a
-  background task table automatically; interactive programs (REPLs, install
-  wizards) get a pty-backed `InteractiveShell` tool that scripts multi-round
-  send/expect exchanges in a single call.
-
-### Tools and extensibility
-
-- Built-in toolset: file editing (Read / Write / Edit / MultiEdit), search
-  (Grep / Glob), shell (Bash, InteractiveShell), delegation (Task),
-  on-demand knowledge (Skill), web (WebFetch / WebSearch), and task
-  tracking (TodoWrite).
-- MCP servers declared in `.mcp.json` (stdio and streamable HTTP with
-  OAuth); their tools appear as `mcp__<server>__<tool>`.
-- Skills follow the agentskills.io `SKILL.md` standard; third-party
-  installs pass a supply-chain lock, and any skill exports as a compatible
-  zip.
-- Custom subagents defined as markdown files with
-  `name/description/tools/model` frontmatter, usable through
-  `Task(subagent_type=...)`.
-
-### Provider-agnostic model layer
-
-Any Anthropic-form SSE endpoint (Z.AI GLM, Anthropic proper) and any
-OpenAI-compatible endpoint (DeepSeek, vLLM, LiteLLM, and others).
-Thinking/reasoning content and tool-call syntax are translated in a single
-adapter layer.
-
-### Claude Code `stream-json` compatibility
-
-- The argv contract and event stream are deliberately isomorphic to Claude
-  Code's headless mode (`-p --verbose --output-format stream-json`,
-  prompt as `argv[-1]`, `--session-id` / `--resume`, and
-  `system/assistant/user/result` events).
-- The final `result` event carries snake_case `usage` plus camelCase
-  per-model `modelUsage`, ready for cost dashboards.
-- During long tool runs the CLI emits a `system/heartbeat` line every 30 s,
-  so parent-process stall detectors do not kill healthy work.
-- The live session lock reproduces the `Session ID already in use` error
-  (stderr, exit 1) that supervisors match on.
-
-### Context engineering
-
-The system prompt assembles from a CLAUDE.md / AGENTS.md ancestor chain
-(git-root bounded, nearest last, `@import` support), a skills index,
-long-term memory with boundary-driven background extraction, and a
-repository map — mirroring Claude Code's layered memory.
-
-### Cost discipline
-
-Three prompt-cache breakpoints (tools tail / system / last message) with a
-no-cache lane for auxiliary calls; a handoff-style compactor that prunes
-before summarizing (file ledger and UPDATE mode); a completion gate for
-grind mode (verbal-delivery interception plus artifact existence checks);
-last-call usage accounting; and context-overflow self-rescue via forced
-compaction.
-
-### Scheduled work, acceptance and approvals
-
-- **Acceptance gate** — up to five verify commands per session, configured in
-  the properties panel (invisible to the agent), run after every turn that
-  completes, in a separate process group; the exit code is the verdict and is
-  shown as a badge on the turn. Auto-continue (opt-in per session; since v0.7.88
-  a light model reads each reply to decide whether to continue) reads it:
-  a failed gate makes the next continuation say "fix acceptance first", and a
-  bare "done" claim from a turn with zero writes is flagged.
-- **Goal contract for wake-ups** — scheduled jobs carry a goal and success
-  criteria; each wake-up prompt opens with a goal reconciliation instead of
-  replaying the history narrative. A reply that starts with
-  【等待用户裁决】 auto-pauses that session's scheduled jobs until you answer.
-- **Dormant guard** — five consecutive ultra-short wake-up replies (nothing
-  to report) auto-pause the session's jobs and notify you; 7×24 monitoring
-  jobs opt out per job with the "exempt from dormant" flag.
-- **Scheduling hygiene** — machine-slug labels never reach the user-facing
-  stream (they fall back to the task title), done jobs are garbage-collected
-  after 7 days, and `helmopc-web schedule add --replace-same-label` replaces
-  active jobs carrying the same label (paused jobs are left alone).
-- **Approvals** (since v0.7.84) — approving on the Web injects the one-time
-  confirm code into the session for you (steered into a running turn, or
-  queued as the next one); opening or returning to a session re-pulls
-  pending approvals.
-- **Uploads** — attachments up to 2 GB, with a client-side size precheck so
-  oversized files fail before any bytes are sent.
-
-### Execution security
-
-Security is treated as four multiplied terms: sandbox, control points,
-vault, and audit. No LLM sits on the enforcement path; every layer is
-deterministic and fail-closed.
-
-```mermaid
-flowchart LR
-    CALL["agent tool call"] --> L1["L1<br/>credential<br/>vault"] --> L2["L2<br/>bash-AST<br/>policy"] --> L3["L3<br/>egress allowlist<br/>proxy"] --> L4["L4<br/>filesystem<br/>sandbox"] --> L5["L5<br/>irreversible-action<br/>approval gate"] --> L6["L6<br/>canary +<br/>audit chain"] --> L7["L7<br/>supply-chain<br/>trust gate"] --> EXEC["exec"]
-    style CALL fill:#F8FAFC,stroke:#94A3B8
-    style EXEC fill:#FEF3C7,stroke:#F59E0B
-```
-
-| Layer | Term | Mechanism | Source |
-|---|---|---|---|
-| L1 | Vault | AES-GCM encryption; plaintext never enters the agent environment | `helmopc_webui/security/vault.py` |
-| L2 | Control point | Bash AST policy: red lines plus token-coverage rules, out-of-process PreToolUse | `helmopc_webui/security/policy.py` |
-| L3 | Control point | Egress allowlist proxy; CONNECT allowlist, DNS-rebinding and private-net rejection | `helmopc_webui/security/egress_proxy.py` |
-| L4 | Sandbox | bwrap same-path binds; network namespace with the proxy socket as sole egress | `helmopc_webui/security/sandbox.py` |
-| L5 | Control point | Irreversible-action approval gate: one-time codes bound to parameter hashes | `helmopc_webui/security/approve.py` |
-| L6 | Audit | Canary trips plus hash-chained ledger with daily anchors | `helmopc_webui/security/canary.py` · `audit.py` |
-| L7 | Control point | Supply-chain trust gate: skill sha256 locks, eight-class static scans | `helmopc_webui/security/skill_scan.py` |
-
-### Quality
-
-- 2396 tests with zero API calls (fake-provider driven) at 85% line
-  coverage (measured 2026-12-18; the CI gate is 83% over both packages).
-- Mutation testing: 4055 injected bugs across 47 core files with a 78% kill
-  rate, plus a weekly mutation gate in CI. See
-  [tests/TEST-PLAN.md](tests/TEST-PLAN.md) §7.
+Full tour in [docs/features.md](docs/features.md) (Chinese).
 
 ## Architecture
 
@@ -353,54 +219,7 @@ prints the same line as `endpoint:`) instead of letting the turn spin.
 button for the same token; open `/docs` after logging in on the home page (or
 `/docs?token=<token>`).
 
-**Already on Claude Code? Reuse its model tiers** (v0.7.90): Claude Code maps tier aliases to gateway
-models via `ANTHROPIC_DEFAULT_SONNET/OPUS/HAIKU/FABLE_MODEL` in `~/.claude/settings.json`; HelmOPC understands
-the same aliases (single source of truth `helmopc/model_tiers.py`): the session "Model" field accepts
-`sonnet` / `opus` / `haiku`; the light-model channel (auto titles, auto-continue judge, subtask tagging, …)
-follows the haiku tier with one click in Settings ("Follow Claude Code's haiku tier" — your existing config is
-kept otherwise); plan rounds default to the opus tier (`plan.model_tier`; an explicit per-session model wins).
-`helmopc-web models tiers` prints the resolved table. The chat composer has a model picker next to the
-engine switch: it lists the resolved tier models plus the endpoint's own model list (`GET /v1/models`,
-falling back to tier models only when the endpoint does not offer one), and picking one is a per-session
-override that takes effect on the next turn — the same field as "Model" in the session properties panel.
-
-What a fresh machine still needs to know (all of it is printed by `init`):
-
-- **Sandbox**: `security.sandbox: bwrap` is written only when `bwrap` is present; on a minimal
-  Debian/Ubuntu it is `off` (engine runs directly, no filesystem isolation) — install
-  `bubblewrap` and switch back to `bwrap`.
-- **Egress allow-list**: default `security.egress_mode: enforce` — the agent visiting a host outside
-  the list (13 domains in the template) raises an approval card (approve = pass), while `curl`
-  from the agent side is blocked by the hook and pointed at `r fetch`. Add your model endpoint and
-  frequent hosts to `egress_allow`, or set `warn` (log only).
-- **Remote access**: changing `server.host` to `0.0.0.0` requires the token (`cat var/server_token`);
-  loopback is token-free for 14 days.
-- **First launch**: the UI first asks you to create an admin account (multi-user system, password ≥ 8 chars;
-  existing task data is merged into it); then click "New task" to chat.
-- **Skills**: the PyPI package ships no skills; platform skills referenced by default profiles
-  (doc-export/file-parse …) are skipped as "not mounted" while the library is empty. To install a
-  skill drop a directory containing `SKILL.md` into `<data root>/skills/<name>/`.
-
-From source with the full web UI: `git clone
-https://github.com/helmopc/helmopc && cd HelmOPC && pip install -e ".[webui]"`
-then `(cd ui && npm ci && npm run build)`.
-
-<details>
-<summary><b>Optional extras</b></summary>
-
-| Extra | Provides |
-|---|---|
-| `ast` | Bash AST parsing for permission policies (`bashlex`) |
-| `repomap` | Symbol extraction for repository maps (tree-sitter) |
-| `tui` | Full-screen terminal UI (textual); the plain REPL works without it |
-| `dev` | Test and lint toolchain (pytest, ruff, playwright) |
-| `webui` | `helmopc-web` platform dependencies (FastAPI, cryptography, …) |
-
-> TUI note: verified on Python 3.11. On Python 3.12 under a
-> pseudo-terminal (pexpect, `script(1)`, some CI runners), textual 8.x may
-> not deliver key events to input fields — the plain REPL
-> (`HELMOPC_NO_TUI=1`) is unaffected.
-</details>
+More (endpoint resolution order, tier aliases, sandbox / egress allowlist / remote access, optional extras): [Install guide](docs/getting-started/install.md) · [Model endpoints](docs/guides/model-endpoints.md) · [Config reference](docs/reference/config.md) (Chinese).
 
 ## Usage examples
 
@@ -473,76 +292,17 @@ spawn `helmopc` instead:
 
 ## Documentation
 
-Website: **[helmopc.com](https://helmopc.com)** (mirrored on GitHub Pages at `helmopc.github.io/helmopc`). Both are published from the same source — the [`site/`](site/) directory in this repo — so the site always matches the version on `main`; see [docs/RELEASE.md](docs/RELEASE.md) for the two deployment paths.
+**Start at [docs/index.md](docs/index.md)** (install / quick start / guides / reference / FAQ / troubleshooting / migration / glossary / architecture & extending / contributing — Chinese). Website: **[helmopc.com](https://helmopc.com)** (GitHub Pages mirror `helmopc.github.io/helmopc`, source [`site/`](site/)).
 
-| Document | Contents |
-|---|---|
-| [site/](site/) | Official website source (single-file `index.html`, `assets/`, `media/`) — the single source for helmopc.com and GitHub Pages |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Planes, data layout, test system |
-| [docs/CONFIG.md](docs/CONFIG.md) | Every configuration key |
-| [docs/EXTENDING.md](docs/EXTENDING.md) | Customization seams: engines, providers, skills, MCP, hooks |
-| [docs/PROTOCOL.md](docs/PROTOCOL.md) | Engine event-dialect contract |
-| [docs/RELEASE.md](docs/RELEASE.md) | Deployment, upgrade, rollback |
-| [docs/ATTACK_SURFACE.md](docs/ATTACK_SURFACE.md) | Attack surface and AI-BOM |
-| [docs/compat.md](docs/compat.md) | Compatibility notes |
-| [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) | Known-issues ledger: environment-level faults, root-caused vs. bypassed |
-| [docs/adr/](docs/adr/) | Architecture decision records |
-| [CHANGELOG.md](CHANGELOG.md) | Release history |
-| [ROADMAP.md](ROADMAP.md) | Roadmap and pending milestones |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Repository layout, one-file tool/provider recipes, assertion-strength rules |
-| [SECURITY.md](SECURITY.md) | Security policy |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Code of conduct |
-| [tests/TEST-PLAN.md](tests/TEST-PLAN.md) | Test plan, including the mutation-testing methodology |
-| [CITATION.cff](CITATION.cff) | Citation metadata |
+Common: [Install guide](docs/getting-started/install.md) · [Quick start](docs/getting-started/quickstart.md) · [Guides](docs/guides/README.md) · [CLI reference](docs/reference/cli.md) · [HTTP API reference](docs/reference/api.md) · [Config reference](docs/reference/config.md) / [CONFIG.md](docs/CONFIG.md) · [FAQ](docs/faq.md) · [Troubleshooting](docs/troubleshooting.md) · [Migration](docs/migration.md) · [Architecture](docs/ARCHITECTURE.md) · [Extending](docs/EXTENDING.md) · [Release process](docs/RELEASE.md) · [Attack surface](docs/ATTACK_SURFACE.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md) · [Test plan](tests/TEST-PLAN.md)
 
 ## FAQ
 
-**Which models and providers are supported?**
-The model layer is provider-agnostic: any Anthropic-form SSE endpoint (for
-example Z.AI GLM or Anthropic) and any OpenAI-compatible endpoint
-(DeepSeek, vLLM, LiteLLM, and others). Select with `HELMOPC_PROVIDER` and
-point `ANTHROPIC_BASE_URL` at the gateway.
+Frequently asked questions (install failures / permissions / performance / compatibility / concepts / extending) live in **[docs/faq.md](docs/faq.md)**; for "it won't start / it's stuck / it got blocked" see [Troubleshooting](docs/troubleshooting.md) (symptom → cause → fix). Both are Chinese.
 
-**Does the CLI require configuration before first use?**
-No. Endpoint resolution follows the order listed under
-[Quick start](#quick-start); an unconfigured first run enters the
-interactive onboarding wizard and writes `$HELMOPC_HOME/config.json`. The
-`fake` provider never triggers it.
+## Getting help / Support
 
-**Where are sessions stored?**
-Under `$HELMOPC_HOME/sessions/<session-id>/` (default `~/.helmopc`; pre-rename installs keep `~/.loadn`):
-append-only JSONL transcripts plus a SQLite index. Replay resumes from the
-last compaction point.
-
-**Can HelmOPC replace `claude -p` in an existing supervisor?**
-Yes. The argv contract and event stream are deliberately isomorphic, and
-the live session lock reproduces the `Session ID already in use` error
-(stderr, exit 1) that supervisors match on.
-
-**How do I disable permission prompts in CI?**
-Use `--dangerously-skip-permissions` (alias `--yolo`) or
-`--permission-mode bypassPermissions`. For interactive use, prefer scoped
-deny/allow rules in `.loadn/settings.json`.
-
-**What do the exit codes mean?**
-`0` for success; `1` for any `error_*` result.
-
-**Do the tests call paid APIs?**
-No. All 2396 tests run against the fake provider with zero API calls.
-
-**How are the engine, platform, and desktop related?**
-One monorepo, three product forms: the `helmopc` engine, the `helmopc-web`
-platform (CLI entry point `helmopc-web`; `wd` is a deprecated alias), and
-the desktop distribution built from `desktop/`.
-
-**How do I add a tool, a provider, or a skill?**
-See [docs/EXTENDING.md](docs/EXTENDING.md) and
-[CONTRIBUTING.md](CONTRIBUTING.md); most extensions are a single file.
-
-**Is there a desktop application?**
-Yes, `desktop/` contains the Tauri-based distribution (the execution
-domain runs inside a Linux VM on macOS and Windows); real-device
-validation is in progress.
+Start with [Troubleshooting](docs/troubleshooting.md) and the [FAQ](docs/faq.md); issues (bug / feature / **docs** templates) and the security disclosure channel are in [SUPPORT.md](SUPPORT.md) and [SECURITY.md](SECURITY.md). Thanks to every contributor; we follow the [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## License
 

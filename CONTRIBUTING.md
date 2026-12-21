@@ -7,20 +7,15 @@
 ## 开发环境
 
 ```bash
-git clone <repo> && cd helmopc
-pip install -e ".[dev]"          # 引擎 + 测试工具
-pytest                           # 全绿再提 PR（fake provider，零 token）
-
-# 平台侧（改 helmopc_webui / ui 才需要）
-pip install -e ".[webui,dev]"
-pytest -q                        # webui 测试自动包含
-cd ui && npm install && npm run build   # 改前端必跑（dist 随 release 发布）
-cd ui && npm run race-test              # 改 messages 合并/覆盖路径必跑（ui/scripts/race-test/README.md）
+git clone https://github.com/helmopc/helmopc && cd helmopc
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[webui,dev]"                     # 引擎 + 平台 + 测试工具链
+cd ui && npm ci && npm run build && cd ..         # 前端产物（改前端必跑；dist 随 release 发布）
+pytest -q                                          # fake provider，零 token
 ```
 
-CI（.github/workflows/ci.yml）跑同样内容：ruff + 3.11-3.12 矩阵 +
-gitleaks + 覆盖率门禁（双包 83% / webui 单包 81%，只升不降）+ 前端构建 +
-evals 场景门（定时，每周一）+ 突变杀伤率门（weekly，8 文件子集）。本地全绿 ≈ CI 全绿。
+完整清单（本地实例、干净环境跑全量、浏览器 e2e 的两个环境变量、仓库地图）见 [docs/contributing/development.md](docs/contributing/development.md)。
+CI（`.github/workflows/ci.yml`）跑同样内容：ruff + 3.11/3.12 矩阵 + gitleaks + 覆盖率门禁（双包 83% / webui 81%，只升不降）+ 前端构建 + evals / 突变门（定时）+ `docs` job（markdownlint / 死链 / 生成页漂移）。本地全绿 ≈ CI 全绿。
 
 ## 仓库结构与扩展点
 
@@ -50,42 +45,25 @@ evals 场景门（定时，每周一）+ 突变杀伤率门（weekly，8 文件�
 
 ## 测试要求
 
-- 新分支必须有用例；网络相关一律 MockTransport/控制文件，CI 不碰真端点
-- 改协议（docs/PROTOCOL.md）须 bump 契约版本并过 `tests/contract/`
-- 改安全面（W0-W6）须过 `tests/security/` 并同步 docs/ATTACK_SURFACE.md
-- 沙箱×hook 之类组合路径只有 e2e 能抓——动了 sandbox/egress 请跑
-  `tests/e2e/`
+新分支必须有用例；网络相关一律 MockTransport / 控制文件，CI 不碰真端点；改协议 bump 契约版本并过 `tests/contract/`；改安全面过 `tests/security/` 并同步 `docs/ATTACK_SURFACE.md`；动了 sandbox / egress 跑 `tests/e2e/`。**断言强度比覆盖率更严**（新守卫必配否定路径对赌、新模块登记突变映射、功能性改动收尾跑窄集突变）——细则、时序 / 隔离纪律见 [docs/contributing/testing.md](docs/contributing/testing.md)。
 
-### 断言强度（比覆盖更严的一层）
+## 分支模型、提交信息与版本号
 
-本项目用突变测试验证「断言真能杀死 bug」而非只跑到代码（累计 47 文件
-4055 变异、总杀伤 77.9%，见 tests/TEST-PLAN.md §七）。贡献时的三条实用纪律：
-
-1. **新守卫必配否定路径对赌**：加了 if 门/白名单/fail-closed 判断，至少
-   一个「不该通过」的用例断言拒绝形态——突变战役实证正向路径测得再全，
-   守卫反转照样全存活
-2. **新模块登记突变映射**：`scripts/mutate.py` 的 `TARGET_TESTS` 加一行
-   （文件→窄测试集），否则突变验证永远够不着它
-3. **功能性改动收尾跑窄集突变**（可选但推荐）：
-   `.venv/bin/python scripts/mutate.py --files <你改的文件>` ——杀伤率
-   <50% 说明测试是摆设，先补断言再提 PR；存活先对照 TEST-PLAN §七
-   等价白名单分类
-
-断言写法两条教训：`in str(e)` 子串断言会被整帧原文骗过（须排除回显
-噪声）；守卫 `or→and` 类缺陷只有「真值非串」等区分形态能杀死。
+- **分支**：短命分支直进 `main`，命名 `feat/<主题>`、`fix/<主题>`、`docs/<主题>`、`test/<主题>`；发版用 release 提交直接在待发分支上打 tag，由流水线快进 `main`（见 [RELEASE.md](docs/RELEASE.md)）。
+- **提交信息**：`type(scope): 摘要`（仓库历史即此风格，与 Conventional Commits 对齐）——`feat(confirm): …`、`fix(activity): ?sid= 过滑…`、`docs(site): 官网 v28…`、`test(list): …`、`release v0.9.17: …`、`chore(ci): …`；正文说 why 不只说 what（样例：`git log --oneline -20`）。
+- **版本号**：SemVer；`0.x` 阶段 minor 递增承载功能、patch 承载修复；**修复重发一律切新版本号**（已发布 tag 不重建，release 目录就是运行中的 current）；破坏性变更写 CHANGELOG 的 Changed/Removed 并更新[迁移指南](docs/migration.md)。
 
 ## 提交流程
 
-1. fork → 分支（`feat-xxx` / `fix-xxx`）→ 提交（中文/英文均可，说明 why）
+1. fork → 分支（`feat/*` / `fix/*` / `docs/*` / `test/*`）→ 提交（说明 why）
 2. `pytest` + `ruff check .` 全绿；改前端加 `cd ui && npm run build`；动了
-   `sendMessage`/`mergeServerMsgs`/`applyServerWindow`/`resync` 加 `npm run race-test`
-3. PR 按模板自检（影响面/验证方式/契约与安全声明）
+   `sendMessage`/`mergeServerMsgs`/`applyServerWindow`/`resync` 加 `npm run race-test`；
+   动了生成页来源（CLI 参数 / 端点 / 配置键）跑 `python scripts/gen_docs_*.py`
+3. PR 按模板自检（影响面 / 验证方式 / 契约与安全声明 / 文档已同步）
 
 ## 发布
 
-维护者流程：bump 版本（`pyproject.toml` + `helmopc/__init__.py`）→ commit →
-`pytest` 全绿 → tag `vX.Y.Z` → `helmopc-web release build --tag vX.Y.Z` →
-`helmopc-web upgrade` → push（详见 docs/RELEASE.md，含脏树门禁与自动回滚）。
+维护者流程：bump 版本（`pyproject.toml` + `helmopc/__init__.py` + `CITATION.cff`）→ CHANGELOG 节（六分类）→ `pytest` 全绿 → tag `vX.Y.Z` → `helmopc-web release build --tag vX.Y.Z` → `helmopc-web upgrade` → push（详见 [docs/RELEASE.md](docs/RELEASE.md)，含脏树门禁与自动回滚）。**文档同步是发版的一部分**：发版前巡检文档时效、清零 TODO / 占位、重跑快速开始实录。
 
 ## 安全漏洞
 

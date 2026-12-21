@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/DavidAnson/markdownlint/main/schema/markdownlint-config-object.json",
+  "default": true,
+  "MD013": false,
+  "MD024": {
+    "siblings_only": true
+  },
+  "MD033": false,
+  "MD034": false,
+  "MD036": false,
+  "MD040": true,
+  "MD041": {
+    "front_matter": true
+  },
+  "line-length": false,
+  "MD060": false,
+  "MD004": false,
+  "MD050": false,
+  "MD028": false
+}

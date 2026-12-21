@@ -1,0 +1,27 @@
+name: 文档问题 / Documentation issue
+description: 错别字、死链、示例跑不通、缺页、与实际行为不符
+labels: ["docs"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: 页面路径
+      description: 如 docs/getting-started/install.md 或 README.zh-CN.md#快速开始
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题是什么
+      description: 原文片段 + 你实际看到的（示例报错请贴命令与输出，密钥脱敏）
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: helmopc --version 或 /api/health 的 release 段
+  - type: textarea
+    id: expect
+    attributes:
+      label: 期望

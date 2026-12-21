@@ -36,10 +36,12 @@ TodoWrite（官方 Agent 形态用内部搜索替代）——砍掉会瘫痪引�
 1. 30 行 `http.server` 捕获服务（记 POST path/headers/body，对 stream
    回最小合法 SSE）
 2. 官方 CC 指向本地（`--settings` 优先级最高）：
+
    ```bash
    echo '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:18923","ANTHROPIC_AUTH_TOKEN":"sk-fake"}}' > /tmp/ovr.json
    claude -p --settings /tmp/ovr.json --model glm-5.3 "回复一个字"
    ```
+
 3. 回填 `helmopc/providers/fingerprint.py` 的 `CC_PROFILE`（版本串←UA、
    SDK 版本←x-stainless、beta flags 全串、metadata/body 块结构）
 4. HelmOPC 指向同一捕获服务跑一 turn，与官方捕获**逐字段 diff**
