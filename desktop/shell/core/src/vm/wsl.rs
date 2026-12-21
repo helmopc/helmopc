@@ -52,7 +52,8 @@ impl VmProvider for Wsl {
         "WSL2"
     }
 
-    fn installed(&self, _data_dir: &Path) -> Result<bool> {
+    // WSL 发行版里有用户数据（win 版一直可用）：资产换了也不重装，只看发行版在不在
+    fn installed(&self, _assets: &Assets, _data_dir: &Path) -> Result<bool> {
         Ok(Self::run(&["--list", "--quiet"])?.to_lowercase().contains(DISTRO))
     }
 

@@ -51,7 +51,7 @@ fn try_run(app: &AppHandle) -> Result<()> {
         .join("vm");
     std::fs::create_dir_all(&data_dir)?;
 
-    if !provider.installed(&data_dir)? {
+    if !provider.installed(&a, &data_dir)? {
         splash::phase(app, &Phase::Provisioning);
         provider.provision(&a, &data_dir)?;
     }

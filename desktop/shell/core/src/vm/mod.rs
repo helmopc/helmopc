@@ -17,8 +17,10 @@ pub const EXEC_PORT: u16 = 2222;
 pub trait VmProvider: Send + Sync {
     fn name(&self) -> &'static str;
 
-    /// 已 provision？（决定首启是否走 import/建盘）
-    fn installed(&self, data_dir: &Path) -> Result<bool>;
+    /// 已按**当前**资产 provision？（决定首启 / 升级后是否走 import/建盘）
+    /// provider 自定口径：win=发行版在（有用户数据，资产换了也不重装）；
+    /// mac=工作副本在且资产指纹一致（vz.rs；老副本从未可用过，资产变了就重置备）
+    fn installed(&self, assets: &Assets, data_dir: &Path) -> Result<bool>;
 
     /// 首装：win=wsl --import；mac=克隆 rootfs 工作副本
     fn provision(&self, assets: &Assets, data_dir: &Path) -> Result<()>;

@@ -20,6 +20,35 @@ pub struct Vz {
     sock_dir: PathBuf,
 }
 
+/// 工作目录里的资产指纹文件（置备时写，启动时与随包资产比；见 `Vz::installed`）
+const STAMP_FILE: &str = "assets.fingerprint";
+const OLD_ROOTFS_PREFIX: &str = "rootfs.ext4.old-";
+
+/// 重置备时旧 rootfs **不删**：改名 `rootfs.ext4.old-<unix 秒>` 留底，只留最近一份（上一次的让位）
+fn rotate_old_rootfs(vm: &Path, root: &Path) -> Result<PathBuf> {
+    for e in std::fs::read_dir(vm)?.flatten() {
+        if e.file_name()
+            .to_string_lossy()
+            .starts_with(OLD_ROOTFS_PREFIX)
+        {
+            std::fs::remove_file(e.path())
+                .with_context(|| format!("清上一份留底失败：{}", e.path().display()))?;
+        }
+    }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let bak = vm.join(format!("{OLD_ROOTFS_PREFIX}{ts}"));
+    std::fs::rename(root, &bak)
+        .with_context(|| format!("旧 rootfs 改名留底失败：{}", root.display()))?;
+    log_line(&format!(
+        "资产已更新：重置备执行域，旧 rootfs 留底 {}（确认无误后可手动删除）",
+        bak.display()
+    ));
+    Ok(bak)
+}
+
 impl Vz {
     pub fn new() -> Self {
         Self {
@@ -75,20 +104,29 @@ impl Vz {
     fn vfkit_args(&self, data_dir: &Path) -> Vec<String> {
         let vm = data_dir.join("vm");
         let mut args: Vec<String> = [
-            "--log-level", "info",
-            "--cpus", "4",
-            "--memory", "6144",
-            "--kernel", "vmlinuz",
-            "--initrd", "initrd.img",
+            "--log-level",
+            "info",
+            "--cpus",
+            "4",
+            "--memory",
+            "6144",
+            "--kernel",
+            "vmlinuz",
+            "--initrd",
+            "initrd.img",
             // ext4 裸盘（无分区表）→ virtio-blk 即 /dev/vda；console=hvc0 便于现场诊断
             // （真机实证 vfkit ≥0.6.x 的 flag 是 --kernel-cmdline；--kernel-args 直接拒启）
-            "--kernel-cmdline", "root=/dev/vda rw console=hvc0",
-            "--device", "virtio-blk,path=rootfs.ext4",
-            "--device", "virtio-net,nat",
+            "--kernel-cmdline",
+            "root=/dev/vda rw console=hvc0",
+            "--device",
+            "virtio-blk,path=rootfs.ext4",
+            "--device",
+            "virtio-net,nat",
             // 2026-12-21 M4/macOS 27.2.1 真机实证：没有控制台设备时内核输出无处可去，现场只能靠猜。
             // vfkit 0.6.4 的 virtio-serial 选项是 logFilePath= / stdio / pty（不是 path=）；
             // guest 侧 initramfs 若无 virtio_console 则要等 rootfs 的 udev 加载模块后才有 hvc0。
-            "--device", "virtio-serial,logFilePath=console.log",
+            "--device",
+            "virtio-serial,logFilePath=console.log",
         ]
         .iter()
         .map(|s| {
@@ -117,7 +155,10 @@ impl Vz {
         // guest 正常停服务、卸载文件系统）。2026-12-21 真机实证：直接 kill vfkit 等于给 guest 拔电——
         // VZ 的磁盘写缓存随进程丢失，ext4 回放后 venv 的 .pth/finder 变成空文件，平台再也起不来。
         args.push("--restful-uri".into());
-        args.push(format!("unix://{}", self.sock_dir.join("vfkit.sock").to_string_lossy()));
+        args.push(format!(
+            "unix://{}",
+            self.sock_dir.join("vfkit.sock").to_string_lossy()
+        ));
         args
     }
 
@@ -132,7 +173,7 @@ impl Vz {
         let sent = UnixStream::connect(&sock).and_then(|mut s| {
             s.write_all(req.as_bytes())?;
             let mut buf = Vec::new();
-            let _ = s.read_to_end(&mut buf);   // 等 vfkit 回包（1xx/2xx 即已受理）
+            let _ = s.read_to_end(&mut buf); // 等 vfkit 回包（1xx/2xx 即已受理）
             Ok(())
         });
         if let Err(e) = sent {
@@ -144,7 +185,7 @@ impl Vz {
         let deadline = std::time::Instant::now() + timeout;
         loop {
             match child.try_wait() {
-                Ok(Some(_)) => break,             // guest 已关机、vfkit 退出
+                Ok(Some(_)) => break, // guest 已关机、vfkit 退出
                 Ok(None) if std::time::Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(500));
                 }
@@ -158,6 +199,27 @@ impl Vz {
         }
         let _ = std::fs::remove_file(&sock);
     }
+    /// 清掉残留的死 socket（http.sock / exec.sock / vfkit.sock）——只删「连不上」的，仍有人在监听的不动。
+    ///
+    /// 2026-12-22 M4 真机实证：vfkit 的 vsock 代理是 `net.ListenUnix`，**不 unlink 旧文件**，连它自己
+    /// 正常退出都把 http.sock / exec.sock 留在 temp 目录；下一轮 vfkit 报
+    /// `error exposing vsock port 8792: listen unix …: bind: address already in use`——两个端口都没暴露，
+    /// 中继连的是上一轮的死 socket → 壳永远「等待就绪」。即不修则**第二次启动必挂**。
+    fn clear_stale_sockets(dir: &Path) {
+        for name in ["http.sock", "exec.sock", "vfkit.sock"] {
+            let p = dir.join(name);
+            if !p.exists() {
+                continue;
+            }
+            match UnixStream::connect(&p) {
+                Ok(_) => log_line(&format!("{name} 仍有监听者，保留")),
+                Err(_) => match std::fs::remove_file(&p) {
+                    Ok(()) => log_line(&format!("清掉上一轮残留的 {name}")),
+                    Err(e) => log_line(&format!("清残留 {name} 失败：{e}")),
+                },
+            }
+        }
+    }
 }
 
 impl VmProvider for Vz {
@@ -165,20 +227,39 @@ impl VmProvider for Vz {
         "VZ"
     }
 
-    fn installed(&self, _data_dir: &Path) -> Result<bool> {
-        // 工作副本存在即已 provision（恢复出厂 = 删目录）
-        Ok(_data_dir.join("vm").join("rootfs.ext4").exists())
+    /// 已按**当前**资产置备？工作副本在 **且** 指纹（`vm/assets.fingerprint`）与随包资产一致。
+    ///
+    /// 2026-12-21 M4/macOS 27.2.1 真机实证引出的升级路径：v0.9.7–v0.9.19 置备出的工作副本是
+    /// bookworm 6.1 内核 + 无 virtio_console 的 initrd + 无 dbus 的 rootfs，v0.9.20 的修复有三条
+    /// 在资产里——只看 `rootfs.ext4` 存在就跳过置备，老用户升级后照旧拿旧件起飞、照旧起不来。
+    /// 而 ≤v0.9.19 的 mac 版因 vsock 方向、中继半关闭两条根因**从未出过界面**，老副本里不可能
+    /// 有用户数据，重置备是安全的（provision 仍把旧 rootfs 改名留底）。老安装没有指纹文件 → 同样重走。
+    fn installed(&self, assets: &Assets, data_dir: &Path) -> Result<bool> {
+        let vm = Self::vm_work_dir(data_dir);
+        if !vm.join("rootfs.ext4").exists() {
+            return Ok(false);
+        }
+        let Ok(stamp) = std::fs::read_to_string(vm.join(STAMP_FILE)) else {
+            return Ok(false); // 没有指纹（≤v0.9.19 置备的）/ 读不出 → 重走置备
+        };
+        Ok(stamp.trim() == assets.fingerprint()?.trim())
     }
 
     fn provision(&self, assets: &Assets, data_dir: &Path) -> Result<()> {
         let vm = data_dir.join("vm");
         std::fs::create_dir_all(&vm)?;
+        // 指纹先算：算不出就在动工作副本之前失败
+        let fingerprint = assets.fingerprint()?;
         // 工作副本（保留资产原件 → 恢复出厂 = 删副本重来）
         let ext4 = assets
             .ext4
             .as_ref()
             .context("mac 平台资产缺 rootfs-ext4-*.tar.gz")?;
-        copy_gunzip(ext4, &vm.join("rootfs.ext4"))?;
+        let root = vm.join("rootfs.ext4");
+        if root.exists() {
+            rotate_old_rootfs(&vm, &root)?;
+        }
+        copy_gunzip(ext4, &root)?;
         std::fs::copy(
             assets.vmlinuz.as_ref().context("缺 vmlinuz-*")?,
             vm.join("vmlinuz"),
@@ -188,6 +269,10 @@ impl VmProvider for Vz {
             vm.join("initrd.img"),
         )?;
         Self::ensure_vfkit_work_copy(assets, data_dir)?;
+        // 指纹**最后**落盘：落盘前任何一步失败 → 下次仍判未置备、重来（不会拿半截副本起飞）
+        let tmp = vm.join(format!("{STAMP_FILE}.tmp"));
+        std::fs::write(&tmp, &fingerprint).context("写资产指纹失败")?;
+        std::fs::rename(&tmp, vm.join(STAMP_FILE)).context("落资产指纹失败")?;
         Ok(())
     }
 
@@ -200,6 +285,8 @@ impl VmProvider for Vz {
                 }
             }
             std::fs::create_dir_all(&self.sock_dir)?;
+            // 上一轮留下的死 socket 必须先清：vfkit 的 vsock 代理不删旧文件，撞上就 bind 失败
+            Self::clear_stale_sockets(&self.sock_dir);
             // 老安装（置备过但无 vfkit 工作副本）在这里补齐，不必重做置备
             Self::ensure_vfkit_work_copy(assets, data_dir)?;
             let bin = Self::vfkit_bin(assets, data_dir);
@@ -219,11 +306,17 @@ impl VmProvider for Vz {
                 .stderr(Stdio::from(vfkit_log_err))
                 .spawn()
                 .with_context(|| {
-                    format!("启动 vfkit 失败（{}；资产未带 vfkit 且 PATH 无）", bin.display())
+                    format!(
+                        "启动 vfkit 失败（{}；资产未带 vfkit 且 PATH 无）",
+                        bin.display()
+                    )
                 })?;
             let pid = child.id();
             *g = Some(child);
-            log_line(&format!("vfkit pid={pid} args={:?}", self.vfkit_args(data_dir)));
+            log_line(&format!(
+                "vfkit pid={pid} args={:?}",
+                self.vfkit_args(data_dir)
+            ));
         }
         relay::spawn(self.sock_dir.join("http.sock"), APP_PORT);
         Ok(())
@@ -234,6 +327,8 @@ impl VmProvider for Vz {
             // 先优雅（ACPI 关机，guest 停服务 + 卸载盘），90s 不退再强杀
             Self::request_graceful_stop(&mut c, Duration::from_secs(90));
         }
+        // vfkit 退出后 vsock 的两个 unix socket 文件不会自己消失（只有 REST 那个有退出钩子）
+        Self::clear_stale_sockets(&self.sock_dir);
         Ok(())
     }
 
@@ -290,7 +385,9 @@ mod relay {
                 let Ok(tcp) = stream else { continue };
                 let sock = sock.clone();
                 std::thread::spawn(move || {
-                    let Ok(unix) = UnixStream::connect(&*sock) else { return };
+                    let Ok(unix) = UnixStream::connect(&*sock) else {
+                        return;
+                    };
                     let _ = pump(tcp, unix);
                 });
             }
@@ -365,7 +462,13 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
         }
-        Assets { dir: dir.to_path_buf(), wsl_tar: None, ext4: None, vmlinuz: None, initrd: None }
+        Assets {
+            dir: dir.to_path_buf(),
+            wsl_tar: None,
+            ext4: None,
+            vmlinuz: None,
+            initrd: None,
+        }
     }
 
     /// 2026-12-19 真机（v0.9.7 dmg）实证：随包 vfkit 无 x 位 → spawn EACCES。
@@ -400,17 +503,45 @@ mod tests {
         let args = vz.vfkit_args(&data);
         let joined = |i: usize| args[i].clone();
         assert_eq!(joined(0), "--log-level");
-        let http = args.iter().position(|a| a.starts_with(&format!("virtio-vsock,port={APP_PORT}"))).unwrap();
-        let exec = args.iter().position(|a| a.starts_with(&format!("virtio-vsock,port={EXEC_PORT}"))).unwrap();
+        let http = args
+            .iter()
+            .position(|a| a.starts_with(&format!("virtio-vsock,port={APP_PORT}")))
+            .unwrap();
+        let exec = args
+            .iter()
+            .position(|a| a.starts_with(&format!("virtio-vsock,port={EXEC_PORT}")))
+            .unwrap();
         assert!(args[http].ends_with(",connect"), "{}", args[http]);
         assert!(args[exec].ends_with(",connect"), "{}", args[exec]);
         assert!(args[http].contains(&vz.sock_dir.join("http.sock").to_string_lossy().to_string()));
-        let serial = args.iter().find(|a| a.starts_with("virtio-serial,logFilePath=")).expect("控制台日志设备");
-        assert!(serial.contains(&data.join("vm").join("console.log").to_string_lossy().to_string()));
-        assert!(args.contains(&"--kernel-cmdline".to_string()) && args.contains(&"root=/dev/vda rw console=hvc0".to_string()));
-        assert!(!args.iter().any(|a| a == "-v"), "-v 是 --version 不是 verbose");
-        let i = args.iter().position(|a| a == "--restful-uri").expect("REST 控制面（优雅停机靠它）");
-        assert!(args[i + 1].starts_with("unix://") && args[i + 1].ends_with("vfkit.sock"), "{}", args[i + 1]);
+        let serial = args
+            .iter()
+            .find(|a| a.starts_with("virtio-serial,logFilePath="))
+            .expect("控制台日志设备");
+        assert!(serial.contains(
+            &data
+                .join("vm")
+                .join("console.log")
+                .to_string_lossy()
+                .to_string()
+        ));
+        assert!(
+            args.contains(&"--kernel-cmdline".to_string())
+                && args.contains(&"root=/dev/vda rw console=hvc0".to_string())
+        );
+        assert!(
+            !args.iter().any(|a| a == "-v"),
+            "-v 是 --version 不是 verbose"
+        );
+        let i = args
+            .iter()
+            .position(|a| a == "--restful-uri")
+            .expect("REST 控制面（优雅停机靠它）");
+        assert!(
+            args[i + 1].starts_with("unix://") && args[i + 1].ends_with("vfkit.sock"),
+            "{}",
+            args[i + 1]
+        );
         let _ = std::fs::remove_dir_all(&data);
     }
 
@@ -425,21 +556,156 @@ mod tests {
         std::thread::spawn(move || {
             let (mut c, _) = srv.accept().unwrap();
             let mut buf = [0u8; 256];
-            let _ = c.read(&mut buf);                       // 读完请求头即可
-            c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
-            let _ = c.shutdown(std::net::Shutdown::Write);  // 服务端关写 = 回包结束
-            let _ = c.read(&mut buf);                       // 等客户端断开
+            let _ = c.read(&mut buf); // 读完请求头即可
+            c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .unwrap();
+            let _ = c.shutdown(std::net::Shutdown::Write); // 服务端关写 = 回包结束
+            let _ = c.read(&mut buf); // 等客户端断开
         });
         let port = 48792u16;
         relay::spawn(&sock, port);
         std::thread::sleep(Duration::from_millis(300));
         let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        c.write_all(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        c.write_all(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            .unwrap();
         let mut out = Vec::new();
-        c.read_to_end(&mut out).expect("客户端必须收到 EOF（中继传递半关闭）");
-        assert!(out.starts_with(b"HTTP/1.1 200"), "{:?}", String::from_utf8_lossy(&out[..20.min(out.len())]));
+        c.read_to_end(&mut out)
+            .expect("客户端必须收到 EOF（中继传递半关闭）");
+        assert!(
+            out.starts_with(b"HTTP/1.1 200"),
+            "{:?}",
+            String::from_utf8_lossy(&out[..20.min(out.len())])
+        );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// 一套 mac 形态的最小随包资产（带清单）；内核/initrd/rootfs 的内容都带 tag，换了 tag = 换了资产
+    fn mac_assets(dir: &Path, tag: &str) -> Assets {
+        use sha2::{Digest, Sha256};
+        let vml = dir.join("vmlinuz-test-arm64");
+        let ird = dir.join("initrd-test-arm64.img");
+        let ext = dir.join("rootfs-ext4-test-arm64.raw.gz");
+        std::fs::write(&vml, format!("kernel-{tag}")).unwrap();
+        std::fs::write(&ird, format!("initrd-{tag}")).unwrap();
+        // 真 gzip：copy_gunzip 要解得开
+        let mut enc = flate2::write::GzEncoder::new(
+            std::fs::File::create(&ext).unwrap(),
+            flate2::Compression::fast(),
+        );
+        enc.write_all(format!("rootfs-{tag}").as_bytes()).unwrap();
+        enc.finish().unwrap();
+        let sum = |p: &Path| hex::encode(Sha256::digest(std::fs::read(p).unwrap()));
+        let name = |p: &Path| p.file_name().unwrap().to_string_lossy().to_string();
+        let text = format!(
+            "{}  {}\n{}  {}\n{}  {}\n",
+            sum(&vml),
+            name(&vml),
+            sum(&ird),
+            name(&ird),
+            sum(&ext),
+            name(&ext)
+        );
+        std::fs::write(dir.join("SHA256SUMS-test-arm64.txt"), text).unwrap();
+        Assets {
+            dir: dir.to_path_buf(),
+            wsl_tar: None,
+            ext4: Some(ext),
+            vmlinuz: Some(vml),
+            initrd: Some(ird),
+        }
+    }
+
+    fn old_backups(vm: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(vm)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with(OLD_ROOTFS_PREFIX))
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// 2026-12-22 M4 真机实证：vfkit 不 unlink 自己的 vsock unix socket 文件（正常退出也留着），
+    /// 下一轮 bind: address already in use → 界面永远不出来。壳必须清掉连不上的残留；仍在监听的不动。
+    #[test]
+    fn stale_sockets_are_cleared_but_live_ones_kept() {
+        use std::os::unix::net::UnixListener;
+        let d = tmp("socks");
+        // 死 socket：监听者已不在，文件还在
+        let dead = d.join("http.sock");
+        drop(UnixListener::bind(&dead).unwrap());
+        assert!(dead.exists(), "unix socket 文件在监听者退出后仍留着");
+        assert!(UnixStream::connect(&dead).is_err());
+        // 活 socket：仍有监听者
+        let live = d.join("exec.sock");
+        let _keep = UnixListener::bind(&live).unwrap();
+        Vz::clear_stale_sockets(&d);
+        assert!(!dead.exists(), "死 socket 必须被清掉");
+        assert!(live.exists(), "仍在监听的 socket 不能动");
+        assert!(!d.join("vfkit.sock").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// 2026-12-21 M4 真机实证引出：升级后资产变了，老工作副本（6.1 内核 / 无 dbus 的 rootfs）必须重置备，
+    /// 否则修复只治新装；≤v0.9.19 置备的老安装没有指纹文件，同样重走；重置备不删旧 rootfs（改名留底、只留一份）。
+    #[test]
+    fn stale_working_copy_is_reprovisioned_and_old_rootfs_kept_once() {
+        let a1 = mac_assets(&tmp("assets_v1"), "v1");
+        let a2 = mac_assets(&tmp("assets_v2"), "v2");
+        let a3 = mac_assets(&tmp("assets_v3"), "v3");
+        let data = tmp("data_reprov");
+        let vz = Vz::new();
+        let vm = Vz::vm_work_dir(&data);
+        let content = |p: &str| std::fs::read_to_string(vm.join(p)).unwrap();
+
+        assert!(!vz.installed(&a1, &data).unwrap(), "没有任何副本 → 未置备");
+        vz.provision(&a1, &data).unwrap();
+        assert_eq!(content("rootfs.ext4"), "rootfs-v1");
+        assert_eq!(content("vmlinuz"), "kernel-v1");
+        assert!(vz.installed(&a1, &data).unwrap(), "刚置备 → 已置备");
+
+        // ≤v0.9.19 的老安装形态：rootfs.ext4 在、没有指纹文件 → 必须判未置备
+        std::fs::remove_file(vm.join(STAMP_FILE)).unwrap();
+        assert!(!vz.installed(&a1, &data).unwrap(), "老安装无指纹 → 未置备");
+        vz.provision(&a1, &data).unwrap();
+
+        // 升级：资产换了 → 未置备；重置备后新件就位，旧 rootfs 原样留底
+        assert!(!vz.installed(&a2, &data).unwrap(), "资产变了 → 未置备");
+        vz.provision(&a2, &data).unwrap();
+        assert_eq!(content("rootfs.ext4"), "rootfs-v2");
+        assert_eq!(content("vmlinuz"), "kernel-v2");
+        assert!(vz.installed(&a2, &data).unwrap());
+        assert!(
+            !vz.installed(&a1, &data).unwrap(),
+            "装回去的旧资产也要能触发重置备"
+        );
+        let baks = old_backups(&vm);
+        assert_eq!(baks.len(), 1, "只留一份：{baks:?}");
+        assert_eq!(
+            std::fs::read_to_string(vm.join(&baks[0])).unwrap(),
+            "rootfs-v1",
+            "留底必须是上一份 rootfs 原样"
+        );
+
+        // 再升一次：上一份留底让位，仍只有一份，且是 v2
+        vz.provision(&a3, &data).unwrap();
+        let baks = old_backups(&vm);
+        assert_eq!(baks.len(), 1, "{baks:?}");
+        assert_eq!(
+            std::fs::read_to_string(vm.join(&baks[0])).unwrap(),
+            "rootfs-v2"
+        );
+        assert_eq!(content("rootfs.ext4"), "rootfs-v3");
+
+        // 资产本体丢了（算不出指纹）→ 报错，而不是判已置备拿旧副本起飞
+        std::fs::remove_dir_all(&a3.dir).unwrap();
+        assert!(vz.installed(&a3, &data).is_err());
+
+        for d in [&a1.dir, &a2.dir, &data] {
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
 
     /// 老安装（置备过但无副本）：start 前补齐副本即可，不必重做置备
@@ -460,7 +726,13 @@ mod tests {
     fn no_bundled_vfkit_falls_back_to_path() {
         let a = tmp("assets3");
         let data = tmp("data3");
-        let assets = Assets { dir: a.clone(), wsl_tar: None, ext4: None, vmlinuz: None, initrd: None };
+        let assets = Assets {
+            dir: a.clone(),
+            wsl_tar: None,
+            ext4: None,
+            vmlinuz: None,
+            initrd: None,
+        };
         Vz::ensure_vfkit_work_copy(&assets, &data).unwrap();
         assert_eq!(Vz::vfkit_bin(&assets, &data), PathBuf::from("vfkit"));
         let _ = std::fs::remove_dir_all(&a);
