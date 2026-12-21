@@ -43,13 +43,14 @@ def parse_await_block(content: str) -> tuple[str, list[str]]:
     以**最后一个**行首标记行为起点（宪法 §2.8④ 要求标记块放回复末尾；取最后一个防正文
     引用标记文本时误截）；到下一个标题行（#）/分隔线（---）为止。无标记 → ("", [])。
     """
-    from .scheduler import AWAIT_MARK
+    from .scheduler import _AWAIT_LINE_RE, AWAIT_MARK
     lines = (content or "").splitlines()
-    idx = [i for i, ln in enumerate(lines) if ln.strip().startswith(AWAIT_MARK)]
+    idx = [i for i, ln in enumerate(lines) if _AWAIT_LINE_RE.match(ln)]
     if not idx:
         return "", []
     start = idx[-1]
-    note = lines[start].strip()[len(AWAIT_MARK):].strip()
+    ln0 = lines[start].strip()
+    note = ln0[ln0.index(AWAIT_MARK) + len(AWAIT_MARK):].strip().strip("*").strip()   # 去掉加粗尾巴
     items: list[str] = []
     for ln in lines[start + 1:]:
         s = ln.strip()
@@ -80,12 +81,69 @@ def plain(question: str) -> str:
 
 
 # ---------------------------------------------------------------- 记账
-def record_from_reply(sid: str, tid, content: str) -> int:
-    """done 轮收尾：回复含标记块 → 建条目 / 同题重提只更新。返回新建条数。"""
+_Q_LINE_RE = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.、．)）])\s*(?:\*\*)?(.+)$")
+_ASK_RE = re.compile(r"(？\s*$|吗[？?]?\s*$|要不要|是否|能否|可否|请(?:确认|拍板|选择|回复|裁决|定夺|决定)|"
+                     r"需要你|等你|待你|由你|你来定|你定|你拍板)")
+_EXPLAIN_RE = re.compile(r"^(?:为什么|为何|什么是|怎么理解|如何理解)")
+_CTX_RE = re.compile(r"等你|需要你|待你|请你|请确认|请拍板|请选择|由你|你定|要不要|是否|裁决|确认|？")
+_SECTION_RE = re.compile(r"^#{1,6}\s")
+
+
+def parse_implicit_block(content: str) -> list[str]:
+    """无标准标记时的兜底（v0.9.16，用户：「无论在哪里处理了这些问题，都要全局标记」——
+    生产实测 19 个会话用「要不要我…？/需要你…吗？/等你一句话/待你回复：1)…」收尾却没入账）：
+    取最后一个带「待/裁决/确认/等你/需要你/问题/决定/选项」字样的标题之后的区域（没有就取末 6 行），
+    区域里有向你提问的语境时，抓编号/要点行里的问句；没有条目行但末行整句是提问 → 整句一条。
+    解释性问句（为什么/为何/什么是…）不算。"""
+    lines = [ln.rstrip() for ln in (content or "").splitlines() if ln.strip()]
+    if not lines:
+        return []
+    start = None
+    for i in range(len(lines) - 1, -1, -1):
+        if _SECTION_RE.match(lines[i]) and re.search(r"待|裁决|确认|等你|需要你|问题|决定|选项|选择", lines[i]):
+            start = i + 1
+            break
+    region = lines[start:] if start is not None else lines[-6:]
+    if not region or not _CTX_RE.search(" ".join(region)):
+        return []
+    items: list[str] = []
+    for ln in region:
+        m = _Q_LINE_RE.match(ln)
+        if m and _ASK_RE.search(ln) and not _EXPLAIN_RE.search(m.group(1)):
+            items.append(m.group(1).strip())
+    if not items:
+        last = region[-1].strip()
+        if (not _SECTION_RE.match(last) and len(last) < 400 and _ASK_RE.search(last)
+                and not _EXPLAIN_RE.search(last)):
+            items = [last]
+    return [q[:MAX_QUESTION] for q in items if q][:MAX_ITEMS_PER_BLOCK]
+
+
+IMPLICIT_NOTE = "（未写标准标记【等待用户裁决】，按结尾提问识别）"
+
+
+def awaiting_items(content: str) -> tuple[str, list[str]]:
+    """回复是否在等用户裁决 → (前言, 条目)：标准标记块优先；无标记则按结尾提问兜底。"""
     from .scheduler import _await_hit
-    if not sid or not _await_hit(content):
+    if _await_hit(content):
+        return parse_await_block(content)
+    items = parse_implicit_block(content)
+    return (IMPLICIT_NOTE if items else ""), items
+
+
+_PLATFORM_PREFIXES = ("【定时唤醒", "【平台续跑", "【平台通知", "【裁决答复", "【系统")
+
+
+def is_platform_text(text) -> bool:
+    """平台投递的用户角色消息（唤醒/续跑/通知/首页裁决答复/系统）——不算用户裁决，不触碰列表。"""
+    return str(text or "").startswith(_PLATFORM_PREFIXES)
+
+
+def record_from_reply(sid: str, tid, content: str) -> int:
+    """done 轮收尾：回复在等裁决（标准标记块或结尾提问）→ 建条目 / 同题重提只更新。返回新建条数。"""
+    if not sid:
         return 0
-    note, items = parse_await_block(content)
+    note, items = awaiting_items(content)
     if not items:
         return 0
     now = iso()
@@ -151,7 +209,6 @@ def backfill() -> dict:
     标记回复之后若有任何用户消息（含平台续跑/唤醒投递）即视为已在处理，不回填。
     返回 {sessions, awaiting, created}。
     """
-    from .scheduler import AWAIT_MARK
     cands: list[tuple[str, object, str]] = []
     with db_mod.conn() as c:
         sids = [r[0] for r in c.execute(
@@ -163,7 +220,8 @@ def backfill() -> dict:
             if not m or m["role"] != "assistant":
                 continue
             content = m["content"] or ""
-            if not any(ln.strip().startswith(AWAIT_MARK) for ln in content.splitlines()):
+            _note, items = awaiting_items(content)               # 标准块或结尾提问兜底（v0.9.16）
+            if not items:
                 continue
             cands.append((sid, m["turn_id"], content))
     created = 0
@@ -321,6 +379,6 @@ def to_api(row: dict) -> dict:
     return out
 
 
-__all__ = ["parse_await_block", "qhash", "plain", "record_from_reply", "mark_session_replied", "backfill", "backfill_once",
+__all__ = ["parse_await_block", "parse_implicit_block", "awaiting_items", "is_platform_text", "IMPLICIT_NOTE", "qhash", "plain", "record_from_reply", "mark_session_replied", "backfill", "backfill_once",
            "set_draft", "dismiss", "list_items", "pending_count", "get_item", "format_single",
            "format_group", "send_reply", "send_drafts", "to_api", "MAX_DRAFT", "MAX_REPLY"]

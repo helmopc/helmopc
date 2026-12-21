@@ -229,7 +229,9 @@ export default function PlanCard() {
                 ) : (
                   <textarea className="plan-q-input" rows={2}
                             value={answers[i] ?? ''}
-                            placeholder="开放问题，没有预设选项——写你的想法；留空＝按计划执行"
+                            placeholder={/还有(?:没有)?其他需要交代/.test(qd.q)
+                              ? '补充说明：还有其他需要交代的事写这里（没有可留空）——随「批准」一并回传'
+                              : '开放问题，没有预设选项——写你的想法；留空＝按计划执行'}
                             onChange={e => setAnswers(as => as.map((a, j) => j === i ? e.target.value : a))} />
                 )}
               </div>

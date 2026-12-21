@@ -113,10 +113,15 @@ def goal_ctx_for(job: dict) -> dict:
     return {}
 
 
+_AWAIT_LINE_RE = re.compile(r"^\s*(?:>*\s*|[-*•]\s+)*(?:\*\*|__)?\s*" + re.escape(AWAIT_MARK))
+_MARK_LINE_RE = _AWAIT_LINE_RE       # confirmations.parse_await_block 共用
+
+
 def _await_hit(content: str) -> bool:
-    """行首严格匹配 AWAIT_MARK（防正文引用/讨论标记文本时误触发）。"""
-    return any(ln.strip().startswith(AWAIT_MARK)
-               for ln in (content or "").splitlines())
+    """行首匹配 AWAIT_MARK——允许加粗（**【等待用户裁决】**）、引用（>）、列表前缀（- ）
+    与缩进（v0.9.16：生产实测 M8/M9/M11 三个会话写成加粗形式，此前既不入账也不暂停唤醒）。
+    仍要求在行首（防正文引用/讨论标记文本时误触发）。"""
+    return any(_AWAIT_LINE_RE.match(ln) for ln in (content or "").splitlines())
 
 
 def check_await_gate(sid: str, content: str) -> int:

@@ -73,7 +73,8 @@ async def create_session(body: dict):
             db_mod.update_session(c, sid, touch=False, plan_mode=_pm)
     if category_id is not None:
         with db_mod.conn() as c:
-            db_mod.update_session(c, sid, touch=False, category_id=category_id)
+            extra = _no_bump_if_schedule_category(c, category_id)
+            db_mod.update_session(c, sid, touch=False, category_id=category_id, **extra)
     # 八轮（多用户）：cookie 通道建的会话落属主（token 通道 None=legacy 归并）
     from ...security import userauth as _ua
     _u = _ua.current_user()
@@ -298,6 +299,20 @@ def session_live(sid: str):
     return {"live": {"turnId": t["id"], "status": t["status"], "items": items,
                      "todos": list(at.todos) if at else [],
                      "startedAt": t["started_at"]}}
+NO_BUMP_CATEGORY = "定时任务"      # v0.9.16（用户裁决「1好」）：移入该分类的会话自动开「定时唤醒不置顶」
+
+
+def _no_bump_if_schedule_category(c, category_id) -> dict:
+    """会话落位到「定时任务」分类 → no_bump_wake=1（周期性任务的唤醒不把会话顶到最上；
+    用户手动消息照常置顶；之后可在右键菜单手动关掉）。移出分类不改开关。"""
+    if category_id is None:
+        return {}
+    row = db_mod.get_category(c, category_id) if isinstance(category_id, int) else None
+    if row is not None and (row["name"] or "") == NO_BUMP_CATEGORY:
+        return {"no_bump_wake": 1}
+    return {}
+
+
 @router.patch("/sessions/{sid}")
 async def patch_session(sid: str, body: dict):
     _get_session_or_404(sid)     # 404 探测（行内容不需要）
@@ -363,6 +378,7 @@ async def patch_session(sid: str, body: dict):
         if cid is not None:
             with db_mod.conn() as c:
                 _category_visible_or_404(c, cid)
+                updates.update(_no_bump_if_schedule_category(c, cid))   # 移入「定时任务」→ 自动不置顶
         updates["category_id"] = cid
     _apply_partition_mutex(body, updates)
     if "profile" in body:

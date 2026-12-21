@@ -493,3 +493,87 @@ async def test_home_layout_whitelist_and_v1_to_v2_migration(client, monkeypatch)
 async def test_home_layout_still_rejects_bad_width(client, monkeypatch, bad):
     _as(monkeypatch, UA)
     assert (await client.put("/api/home/layout", json=bad)).status_code == 400
+
+
+# ---------------------------------------------------------------- v0.9.16：标记识别放宽 / 无标记兜底 / 全局标记 / 分类自动不置顶
+async def test_marker_detection_accepts_bold_quote_bullet_forms():
+    from helmopc_webui.confirmations import parse_await_block
+    from helmopc_webui.scheduler import _await_hit
+    for form in ("**【等待用户裁决】**", "> 【等待用户裁决】", "- 【等待用户裁决】", "  【等待用户裁决】",
+                 "**【等待用户裁决】** 请拍板："):
+        assert _await_hit(f"做完。\n{form}\n1. 是否继续？"), form
+    note, items = parse_await_block("做完。\n\n**【等待用户裁决】**\n1. **M3-14 修复是否合入 main？**\n2. 预算？")
+    assert items and "M3-14" in items[0] and items[1] == "预算？" and note == ""
+    note2, _ = parse_await_block("x\n**【等待用户裁决】** 请拍板：\n1. 是否继续？")
+    assert note2 == "请拍板："
+    # 正文中间提到标记不算
+    assert not _await_hit("我说【等待用户裁决】这个标记很有用。")
+
+
+def test_implicit_block_catches_unmarked_ending_questions():
+    from helmopc_webui.confirmations import IMPLICIT_NOTE, awaiting_items
+    note, items = awaiting_items("四校材料已整理。\n\n需要我把四校材料清单合并成一张「申请材料准备总表」吗？")
+    assert items and "合并" in items[0] and note == IMPLICIT_NOTE
+    note, items = awaiting_items("进度已记。\n\n**待你回复**：\n1) 是否授权抢注华为 Agent 题（12:00 前）；2) 知乎表格识别赛是否按建议起步？\n3) 预算 300 够吗？")
+    assert len(items) == 3, items
+    note, items = awaiting_items("## 本轮收束\n\n做完了。\n\n## 待确认\n- 要不要现在发版？\n- 是否通知团队？")
+    assert items == ["要不要现在发版？", "是否通知团队？"]
+    # 不算：解释性问句 / 无提问 / 标题下的纯陈述
+    assert awaiting_items("这里的关键在于：为什么要用队列？因为要解耦。")[1] == []
+    assert awaiting_items("已完成，结果见 artifacts/report.md。")[1] == []
+    assert awaiting_items("## 待确认\n方案如下，已按默认执行。")[1] == []
+
+
+async def test_record_from_reply_implicit_and_global_marking_via_engine_submit(client, monkeypatch, ws_root):
+    """无标记结尾提问也入账；非网页入口（ENGINE.submit=电报/CLI 同路）的用户消息全局标记；平台投递不标记。"""
+    from helmopc_webui import confirmations as cf
+    from helmopc_webui.engine import ENGINE
+    _as(monkeypatch, UA)
+    await _clear_all()
+    sid = await _mk_session(client, "全局标记")
+    assert cf.record_from_reply(sid, 1, "方案写好了。\n\n要不要我现在直接在 work/ 里把脚本写掉？") == 1
+    assert (await _items(client))["items"][0]["note"] == cf.IMPLICIT_NOTE
+    # 平台唤醒投递：不标记
+    tid = await ENGINE.submit(sid, "【定时唤醒 1/5】请继续巡检。", "background")
+    await _wait_turn(client, sid, tid, timeout_s=40)
+    assert (await _items(client))["pending_count"] == 1
+    # 电报/CLI 同路（直接 submit 用户消息）：全局标记
+    tid = await ENGINE.submit(sid, "写吧，放到 work/scripts/", "background")
+    await _wait_turn(client, sid, tid, timeout_s=40)
+    rows = (await _items(client, status="replied"))["items"]
+    assert len(rows) == 1 and rows[0]["via"] == "session" and rows[0]["reply"] == "写吧，放到 work/scripts/"
+    assert (await _items(client))["pending_count"] == 0
+
+
+async def test_moving_into_schedule_category_enables_no_bump(client, monkeypatch):
+    """用户裁决「1好」：移入「定时任务」分类的会话自动开「定时唤醒不置顶」；移出不改。"""
+    from helmopc_webui import db as db_mod
+    _as(monkeypatch, ADMIN)                                      # 分类名全局唯一：可能被更早用例建了（admin 全见）
+    with db_mod.conn() as c:
+        row = c.execute("SELECT id FROM categories WHERE name='定时任务'").fetchone()
+    if row is None:
+        r = await client.post("/api/categories", json={"name": "定时任务"})
+        assert r.status_code == 200, r.text
+        cid = r.json()["category"]["id"]
+    else:
+        cid = row["id"]
+    sid = await _mk_session(client, "分类自动不置顶")
+    d = (await client.get(f"/api/sessions/{sid}")).json()
+    assert not d.get("no_bump_wake")
+    r = await client.patch(f"/api/sessions/{sid}", json={"category_id": cid})
+    assert r.status_code == 200 and r.json()["session"]["no_bump_wake"] == 1, r.text
+    # 在分类内直接新建也开
+    r = await client.post("/api/sessions", json={"title": "分类内新建", "category_id": cid})
+    assert r.status_code == 200 and r.json()["session"]["no_bump_wake"] == 1, r.text
+    # 移出分类不改开关
+    r = await client.patch(f"/api/sessions/{sid}", json={"category_id": None})
+    assert r.json()["session"]["no_bump_wake"] == 1
+    await client.patch(f"/api/sessions/{sid}", json={"no_bump_wake": False})
+
+
+def test_plan_catchall_question_detection():
+    from helmopc_webui.engine import PLAN_CATCHALL_Q, _is_catchall_question, _norm_question
+    assert _is_catchall_question(PLAN_CATCHALL_Q)
+    assert _is_catchall_question("还有别的需要交代的吗？") and _is_catchall_question("其他补充说明？")
+    assert not _is_catchall_question("是否现在发版？")
+    assert _norm_question({"q": PLAN_CATCHALL_Q, "options": [], "default": None})["q"] == PLAN_CATCHALL_Q

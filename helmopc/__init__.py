@@ -15,7 +15,7 @@ import os
 import shutil
 from pathlib import Path
 
-__version__ = "0.9.15"
+__version__ = "0.9.16"
 
 NEW_PREFIX = "HELMOPC_"
 OLD_PREFIX = "LOADN_"

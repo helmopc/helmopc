@@ -480,6 +480,15 @@ _Q_DEF_KEYS = ("default", "默认")
 _Q_MAX_OPTS = 6
 
 
+PLAN_CATCHALL_Q = "还有没有其他需要交代的事？（没有可留空）"
+_CATCHALL_RE = re.compile(r"(?:其他|其它|别的|还有).*(?:交代|补充|说明|交待|要说|想说|叮嘱|要求)"
+                          r"|(?:交代|补充|说明).*(?:其他|其它|别的|还有)")
+
+
+def _is_catchall_question(q: str) -> bool:
+    return bool(_CATCHALL_RE.search(q or ""))
+
+
 def _norm_question(x) -> dict:
     """问题项归一化（2026-12-11 规划卡选项批）：
 
@@ -662,6 +671,10 @@ class Engine:
             plan["task"] = pq.get("task") or ""
             plan["turn_id"] = tid
             plan["revision"] = int(prev.get("revision") or 0) + 1
+            # v0.9.16（用户 12-21：「plan 模式下无法追加说明，最后一步可以问一下还有没有其他需要交代的事」）：
+            # 卡末固定追加一问「还有没有其他需要交代的事？」（开放问题，答复随批准回传）；agent 已问同类则不重复
+            if not any(_is_catchall_question(_norm_question(q)["q"]) for q in plan.get("questions") or []):
+                plan.setdefault("questions", []).append({"q": PLAN_CATCHALL_Q, "options": [], "default": None})
             db_mod.kv_set(c, f"plan:{sid}", json.dumps(plan, ensure_ascii=False))
         try:
             self.publish(sid, "plan", {"turn_id": tid, "plan": plan}, tid)
@@ -1107,6 +1120,15 @@ class Engine:
             at = ActiveTurn(turn_id=tid, session_id=sid, stop=StopHandle(),
                             started_at=time.time())
             at.no_bump = _no_bump_turn(sess, msg["content"])
+            # 全局标记（v0.9.16，用户：「无论在哪里处理了这些问题，都要全局标记」）：任何非平台
+            # 入口（网页/电报/CLI/API）的用户消息到达即视为对该会话待确认条目的裁决——网页路径
+            # post_message 已标（这里幂等重标 0 条），其它入口只有这里能覆盖
+            try:
+                from .confirmations import is_platform_text, mark_session_replied
+                if not is_platform_text(msg["content"]):
+                    mark_session_replied(sid, msg["content"], tid)
+            except Exception:  # noqa: BLE001 — 记账不炸 turn
+                log.debug("待确认全局标记异常 sid=%s", sid, exc_info=True)
             self.active[tid] = at
             self.publish(sid, "turn_started", {"turn_id": tid, "mode": turn["mode"],
                                                "resume": resume}, tid)
