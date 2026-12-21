@@ -19,7 +19,7 @@
   ⑤ 中继不传半关闭：壳的探活 `read_to_end` 永远等不到 EOF →「等待就绪」无限循环（curl/WKWebView 认 Content-Length 所以手工测不出来）→ 两向拷完即 `shutdown(Write)`（macOS 单测）；
   ⑥ **升级自愈**：置备此前只认 `vm/rootfs.ext4` 存在——老用户升级后壳照旧拿 VM 目录里的旧件起飞，资产里的修复（6.12 内核 / virtio_console / dbus）等于没修 → 置备时把随包资产指纹写进 `vm/assets.fingerprint`（取已校验的 SHA256SUMS），启动时比对，内核 / initrd / rootfs 任一变化、或 ≤v0.9.19 的老安装没有指纹，就自动重置备；旧 rootfs 改名 `rootfs.ext4.old-<unix 秒>` 留底一份（确认无误可删）。清老副本是安全的：①⑤ 两条根因与机器无关，≤v0.9.19 的 mac 版从未出过界面，老副本里不可能有用户数据。win 不受影响（WSL 发行版里有用户数据，资产变了也不重装）。资产完整性校验同时改为流式哈希（此前每次启动把 567MB 的 rootfs 整个读进内存）；
   ⑦ **第二次启动必挂**（终轮真机才暴露）：vfkit 的 vsock 代理不 unlink 自己的 unix socket 文件——连它正常退出都把 `http.sock` / `exec.sock` 留在 temp 目录，下一轮 `error exposing vsock port 8792: … bind: address already in use`、两个端口都没暴露，中继连的是上一轮的死 socket → 壳永远「等待就绪」。壳在启动前 / 停机后清掉**连不上**的残留 socket（仍在监听的不动；macOS 单测）。
-  另修壳首启把 sed 报错文本当 token 缓存后再不重读（token 形状校验 + 连续 3 次失败重读 + 卡点提示），splash 的 serde 枚举标签与前端不匹配导致显示裸 JSON。真机终态：壳启动 → VM 18s 引导 → 中继 200 → WebView 加载 UI。
+  另修壳首启把 sed 报错文本当 token 缓存后再不重读（token 形状校验 + 连续 3 次失败重读 + 卡点提示），splash 的 serde 枚举标签与前端不匹配导致显示裸 JSON。真机终态：壳启动 → VM 18s 引导 → 中继 200 → WebView 加载 UI。终轮②（通用内核 6.12 + ⑥⑦）：保留老安装形态的 VM 目录直接装新版启动 → 自动重置备并引导到 login；REST Stop → guest 走完整关机流程（`Powering off.`），vfkit 2 秒退出；二次启动 9–12s 出界面、不再重置备。
 
 ## [0.9.19] - 2026-12-21
 
