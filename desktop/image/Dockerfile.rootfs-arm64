@@ -26,13 +26,36 @@ RUN if [ -n "$LOADN_APT_MIRROR" ]; then \
         sed -i "s|deb.debian.org|$LOADN_APT_MIRROR|g; s|security.debian.org|$LOADN_APT_MIRROR|g" \
             /etc/apt/sources.list.d/debian.sources; \
     fi \
-    && apt-get update && apt-get install -y --no-install-recommends \
+    # 2026-12-21 真机实证（Apple M4 / macOS 27.2.1 / vfkit 0.6.4）：bookworm 自带的 6.1 cloud 内核在
+    # Virtualization.framework 下不起——零控制台输出、单核空转数分钟；trixie 6.12 内核配同一 rootfs
+    # 5 秒引导到 multi-user。arm64 资产改用 bookworm-backports 的 6.12 cloud 内核（用户态仍是
+    # bookworm，wheelhouse/venv 不变；**用通用 flavour 不用 cloud**：VZ requestStop（vfkit REST Stop）的电源键
+    # 走设备树 gpio-keys，cloud 内核没编 gpio_keys → /dev/input 不存在、logind 收不到 → 202 受理后什么都不发生
+    # （2026-12-21 真机实证）；通用内核的 gpio_keys 由 udev 按 modalias 自动加载）；amd64（WSL2 自带内核）维持原包。两份 Dockerfile 的差异只允许
+    # 是包名字面（build-rootfs*.sh 有同步校验：把包名归一后逐行 diff）。
+    # initramfs 加 virtio_console：壳的 console=hvc0 才有驱动（Debian cloud 包自带的 initrd 不含它）。
+    && if [ "linux-image-arm64" = "linux-image-arm64" ]; then \
+        printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: bookworm-backports\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' \
+            > /etc/apt/sources.list.d/backports.sources; \
+        if [ -n "$LOADN_APT_MIRROR" ]; then sed -i "s|deb.debian.org|$LOADN_APT_MIRROR|g" /etc/apt/sources.list.d/backports.sources; fi; \
+    fi \
+    && apt-get update \
+    && KERNEL_PKG="linux-image-arm64" \
+    && if [ "linux-image-arm64" = "linux-image-arm64" ]; then \
+        KERNEL_PKG=$(apt-cache search --names-only '^linux-image-6\.[0-9]+\.[0-9]+\+deb12-arm64$' | awk '{print $1}' | sort -V | tail -1); \
+        echo "arm64 kernel (bookworm-backports): $KERNEL_PKG"; \
+    fi \
+    && apt-get install -y --no-install-recommends \
         bash ca-certificates curl gnupg git ripgrep procps \
         bubblewrap socat iproute2 less \
         python3 python3-venv python3-pip \
-        systemd systemd-sysv \
+        # dbus：systemd-logind 处理 ACPI 电源键（vfkit REST Stop = VZ requestStop）要靠它；缺了则壳退出时
+        # 只能强杀 = 给 guest 拔电（2026-12-21 M4 真机实证：ext4 回放后 venv 的 .pth/finder 变空文件）
+        systemd systemd-sysv dbus \
         e2fsprogs \
-        linux-image-cloud-arm64 initramfs-tools-core \
+        "$KERNEL_PKG" initramfs-tools-core \
+    && echo virtio_console >> /etc/initramfs-tools/modules \
+    && update-initramfs -u -k all \
     && rm -rf /var/lib/apt/lists/*
 
 # ---- node 20 + 引擎 CLI（nodesource 官方源；/usr/bin 供 PATH 与 which 解析）----

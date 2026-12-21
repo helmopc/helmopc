@@ -13,6 +13,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
 
 pub struct Vz {
     vfkit: Mutex<Option<Child>>,
@@ -74,6 +75,7 @@ impl Vz {
     fn vfkit_args(&self, data_dir: &Path) -> Vec<String> {
         let vm = data_dir.join("vm");
         let mut args: Vec<String> = [
+            "--log-level", "info",
             "--cpus", "4",
             "--memory", "6144",
             "--kernel", "vmlinuz",
@@ -83,25 +85,78 @@ impl Vz {
             "--kernel-cmdline", "root=/dev/vda rw console=hvc0",
             "--device", "virtio-blk,path=rootfs.ext4",
             "--device", "virtio-net,nat",
+            // 2026-12-21 M4/macOS 27.2.1 真机实证：没有控制台设备时内核输出无处可去，现场只能靠猜。
+            // vfkit 0.6.4 的 virtio-serial 选项是 logFilePath= / stdio / pty（不是 path=）；
+            // guest 侧 initramfs 若无 virtio_console 则要等 rootfs 的 udev 加载模块后才有 hvc0。
+            "--device", "virtio-serial,logFilePath=console.log",
         ]
         .iter()
         .map(|s| {
             s.replace("vmlinuz", &vm.join("vmlinuz").to_string_lossy())
                 .replace("initrd.img", &vm.join("initrd.img").to_string_lossy())
                 .replace("rootfs.ext4", &vm.join("rootfs.ext4").to_string_lossy())
+                .replace("console.log", &vm.join("console.log").to_string_lossy())
         })
         .collect();
+        // 2026-12-21 M4/macOS 27.2.1 真机实证（根因）：vfkit 的 virtio-vsock **缺省 listen**
+        // （源码 pkg/config/virtio.go FromOptions「default to listen for backwards compatibility」）
+        // = 宿主监听 **guest 端口**、等 guest 来连时去 dial 宿主 unix socket——与本壳需要的
+        // 「宿主 → guest」（guest 里 socat VSOCK-LISTEN 8792/2222）方向相反，宿主侧 socket 永不出现。
+        // 必须 `,connect`：vfkit 才在宿主 ListenUnix、把连接代理到 guest 端口。
         args.push("--device".into());
         args.push(format!(
-            "virtio-vsock,port={APP_PORT},socketURL={}",
+            "virtio-vsock,port={APP_PORT},socketURL={},connect",
             self.sock_dir.join("http.sock").to_string_lossy()
         ));
         args.push("--device".into());
         args.push(format!(
-            "virtio-vsock,port={EXEC_PORT},socketURL={}",
+            "virtio-vsock,port={EXEC_PORT},socketURL={},connect",
             self.sock_dir.join("exec.sock").to_string_lossy()
         ));
+        // REST 控制面（unix socket）：退出时 POST /vm/state {"state":"Stop"} = VZ requestStop（ACPI 关机，
+        // guest 正常停服务、卸载文件系统）。2026-12-21 真机实证：直接 kill vfkit 等于给 guest 拔电——
+        // VZ 的磁盘写缓存随进程丢失，ext4 回放后 venv 的 .pth/finder 变成空文件，平台再也起不来。
+        args.push("--restful-uri".into());
+        args.push(format!("unix://{}", self.sock_dir.join("vfkit.sock").to_string_lossy()));
         args
+    }
+
+    /// 优雅停机：经 vfkit REST 请求 guest 关机，再等 vfkit 进程退出；超时才强杀。
+    fn request_graceful_stop(child: &mut Child, timeout: Duration) {
+        let sock = Vz::new().sock_dir.join("vfkit.sock");
+        let body = "{\"state\":\"Stop\"}";
+        let req = format!(
+            "POST /vm/state HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(), body
+        );
+        let sent = UnixStream::connect(&sock).and_then(|mut s| {
+            s.write_all(req.as_bytes())?;
+            let mut buf = Vec::new();
+            let _ = s.read_to_end(&mut buf);   // 等 vfkit 回包（1xx/2xx 即已受理）
+            Ok(())
+        });
+        if let Err(e) = sent {
+            log_line(&format!("vfkit REST 不可达（{e}），退回强杀"));
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break,             // guest 已关机、vfkit 退出
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                _ => {
+                    log_line("vfkit 优雅停机超时，强杀");
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&sock);
     }
 }
 
@@ -148,13 +203,20 @@ impl VmProvider for Vz {
             // 老安装（置备过但无 vfkit 工作副本）在这里补齐，不必重做置备
             Self::ensure_vfkit_work_copy(assets, data_dir)?;
             let bin = Self::vfkit_bin(assets, data_dir);
-            // stdout/stderr 全 null——vfkit 日志走自身 -v 选项时再定向到文件；
-            // piped 不读会塞管道导致 VM 静默冻结，这里从根上避免
+            // stdout/stderr 落 vm/vfkit.log（--log-level info）：此前全 null——真机联调时 vfkit 的
+            // 报错（如 storage attachment invalid / vsock 暴露失败）一条都看不见；piped 不读会塞管道
+            // 导致 VM 静默冻结，所以用文件而不是管道。
+            let vfkit_log = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(Self::vm_work_dir(data_dir).join("vfkit.log"))
+                .context("打开 vm/vfkit.log 失败")?;
+            let vfkit_log_err = vfkit_log.try_clone()?;
             let child = Command::new(&bin)
                 .args(self.vfkit_args(data_dir))
                 .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stdout(Stdio::from(vfkit_log))
+                .stderr(Stdio::from(vfkit_log_err))
                 .spawn()
                 .with_context(|| {
                     format!("启动 vfkit 失败（{}；资产未带 vfkit 且 PATH 无）", bin.display())
@@ -169,8 +231,8 @@ impl VmProvider for Vz {
 
     fn stop(&self) -> Result<()> {
         if let Some(mut c) = self.vfkit.lock().unwrap().take() {
-            let _ = c.kill();
-            let _ = c.wait();
+            // 先优雅（ACPI 关机，guest 停服务 + 卸载盘），90s 不退再强杀
+            Self::request_graceful_stop(&mut c, Duration::from_secs(90));
         }
         Ok(())
     }
@@ -235,13 +297,25 @@ mod relay {
         });
     }
 
+    /// 双向裸拷贝，**半关闭必须传递**：一方读完就 shutdown 对端的写侧，否则 EOF 永远到不了另一头。
+    /// 2026-12-21 M4 真机实证：壳的探活 get_json 用 read_to_end 等 EOF，服务端早已 200 回包并关闭，
+    /// 中继却不向壳 half-close → 壳每次 3s 超时 → 「探活超时」无限循环、界面永远不出来
+    /// （curl/WKWebView 认 Content-Length 不等 EOF，所以手工测中继都是 200，只有壳会卡）。
     fn pump(mut a: std::net::TcpStream, mut b: UnixStream) -> std::io::Result<()> {
+        use std::net::Shutdown;
         let mut a2 = a.try_clone()?;
         let mut b2 = b.try_clone()?;
-        let t = std::thread::spawn(move || std::io::copy(&mut b2, &mut a2).map(|_| ()));
-        std::io::copy(&mut a, &mut b)?;
+        // 服务端(guest) → 客户端(壳/WebView)：拷完关客户端写侧 = 把 EOF 送过去
+        let t = std::thread::spawn(move || {
+            let r = std::io::copy(&mut b2, &mut a2);
+            let _ = a2.shutdown(Shutdown::Write);
+            r.map(|_| ())
+        });
+        // 客户端 → 服务端：客户端关写（或断开）也传给 guest
+        let r = std::io::copy(&mut a, &mut b);
+        let _ = b.shutdown(Shutdown::Write);
         let _ = t.join();
-        Ok(())
+        r.map(|_| ())
     }
 }
 
@@ -314,6 +388,58 @@ mod tests {
         assert!(!is_executable(&a.join("vfkit")).unwrap());
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// 2026-12-21 M4/macOS 27.2.1 真机实证：vfkit virtio-vsock 缺省 listen 方向反了（宿主等 guest 来连），
+    /// 宿主侧 unix socket 永不出现——必须 `,connect`；并带 virtio-serial 控制台日志与 --log-level。
+    #[test]
+    fn vfkit_args_use_connect_vsock_and_console_log() {
+        let data = tmp("data_args");
+        std::fs::create_dir_all(data.join("vm")).unwrap();
+        let vz = Vz::new();
+        let args = vz.vfkit_args(&data);
+        let joined = |i: usize| args[i].clone();
+        assert_eq!(joined(0), "--log-level");
+        let http = args.iter().position(|a| a.starts_with(&format!("virtio-vsock,port={APP_PORT}"))).unwrap();
+        let exec = args.iter().position(|a| a.starts_with(&format!("virtio-vsock,port={EXEC_PORT}"))).unwrap();
+        assert!(args[http].ends_with(",connect"), "{}", args[http]);
+        assert!(args[exec].ends_with(",connect"), "{}", args[exec]);
+        assert!(args[http].contains(&vz.sock_dir.join("http.sock").to_string_lossy().to_string()));
+        let serial = args.iter().find(|a| a.starts_with("virtio-serial,logFilePath=")).expect("控制台日志设备");
+        assert!(serial.contains(&data.join("vm").join("console.log").to_string_lossy().to_string()));
+        assert!(args.contains(&"--kernel-cmdline".to_string()) && args.contains(&"root=/dev/vda rw console=hvc0".to_string()));
+        assert!(!args.iter().any(|a| a == "-v"), "-v 是 --version 不是 verbose");
+        let i = args.iter().position(|a| a == "--restful-uri").expect("REST 控制面（优雅停机靠它）");
+        assert!(args[i + 1].starts_with("unix://") && args[i + 1].ends_with("vfkit.sock"), "{}", args[i + 1]);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// 2026-12-21 M4 真机实证：中继必须传递半关闭——服务端回包并关写后，客户端 read_to_end 要能收到 EOF。
+    #[test]
+    fn relay_propagates_half_close_so_clients_see_eof() {
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixListener;
+        let d = tmp("relay");
+        let sock = d.join("x.sock");
+        let srv = UnixListener::bind(&sock).unwrap();
+        std::thread::spawn(move || {
+            let (mut c, _) = srv.accept().unwrap();
+            let mut buf = [0u8; 256];
+            let _ = c.read(&mut buf);                       // 读完请求头即可
+            c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+            let _ = c.shutdown(std::net::Shutdown::Write);  // 服务端关写 = 回包结束
+            let _ = c.read(&mut buf);                       // 等客户端断开
+        });
+        let port = 48792u16;
+        relay::spawn(&sock, port);
+        std::thread::sleep(Duration::from_millis(300));
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        c.write_all(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        let mut out = Vec::new();
+        c.read_to_end(&mut out).expect("客户端必须收到 EOF（中继传递半关闭）");
+        assert!(out.starts_with(b"HTTP/1.1 200"), "{:?}", String::from_utf8_lossy(&out[..20.min(out.len())]));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// 老安装（置备过但无副本）：start 前补齐副本即可，不必重做置备

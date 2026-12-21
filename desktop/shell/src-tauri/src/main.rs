@@ -17,6 +17,15 @@ static PROVIDER: OnceLock<Box<dyn VmProvider>> = OnceLock::new();
 fn main() {
     use tauri::Listener;
     tauri::Builder::default()
+        // WebView 生命周期日志（真机联调生命线：导航到了哪、页面何时开始/结束加载）
+        .on_page_load(|_w, payload| {
+            use tauri::webview::PageLoadEvent;
+            let kind = match payload.event() {
+                PageLoadEvent::Started => "started",
+                PageLoadEvent::Finished => "finished",
+            };
+            bootstrap::log_line(&format!("webview page load {kind}: {}", payload.url()));
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || bootstrap::run(handle));

@@ -38,16 +38,21 @@ PAY="$IMG/payload"
 rm -rf "$PAY" /tmp/loadn-payload-stage; mkdir -p "$PAY/wheelhouse" /tmp/loadn-payload-stage
 git archive HEAD | tar -x -C /tmp/loadn-payload-stage
 rm -rf /tmp/loadn-payload-stage/ui/dist; cp -r ui/dist /tmp/loadn-payload-stage/ui/dist
-"$PY" -m pip download -q -r requirements.prod.lock -d "$PAY/wheelhouse" \
-  --python-version 3.11 --implementation cp \
-  --platform manylinux2014_aarch64 --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64 --only-binary=:all:
+if [ -n "${REUSE_WHEELHOUSE:-}" ] && [ -d "$REUSE_WHEELHOUSE" ]; then
+  # 本地重建捷径（2026-12-21）：pip download aarch64 在会话网络下会卡死；已有完整 wheelhouse 时直接复用
+  cp "$REUSE_WHEELHOUSE"/*.whl "$PAY/wheelhouse"/ && echo "[arm64] payload wheelhouse 复用 $REUSE_WHEELHOUSE（$(ls "$PAY/wheelhouse" | wc -l) 个）"
+else
+  "$PY" -m pip download -q -r requirements.prod.lock -d "$PAY/wheelhouse" \
+    --python-version 3.11 --implementation cp \
+    --platform manylinux2014_aarch64 --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64 --only-binary=:all:
+fi
 tar -czf "$PAY/release.tar.gz" -C /tmp/loadn-payload-stage .
 echo "$VER" > "$PAY/VERSION"; rm -rf /tmp/loadn-payload-stage
 echo "[arm64] payload: $(du -sh "$PAY" | cut -f1) wheels=$(ls "$PAY/wheelhouse" | wc -l)"
 
 echo "[arm64] 2/7 Dockerfile.rootfs-arm64 与 Dockerfile.rootfs 同步校验（只允许内核包不同）"
 if diff <(grep -vE '^\s*#' "$IMG/Dockerfile.rootfs" | sed 's/linux-image-cloud-amd64/KERNEL/') \
-        <(grep -vE '^\s*#' "$IMG/Dockerfile.rootfs-arm64" | sed 's/linux-image-cloud-arm64/KERNEL/') >/dev/null; then
+        <(grep -vE '^\s*#' "$IMG/Dockerfile.rootfs-arm64" | sed 's/linux-image-arm64/KERNEL/') >/dev/null; then
   echo "[arm64] Dockerfile 同步：ok"
 else
   echo "ABORT：Dockerfile.rootfs-arm64 与 Dockerfile.rootfs 漂移（除内核包外还有差异）——先同步再构建"; exit 2
