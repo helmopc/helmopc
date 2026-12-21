@@ -10,6 +10,15 @@
 
 ## [Unreleased]
 
+### Fixed
+- **桌面版 mac 在 Apple M4 / macOS 27.2.1 上壳永远拿不到执行域界面**（用户 12-21「Mac guest 问题」；v0.9.7–v0.9.19 的 mac 版在这代机器上都起不来）。真机逐条实证五处：
+  ① vfkit `virtio-vsock` 缺省 `listen`（宿主等 guest 来连）与壳需要的「宿主→guest」方向相反——宿主侧 unix socket 从未出现 → 改 `,connect`；
+  ② 壳没挂控制台、initramfs 无 virtio_console，`console=hvc0` 零输出 → `virtio-serial,logFilePath` + `--log-level` + `vm/vfkit.log`，镜像 initramfs 加 virtio_console；
+  ③ bookworm 6.1 cloud 内核在此 VZ 下不引导（零输出、单核空转），6.12 配同一 rootfs 5 秒到 multi-user → arm64 资产换 bookworm-backports 6.12 内核（用户态不变）；
+  ④ 壳退出直接 kill vfkit = 给 guest 拔电（VZ 磁盘写缓存随进程丢失，ext4 回放后 venv 文件变空、平台再也起不来）→ vfkit REST `Stop`（VZ requestStop）优雅关机、超时才强杀；但 VZ 电源键在 arm64 走设备树 gpio-keys，cloud 内核没编且镜像没 dbus → arm64 换通用内核 + 两份 Dockerfile 加 dbus；
+  ⑤ 中继不传半关闭：壳的探活 `read_to_end` 永远等不到 EOF →「等待就绪」无限循环（curl/WKWebView 认 Content-Length 所以手工测不出来）→ 两向拷完即 `shutdown(Write)`（macOS 单测）。
+  另修壳首启把 sed 报错文本当 token 缓存后再不重读（token 形状校验 + 连续 3 次失败重读 + 卡点提示），splash 的 serde 枚举标签与前端不匹配导致显示裸 JSON。真机终态：壳启动 → VM 18s 引导 → 中继 200 → WebView 加载 UI。
+
 ## [0.9.19] - 2026-12-21
 
 ### Added
