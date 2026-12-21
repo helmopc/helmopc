@@ -30,6 +30,14 @@ helmopc-web models tiers        # 打印档位表与解析结果
 
 会话属性「模型」可填 `sonnet` / `opus` / `haiku`；规划轮默认 `opus` 档（`plan.model_tier`）；轻量通道（自动标题 / 续跑判定）可「跟 Claude Code 的 haiku 档」切到小快档。聊天框底栏的**模型胶囊**列出档位模型 + 端点清单（`GET /v1/models`），选中即会话级覆盖、下一轮生效。
 
+## GLM Coding Plan：额度剩余
+
+端点落在 `open.bigmodel.cn` / `bigmodel.cn`（国内站）或 `api.z.ai`（海外站）时，平台把你识别为 **GLM Coding Plan** 用户：
+
+- 侧栏底栏的「累计 tokens」每 30 秒与**额度剩余**轮换一屏——`5h 83% · 周 95% · 月 99%`（5 小时窗 / 周窗 / 月窗，只显示套餐实际有的窗；剩余 ≤20% 变黄、≤5% 变红；悬停显示各窗重置时刻并暂停轮换；点击进成本分析）。
+- 成本分析页顶部有同数据的**额度条**（各窗剩余百分比 + 进度条 + 重置时刻；月窗是联网工具调用配额，按工具分项）。
+- 数据来自智谱监控接口 `GET {站点}/api/monitor/usage/quota/limit`（与官方控制台同一接口），密钥只进请求头、不落盘不进响应；成功缓存 60 秒、无套餐 10 分钟、失败 2 分钟。非 Coding Plan 端点不出网，底栏与之前完全一致。
+
 ## 常见问题
 
 - 端点返回 404：provider 形态猜错——显式 `--provider openai|anthropic`。

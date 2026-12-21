@@ -198,3 +198,12 @@ def health():
             "engines": engines, "default_engine": engines_mod.default_engine(),
             "sandbox": sandbox_mod.tier_status(),
             "disk_free_gb": disk_free_gb, "time": iso()}
+
+@router.get("/quota/coding-plan")
+async def quota_coding_plan():
+    """GLM Coding Plan 额度快照（底栏「累计 tokens ↔ 额度剩余」轮换显示的数据源）。
+
+    端点 host 落在 bigmodel.cn / api.z.ai 才查（否则 not_coding_plan 不出网）；
+    端点/密钥来自本机配置、不吃请求参数（无 SSRF 面）；响应不含密钥。"""
+    from ...integrations import coding_plan
+    return await coding_plan.snapshot()

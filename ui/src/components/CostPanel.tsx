@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { api, fmtTokens } from '../api/client';
 import { useStore } from '../stores/sessions';
 import { RotateCw, Spinner } from './icons';
+import { useCodingPlanQuota, quotaLevel, quotaLongLabel, fmtReset } from '../lib/quota';
+import type { QuotaWindow } from '../lib/quota';
 
 interface ModelRow {
   model: string; norm: string; assumed: boolean; turns: number;
@@ -86,6 +88,7 @@ export default function CostTab() {
       {err && <div className="admin-err">{err}</div>}
         {!data && !err && <div className="admin-msg"><Spinner /> 统计中…</div>}
         {data && <>
+          <QuotaStrip />
           {/* ---- KPI 行：三口径成本 + token 结构 ---- */}
           <div className="kpi-row">
             <div className="kpi-card accent">
@@ -287,6 +290,47 @@ ${fmtTokens(d.tokens)} tokens · ${d.turns} turns`}>
           </div>
           <p className="cost-note">{data.pricing.note}</p>
         </>}
+    </div>
+  );
+}
+
+/** Coding Plan 额度条（v0.9.19）：配置用了 GLM Coding Plan 时显示 5 小时 / 周 / 月各窗剩余
+ *  （与侧栏底栏轮换的数据同源 GET /api/quota/coding-plan）；非 Coding Plan 端点 / 无套餐不渲染。 */
+function QuotaStrip() {
+  const q = useCodingPlanQuota();
+  if (!q?.ok || q.windows.length === 0) return null;
+  return (
+    <div className="setting-card quota-strip" data-testid="quota-strip">
+      <div className="quota-head">
+        <b>GLM Coding Plan{q.plan ? ` · ${q.plan}` : ''}</b>
+        <span className="muted">额度剩余 · {q.host}{q.fetched_at ? ` · 更新 ${new Date(q.fetched_at * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+      </div>
+      <div className="quota-grid">
+        {q.windows.map((w, i) => <QuotaWin key={`${w.kind}-${w.number}-${i}`} w={w} />)}
+      </div>
+    </div>
+  );
+}
+
+function QuotaWin({ w }: { w: QuotaWindow }) {
+  const lv = quotaLevel(w.remaining_pct);
+  const amt = w.used != null && w.total != null
+    ? `剩余 ${w.remaining ?? w.total - w.used} / ${w.total}` : '';
+  const details = w.details.length
+    ? w.details.filter(d => d.usage > 0).map(d => `${d.model} ${d.usage}`).join(' · ') : '';
+  return (
+    <div className={`quota-win ${lv}`}>
+      <div className="quota-win-head">
+        <span>{quotaLongLabel(w)}</span>
+        <b>{Math.round(w.remaining_pct)}%</b>
+      </div>
+      <div className="quota-track" role="progressbar" aria-valuenow={Math.round(w.remaining_pct)}
+           aria-valuemin={0} aria-valuemax={100} aria-label={`${quotaLongLabel(w)}剩余`}>
+        <i style={{ width: `${Math.max(0, Math.min(100, w.remaining_pct))}%` }} />
+      </div>
+      <div className="quota-win-sub">
+        {[amt, details, w.reset_at ? `${fmtReset(w.reset_at)} 重置` : ''].filter(Boolean).join(' · ')}
+      </div>
     </div>
   );
 }

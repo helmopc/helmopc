@@ -134,6 +134,7 @@
 | DELETE | `/api/projects/{pid}` | 普通面（登录即可；按属主隔离） | Delete Project |
 | PATCH | `/api/projects/{pid}` | 普通面（登录即可；按属主隔离） | Patch Project |
 | PATCH | `/api/projects/{pid}/restore` | 普通面（登录即可；按属主隔离） | Restore Project |
+| GET | `/api/quota/coding-plan` | 普通面（登录即可；按属主隔离） | Quota Coding Plan |
 | GET | `/api/routines` | 普通面（登录即可；按属主隔离） | List Routines |
 | POST | `/api/routines/{key}/install` | 普通面（登录即可；按属主隔离） | Install Routine |
 | GET | `/api/schedules` | 普通面（登录即可；按属主隔离） | List Schedules |

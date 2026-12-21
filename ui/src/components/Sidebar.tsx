@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { useStore } from '../stores/sessions';
 import type { ProjectInfo, CategoryInfo, MoveDest } from '../stores/sessions';
@@ -13,6 +13,7 @@ import {
 import CategoryIcon from './CategoryIcon';
 import { askConfirm } from '../stores/confirm';
 import { toast } from '../stores/toasts';
+import { useCodingPlanQuota, quotaLevel, quotaShortLabel, quotaTitle } from '../lib/quota';
 
 const PROFILE_ICON: Record<string, ComponentType<{ size?: number }>> = {
   researcher: Flask, coder: Code, assistant: Chat,
@@ -342,12 +343,51 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive, beforeLeav
         )}
       </div>
       <div className="sidebar-foot">
-        <button className="sidebar-usage" title="真实成本（z.ai API 按量价）· 点击到管理中心的成本分析"
-          onClick={() => onAdmin('cost')}>
-          累计 <b>{fmtTokens(allTokens)}</b> tokens · <b>${allCost.toFixed(2)}</b>
-        </button>
+        <UsageFoot allTokens={allTokens} allCost={allCost} onCost={() => onAdmin('cost')} />
       </div>
     </aside>
+  );
+}
+
+/** 底栏用量按钮：累计 tokens / 真实成本；配置用了 GLM Coding Plan 时每 30s 与
+ *  「额度剩余（5h / 周 / 月）」轮换（2026-12-21 用户需求）。额度拿不到（端点不是
+ *  Coding Plan 站 / 无套餐 / 接口失败）只显示 token——与轮换前完全一致。悬停时
+ *  暂停轮换（让人读完、点得中）；点击仍进成本分析。 */
+function UsageFoot({ allTokens, allCost, onCost }: {
+  allTokens: number; allCost: number; onCost: () => void;
+}) {
+  const quota = useCodingPlanQuota();
+  const showQuota = !!quota?.ok && quota.windows.length > 0;
+  const [phase, setPhase] = useState<'tokens' | 'quota'>('tokens');
+  const hoverRef = useRef(false);           // 悬停态只给定时器看：不触发重渲染
+  useEffect(() => {
+    if (!showQuota) return;
+    const t = setInterval(() => {
+      if (hoverRef.current) return;         // 悬停暂停：读完 / 点得中再轮换
+      setPhase(p => (p === 'tokens' ? 'quota' : 'tokens'));
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [showQuota]);
+  const asQuota = showQuota && phase === 'quota';
+  return (
+    <button className="sidebar-usage" onClick={onCost}
+            onMouseEnter={() => { hoverRef.current = true; }} onMouseLeave={() => { hoverRef.current = false; }}
+            title={asQuota ? quotaTitle(quota!) : '真实成本（z.ai API 按量价）· 点击到管理中心的成本分析'}>
+      <span key={asQuota ? 'quota' : 'tokens'} className="usage-swap">
+        {asQuota ? (
+          <>
+            <span className="usage-kicker">额度</span>
+            {quota!.windows.map((w, i) => (
+              <span key={`${w.kind}-${w.number}-${i}`} className={`usage-win ${quotaLevel(w.remaining_pct)}`}>
+                {quotaShortLabel(w)} <b>{Math.round(w.remaining_pct)}%</b>
+              </span>
+            ))}
+          </>
+        ) : (
+          <>累计 <b>{fmtTokens(allTokens)}</b> tokens · <b>${allCost.toFixed(2)}</b></>
+        )}
+      </span>
+    </button>
   );
 }
 

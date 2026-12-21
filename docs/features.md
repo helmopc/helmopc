@@ -13,7 +13,7 @@
 | [![资源](assets/resource-hub.png)](assets/resource-hub.png) | **资源 Hub** —— 每个资源就是一份 `Resource.md`；凭证从加密保险库**按引用**绑定，以 `HELMOPC_SVC_*` 变量注入任务环境。 |
 | [![抽屉](assets/resource-drawer.png)](assets/resource-drawer.png) | **资源抽屉** —— 结构化表单 ↔ markdown 源码双向实时同步，并预览 agent 实际将看到什么。 |
 | [![安全](assets/security-center.png)](assets/security-center.png) | **安全中心** —— 沙箱、审批、出口、保险库、审计、蜜罐与目标放行策略姿态一屏尽收。 |
-| [![成本](assets/cost-panel.png)](assets/cost-panel.png) | **成本核算** —— 三口径成本（CLI 计价 / API 按量 / 套餐积分），7/30/90 天窗口。 |
+| [![成本](assets/cost-panel.png)](assets/cost-panel.png) | **成本核算** —— 三口径成本（CLI 计价 / API 按量 / 套餐积分），7/30/90 天窗口；GLM Coding Plan 用户另有 5 小时 / 周 / 月额度剩余（侧栏底栏每 30 秒与累计 tokens 轮换显示）。 |
 | [![定时](assets/schedule-panel.png)](assets/schedule-panel.png) | **定时调度** —— 按会话的定时唤醒与定时任务，带执行历史。 |
 | [![团队](assets/team-board.png)](assets/team-board.png) | **团队面板** —— 谁参与了、协作时间线（一行一个人，重叠的条=同时在跑）、与派单联动的任务卡（`Task(team_task=…)`）、按依赖排出的接力顺序。 |
 | [![日历](assets/calendar.png)](assets/calendar.png) | **日历** —— 轮次、派单、产物按本地日期归日，可翻月。 |

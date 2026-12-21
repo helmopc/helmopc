@@ -108,6 +108,7 @@ EXPECTED = [
     ("/api/projects", "get,post"),
     ("/api/projects/{pid}", "delete,patch"),
     ("/api/projects/{pid}/restore", "patch"),
+    ("/api/quota/coding-plan", "get"),               # v0.9.19 GLM Coding Plan 额度（底栏轮换数据源）
     ("/api/routines", "get"),
     ("/api/routines/{key}/install", "post"),
     ("/api/schedules", "get,post"),
