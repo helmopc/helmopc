@@ -3,8 +3,6 @@
 断言：形状与真实跑出来的同构（会话/消息/回合/产物/项目/分类/定时任务）；零模型调用；幂等；--force 重建；--dry-run 不写。"""
 from __future__ import annotations
 
-import pytest
-
 
 def _seed_state():
     from helmopc_webui import db as db_mod
@@ -23,6 +21,7 @@ def _seed_state():
 
 def _purge_seed():
     import shutil
+
     from helmopc_webui import db as db_mod
     from helmopc_webui import workspace as ws_mod
     with db_mod.conn() as c:
