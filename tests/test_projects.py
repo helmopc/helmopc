@@ -628,3 +628,162 @@ async def test_messages_page_limit_floor(client, ws_root):
     d = (await client.get(f"/api/sessions/{sid}/messages/page?before_id=1000000&limit=0")).json()
     assert len(d["messages"]) == 1, d
     assert d["messages"][0]["role"] == "assistant" and d["earlier"] >= 1
+
+
+# ------------------------------- v0.9.22 突变分诊补测：workspace.py 新函数段「由活转杀」
+# reports/ci-mutation-move-0922.json 在 memory_domain_key / _move_engine_archives / relocate_session_dir /
+# refresh_task_dir 行段留下 27 个存活；下列用例逐条钉住（复验见 logs/reverify_move_0922w.out）。
+# 白名单（实践等价，见 artifacts/mutation-move-0922-triage.md）：idx43/79/125/128/130/155/157/181。
+def test_memory_domain_key_walks_up_to_git_root(tmp_path):
+    """cwd 尚不存在时从最近存在的祖先探测 git 根：落在仓内 → 键=sha1(仓根)[:12]；
+    非仓路径 → 键=sha1(cwd)[:12]（上溯到 / 也不认仓根）。"""
+    import hashlib
+    import subprocess
+
+    from helmopc_webui import workspace as _ws
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    top = subprocess.run(["git", "-C", str(repo), "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    inside = repo / "tasks" / "01-x"                     # 尚不存在
+    assert _ws.memory_domain_key(inside) == hashlib.sha1(top.encode()).hexdigest()[:12]
+    assert _ws.memory_domain_key(repo) == hashlib.sha1(top.encode()).hexdigest()[:12]
+    outside = tmp_path / "no-repo" / "deep" / "leaf"
+    assert _ws.memory_domain_key(outside) == hashlib.sha1(str(outside).encode()).hexdigest()[:12]
+
+
+def test_move_engine_archives_moves_claude_when_target_absent(tmp_path):
+    """claude 转录目标不存在且键不同 → 一并跟迁（与 memory 同列），源目录消失、目标有文件。"""
+    import uuid as _u
+
+    from helmopc_webui import workspace as _ws
+
+    src = tmp_path / "ws" / "s-arc2"
+    (src / "artifacts").mkdir(parents=True)
+    cp, mr = tmp_path / "cp", tmp_path / "mem"
+    old_slug, old_key = _ws.archive_keys(src)
+    tid = str(_u.uuid4())
+    (cp / old_slug).mkdir(parents=True)
+    (cp / old_slug / f"{tid}.jsonl").write_text("{}")
+    (mr / old_key).mkdir(parents=True)
+    (mr / old_key / "MEMORY.md").write_text("# 旧域")
+    dest = tmp_path / "ws2" / "s-arc2"
+    dest.mkdir(parents=True)
+    new_key = _ws.memory_domain_key(dest)
+    moved = _ws._move_engine_archives((old_slug, old_key), _ws.archive_keys(dest),
+                                      claude_projects=cp, memory_root=mr)
+    assert moved == ["claude", "memory"], moved
+    new_slug = str(dest.resolve()).replace("/", "-")
+    assert (cp / new_slug / f"{tid}.jsonl").exists() and not (cp / old_slug).exists()
+    assert (mr / new_key / "MEMORY.md").read_text() == "# 旧域"
+
+
+async def test_relocate_uses_title_for_slot_and_constitution(client, ws_root):
+    """槽位目录名由任务标题 slug 决定（不是 sid）；独立任务宪法标题用传入标题。"""
+    from helmopc_webui import workspace as _ws
+
+    pid, _ = await _mk_project(client, "标题槽位项目")
+    title = "标题决定目录名"
+    sid = (await client.post("/api/sessions", json={"title": title})).json()["session"]["id"]
+    r = await _move(client, sid, pid)
+    assert r.status_code == 200, r.text
+    dest = Path(r.json()["workspace"])
+    base = "-".join(_ws.slugify(title).split("-")[:4])[:40] or "task"
+    assert dest.name[3:] == base and dest.name[:2].isdigit(), dest.name
+    # 移出为独立任务 → 写宪法：标题来自 title 参数（会话宪法头「— <标题>」，不是 sid）
+    r = await _move(client, sid, None)
+    assert r.status_code == 200, r.text
+    md = (ws_of(sid) / "CLAUDE.md").read_text(encoding="utf-8")
+    assert f"— {title}" in md and f"— {sid}" not in md, md[:120]
+
+
+async def test_refresh_task_dir_profile_and_skill_discovery(client, ws_root, monkeypatch):
+    """refresh_task_dir 按行 profile 取配置（不是恒 assistant）；skills 发现同时收真目录与符号链接。"""
+    from helmopc_webui import workspace as _ws
+
+    r = await client.post("/api/sessions", json={"title": "刷新任务", "profile": "researcher"})
+    assert r.status_code == 200, r.text
+    sid = r.json()["session"]["id"]
+    real_prof = _ws.profile_mod.get
+    seen: list[str] = []
+
+    def spy_get(name, *a, **k):
+        seen.append(name)
+        return real_prof(name, *a, **k)
+
+    monkeypatch.setattr(_ws.profile_mod, "get", spy_get)
+    ws = ws_of(sid)
+    sk = ws / ".claude" / "skills"
+    sk.mkdir(parents=True, exist_ok=True)
+    (sk / "real-skill").mkdir()
+    (ws / "link-target").mkdir()
+    (sk / "linked-skill").symlink_to(ws / "link-target", target_is_directory=True)
+    real_mount = _ws.skills_mod.mount
+    seen_skills: list[list[str]] = []
+
+    def spy_mount(w, names):
+        seen_skills.append(list(names))
+        return real_mount(w, names)
+
+    monkeypatch.setattr(_ws.skills_mod, "mount", spy_mount)
+    _ws.refresh_task_dir(sid)
+    assert "researcher" in seen and "assistant" not in seen, seen
+    assert seen_skills and {"real-skill", "linked-skill"} <= set(seen_skills[0]), seen_skills
+
+
+async def test_relocate_respects_bound_repo(client, ws_root, tmp_path):
+    """项目绑定代码仓 → 任务目录落 <repo>/tasks/，不是项目根/tasks/。"""
+    pid, pws = await _mk_project(client, "绑定仓项目")
+    repo = tmp_path / "bound-repo"
+    repo.mkdir()
+    r = await client.patch(f"/api/projects/{pid}", json={"repo": str(repo)})
+    assert r.status_code == 200, r.text
+    sid = (await client.post("/api/sessions", json={"title": "进仓任务"})).json()["session"]["id"]
+    r = await _move(client, sid, pid)
+    assert r.status_code == 200, r.text
+    assert Path(r.json()["workspace"]).parent == repo / "tasks"
+
+
+async def test_relocate_independent_same_dir_noop_and_dedupe_suffix(client, ws_root):
+    """已是独立目录的任务再 relocate(None) 是空操作（不改名不搬）；目标被残留目录占住时
+    才以 <sid>-4hex 去重。"""
+    import re as _re
+
+    from helmopc_webui import workspace as _ws
+
+    r = await client.post("/api/sessions", json={"title": "独立空操作"})
+    sid = r.json()["session"]["id"]
+    assert ws_of(sid) == ws_root / sid
+    dest, merged, archives = _ws.relocate_session_dir(sid, None)
+    assert dest == ws_root / sid and merged == 0 and archives == []
+    assert not [p for p in ws_root.iterdir() if p.name.startswith(sid + "-")]
+    r = await client.post("/api/projects", json={"title": "去重项目"})
+    pid = r.json()["project"]["id"]
+    r = await client.post("/api/sessions", json={"project_id": pid, "title": "去重子任务"})
+    kid = r.json()["session"]["id"]
+    (ws_root / kid).mkdir()                                # 残留目录占住独立槽位
+    dest, _, _ = _ws.relocate_session_dir(kid, None)
+    assert _re.fullmatch(rf"{_re.escape(kid)}-[0-9a-f]{{4}}", dest.name), dest.name
+
+
+async def test_move_rebuilds_hand_deleted_project_dir(client, ws_root):
+    """项目目录被手删 → 迁入时按项目配置整套重建（skills/mcp 为 NULL 也不炸）；项目级
+    settings 以项目形态写（HELMOPC_PROJECT_ID=pid，不是会话形态）。"""
+    import json as j
+    import shutil
+
+    pid, pws = await _mk_project(client, "手删重建项目")
+    pws = Path(pws)
+    r = await client.post("/api/sessions", json={"title": "迁入重建项目"})
+    sid = r.json()["session"]["id"]
+    shutil.rmtree(pws)
+    with db_mod.conn() as c:
+        c.execute("UPDATE projects SET skills_json=NULL, mcp_json=NULL WHERE id=?", (pid,))
+    r = await _move(client, sid, pid)
+    assert r.status_code == 200, r.text
+    assert (pws / "CLAUDE.md").exists() and (pws / "inputs").is_dir()
+    env = j.load(open(pws / ".claude" / "settings.json"))["env"]
+    assert env.get("HELMOPC_PROJECT_ID") == pid and env.get("HELMOPC_SESSION_ID") != pid, env
+    assert Path(r.json()["workspace"]).parent == pws / "tasks"
