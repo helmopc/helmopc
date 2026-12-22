@@ -115,9 +115,17 @@ export default function PopupMenu({ anchor, items, onClose }: {
       document.removeEventListener('keydown', onKey);
       for (const t of chain) t.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onClose);
-      cancelTimers();
+      // 注意：这里不再 cancelTimers()——本 effect 的依赖是 [anchor, onClose]，父组件
+      // （SessionRow/ProjectGroup）任意重渲染都会换 onClose 身份 → cleanup 重跑；此前
+      // 在 cleanup 里取消计时会把刚排的 110ms「待开」计时杀掉：从同级项移到带子菜单
+      // 的项时（leave→enter 派发后紧接着一次父级提交）子菜单第二次悬停永不重开
+      // （test_browser_move_to_project 本地 5/5 复现；加钩子改变亚毫秒时序即不复现）。
+      // 计时只在卸载时清（见下方独立 effect）。
     };
   }, [anchor, onClose]);
+
+  // 卸载才清计时：挂起的开/关计时落到已卸载组件的 setFly 本就是空操作，但别留句柄
+  useEffect(() => () => cancelTimers(), []);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // 主面板行：悬停带 sub 的项延时展开（已开着别的子菜单则立即换）；悬停普通项
   // 立即收起子菜单（用户在往别的项走）。子菜单内行：只取消待收起的计时。
@@ -190,9 +198,15 @@ export default function PopupMenu({ anchor, items, onClose }: {
   };
 
   return createPortal(
+    // 面板内的点击/双击不得沿 React 树冒泡回锚点所在行：portal 只改 DOM 挂点，合成事件
+    // 仍按组件树冒泡——此前点「改名/置顶/移动到…」会同时触发行 onClick（打开该会话；
+    // 项目行则切换折叠、双击进改名），与 /move 搬目录并发时 openSession 的
+    // skill-suggest 读到「DB 旧路径、目录已搬走」404（test_browser_move_to_project 的
+    // 控制台零 error 断言在快慢机上偶发红）。
     <div className="wd-menu" ref={ref} role="menu" style={pos
       ? { left: pos.x, top: pos.y, width: MENU_W, maxHeight: `calc(100vh - ${2 * VH_PAD}px)` }
-      : { visibility: 'hidden' }}>
+      : { visibility: 'hidden' }}
+      onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
       {items.map(it => renderEntry(it, false))}
       {fly && flyPos && (
         <div className="wd-menu wd-menu-fly" role="menu" ref={flyRef} aria-label={fly.title}
