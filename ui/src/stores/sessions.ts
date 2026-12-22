@@ -342,6 +342,8 @@ interface Store {
   renameProject: (pid: string, title: string) => Promise<void>;
   /** 现有任务升级为项目容器（原任务成为首个子任务，workspace 零迁移） */
   promoteSession: (sid: string) => Promise<void>;
+  /** 把任务移入已有项目 / 项目间迁移 / 移出为独立任务（后端搬目录；失败抛出由调用方 toast） */
+  moveSessionToProject: (sid: string, projectId: string | null) => Promise<{ workspace: string; inputs_merged: number }>;
   archiveProject: (pid: string) => Promise<void>;
   restoreProject: (pid: string) => Promise<void>;
   purgeProject: (pid: string) => Promise<void>;
@@ -837,6 +839,22 @@ export const useStore = create<Store>((set, get) => ({
       await Promise.all([get().loadSessions(), get().loadProjects()]);
     } catch (e) {
       alert(`升级失败：${e instanceof Error ? e.message : e}`);
+      throw e;
+    }
+  },
+
+  async moveSessionToProject(sid, projectId) {
+    // 不做乐观更新：目录迁移是秒级同步操作，以服务端结果为准（失败时列表不动）
+    try {
+      const d = await api<{ workspace: string; inputs_merged: number }>(
+        `/api/sessions/${encodeURIComponent(sid)}/move`, {
+        method: 'POST',
+        body: JSON.stringify(projectId ? { project_id: projectId } : {}),
+      });
+      await Promise.all([get().loadSessions(), get().loadProjects()]);
+      return d;
+    } catch (e) {
+      await get().loadSessions();   // 失败也刷一次：半途失败时以服务端真相为准
       throw e;
     }
   },

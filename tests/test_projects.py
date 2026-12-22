@@ -4,13 +4,14 @@
 （PROGRESS/state/notes/artifacts/settings 全任务级；项目共享文件不被触碰，
 任务目录不落宪法——祖先链到项目根读）；② 对话历史/turn 按 sid 隔离；
 ③ steer 文件带 sid 段不串台；④ purge 任务目录私有可独删、项目根引用计数；
-⑤ 归档连坐与恢复；⑥ API 守卫（禁移动/宪法不变）。
+⑤ 归档连坐与恢复；⑥ API 守卫（PATCH 禁移动指路 / 宪法不变）；⑦ v0.9.22 移动到项目：搬目录 / 守卫 / 档案跟迁。
 """
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import json
+from pathlib import Path
 
 from helmopc_webui import db as db_mod
 from helmopc_webui.workspace import ws_of
@@ -320,3 +321,164 @@ async def test_project_touch_on_subtask_queue_and_finish(client, ws_root):
     with db_mod.conn() as c:
         t2 = db_mod.get_project(c, pid)["updated_at"]
     assert t2 > t1, "子任务完成必须再次 bump（最近完成的组排最上）"
+
+
+# ------------------------------------------- v0.9.22 移动到项目：任务换容器
+async def _move(client, sid, pid=None):
+    body = {"project_id": pid} if pid else {}
+    return await client.post(f"/api/sessions/{sid}/move", json=body)
+
+
+async def test_move_standalone_into_project(client, ws_root):
+    """独立任务移入已有项目：目录整体迁到 <项目根>/tasks/<NN>-<slug>/、自带
+    inputs 并进项目根（同名按 -N 改名、子目录不并）、任务级 settings 指向项目
+    inputs/项目根、自带宪法保留；项目共享文件零触碰；列表带 project_title。"""
+    import json as j
+    pid, pws = await _mk_project(client)
+    before = _digest(ws_root / pid / "CLAUDE.md")
+    r = await client.post("/api/sessions", json={"title": "搬家的任务"})
+    sid = r.json()["session"]["id"]
+    src = ws_of(sid)
+    (src / "notes" / "n.md").write_text("笔记跟任务走")
+    (src / "inputs" / "a.txt").write_text("mine")
+    (src / "inputs" / "sub").mkdir()
+    (src / "inputs" / "sub" / "keep.txt").write_text("dir-stays")
+    (ws_root / pid / "inputs" / "a.txt").write_text("project's")   # 同名冲突
+    assert (src / "CLAUDE.md").exists()                            # 独立任务自带宪法
+
+    r = await _move(client, sid, pid)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["project_id"] == pid and d["inputs_merged"] == 1
+    dest = Path(d["workspace"])
+    with db_mod.conn() as c:
+        row = db_mod.get_session(c, sid)
+    assert row["project_id"] == pid and row["workspace"] == str(dest)
+    assert dest.parent == ws_root / pid / "tasks" and not src.exists()
+    assert (dest / "notes" / "n.md").read_text() == "笔记跟任务走"
+    # inputs 并入项目根：同名改 a-1.txt；子目录留在任务目录（inputs/ 不摘）
+    assert (ws_root / pid / "inputs" / "a.txt").read_text() == "project's"
+    assert (ws_root / pid / "inputs" / "a-1.txt").read_text() == "mine"
+    assert (dest / "inputs" / "sub" / "keep.txt").exists()
+    for d_ in ("artifacts", "work", "notes", "logs"):
+        assert (dest / d_).is_dir()
+    # settings：INPUTS/PROJECT_ROOT 指项目根；任务级宪法保留；项目宪法零触碰
+    env = j.load(open(dest / ".claude/settings.json"))["env"]
+    assert env["HELMOPC_INPUTS"] == str(ws_root / pid / "inputs")
+    assert env["HELMOPC_PROJECT_ROOT"] == pws
+    assert env["HELMOPC_SESSION_ID"] == sid
+    assert (dest / "CLAUDE.md").exists()
+    assert _digest(ws_root / pid / "CLAUDE.md") == before
+    rows = (await client.get("/api/sessions")).json()["sessions"]
+    me = next(x for x in rows if x["id"] == sid)
+    assert me["project_id"] == pid and me["project_title"] == "打比赛"
+    # 项目组活动序：移入即顶起父项目
+    with db_mod.conn() as c:
+        assert db_mod.get_project(c, pid)["updated_at"] >= row["updated_at"]
+
+
+async def test_move_between_projects_and_out(client, ws_root):
+    """项目间迁移落目标 tasks/、旧项目 tasks/ 不再有该目录；移出为独立任务：
+    目录回 workspace/<sid>/、补 inputs/、写任务级宪法、settings 不再指项目根。"""
+    import json as j
+    p1, _ = await _mk_project(client, "源项目")
+    p2, pws2 = await _mk_project(client, "目标项目")
+    sid = await _mk_subtask(client, p1, "游牧任务")
+    old_dir = ws_of(sid)
+    (old_dir / "work" / "w.txt").write_text("产出")
+    (ws_root / p1 / "inputs" / "shared.txt").write_text("属源项目")
+
+    r = await _move(client, sid, p2)
+    assert r.status_code == 200, r.text
+    d2 = Path(r.json()["workspace"])
+    assert d2.parent == ws_root / p2 / "tasks" and not old_dir.exists()
+    assert (d2 / "work" / "w.txt").read_text() == "产出"
+    assert (ws_root / p1 / "inputs" / "shared.txt").read_text() == "属源项目"   # 不随迁
+    env = j.load(open(d2 / ".claude/settings.json"))["env"]
+    assert env["HELMOPC_PROJECT_ROOT"] == pws2
+    assert not (d2 / "CLAUDE.md").exists()                  # 项目间：仍靠祖先链
+
+    r = await _move(client, sid)                            # 移出为独立任务
+    assert r.status_code == 200 and r.json()["project_id"] is None
+    d3 = Path(r.json()["workspace"])
+    assert d3 == ws_root / sid and not d2.exists()
+    assert (d3 / "inputs").is_dir() and (d3 / "CLAUDE.md").exists()
+    assert (d3 / "work" / "w.txt").read_text() == "产出"
+    env = j.load(open(d3 / ".claude/settings.json"))["env"]
+    assert "HELMOPC_PROJECT_ROOT" not in env and env["HELMOPC_INPUTS"] == str(d3 / "inputs")
+    with db_mod.conn() as c:
+        assert db_mod.get_session(c, sid)["project_id"] is None
+    # 再移回源项目（独立→项目，目录名接续序号）
+    r = await _move(client, sid, p1)
+    assert r.status_code == 200 and Path(r.json()["workspace"]).parent == ws_root / p1 / "tasks"
+
+
+async def test_move_guards(client, ws_root):
+    """守卫：目标不存在/归档 404；已在目标 400；项目首任务（目录即项目根）移出
+    400 且目录不动；活跃 turn 409 且目录不动；PATCH 带 project_id 仍 400 指路。"""
+    p1, _ = await _mk_project(client)
+    p2, _ = await _mk_project(client, "待归档")
+    sid = await _mk_subtask(client, p1, "守卫任务")
+    assert (await _move(client, sid, "no-such")).status_code == 404
+    assert (await _move(client, sid, p1)).status_code == 400
+    await client.delete(f"/api/projects/{p2}")              # 归档
+    assert (await _move(client, sid, p2)).status_code == 404
+    # 活跃 turn：DB 排队/运行行即拒（目录原地）
+    with db_mod.conn() as c:
+        tid = db_mod.create_turn(c, session_id=sid, status="running")
+    r = await _move(client, sid, p2)
+    assert r.status_code == 409, r.text
+    assert ws_of(sid).parent == ws_root / p1 / "tasks"
+    with db_mod.conn() as c:
+        db_mod.update_turn(c, tid, status="done")
+    # 首任务：目录即项目根 → 不能移出
+    r = await client.post("/api/sessions", json={"title": "老任务"})
+    owner = r.json()["session"]["id"]
+    await client.post(f"/api/sessions/{owner}/promote")
+    r = await _move(client, owner)
+    assert r.status_code == 400 and "首任务" in r.text
+    assert ws_of(owner) == ws_root / owner
+    # PATCH 换容器仍拒，但指路新端点
+    r = await client.patch(f"/api/sessions/{sid}", json={"project_id": p2})
+    assert r.status_code == 400 and "/move" in r.text
+
+
+async def test_move_engine_archives_follow(tmp_path):
+    """引擎档案跟迁：claude 转录目录（~/.claude/projects/<cwd slug>/）与 loadn
+    项目域记忆目录（memory/<域键>/）随 cwd 迁走；目标域已存在则不并（不覆盖）。"""
+    import uuid as _u
+
+    from helmopc import memorystore as _ms
+    from helmopc_webui import workspace as _ws
+
+    src = tmp_path / "ws" / "s-arc"
+    for d in ("artifacts", "notes"):
+        (src / d).mkdir(parents=True)
+    cp, mr = tmp_path / "cp", tmp_path / "mem"
+    old_slug, old_key = _ws.archive_keys(src)
+    tid = str(_u.uuid4())
+    (cp / old_slug).mkdir(parents=True)
+    (cp / old_slug / f"{tid}.jsonl").write_text("{}")
+    (mr / old_key).mkdir(parents=True)
+    (mr / old_key / "MEMORY.md").write_text("# 旧域")
+    # 目标（项目 tasks/ 槽位）尚不存在：键从最近存在的祖先探测
+    proj_dir = tmp_path / "proj"
+    proj_dir.mkdir()
+    (proj_dir / "CLAUDE.md").write_text("# p")
+    new_slug = str((proj_dir / "tasks" / "01-x").resolve()).replace("/", "-")
+    (cp / new_slug).mkdir(parents=True)                      # claude 目标已存在 → 不并
+    (cp / new_slug / "other.jsonl").write_text("{}")
+
+    dest = proj_dir / "tasks" / "01-x"
+    moved = _ws._move_engine_archives((old_slug, old_key),
+                                      _ws.archive_keys(dest) if dest.exists()
+                                      else (new_slug, _ws.memory_domain_key(dest)),
+                                      claude_projects=cp, memory_root=mr)
+    assert moved == ["memory"]                                # claude 目标已存在不动
+    assert (cp / old_slug / f"{tid}.jsonl").exists()         # 源转录原地保留
+    assert (mr / old_key).exists() is False
+    new_key = _ws.memory_domain_key(dest)
+    assert (mr / new_key / "MEMORY.md").read_text() == "# 旧域"
+    # 与引擎同口径：目录存在后 project_key 必须给出同一个键（否则跟迁等于搬丢）
+    dest.mkdir(parents=True)
+    assert _ms.project_key(dest) == new_key

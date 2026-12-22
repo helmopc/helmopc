@@ -1510,15 +1510,18 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 .cbar .stop-btn, .cbar .send { margin-left: auto; }
 .cbar .stop-btn + .send { margin-left: 0; }
 
-/* ---- 行弹出菜单（…）：portal 到 body 的 fixed 小面板，含二级「移动到」 ---- */
+/* ---- 行弹出菜单（…）：portal 到 body 的 fixed 小面板；二级子菜单悬停展开贴父项右侧 ---- */
 .wd-menu { position: fixed; z-index: 300; background: var(--bg); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 6px; box-shadow: var(--shadow-lg); overflow-y: auto;
   display: flex; flex-direction: column; }
-.wd-menu-back { display: flex; align-items: center; gap: 6px; border: none; background: none;
-  color: var(--accent2); font-size: var(--fs-md); font-weight: 600; padding: 7px 10px;
-  cursor: pointer; border-radius: 8px 8px 0 0; margin: -6px -6px 4px;
-  border-bottom: 1px solid var(--border); }
-.wd-menu-back:hover { color: var(--accent); }
+/* 子菜单（Menu.tsx 的 .wd-menu-fly）：与主面板同皮，父项展开态高亮；标题/分组小字 */
+.wd-menu-fly { padding-top: 4px; }
+.wd-menu-item[aria-expanded="true"] { background: var(--bg3); }
+.wd-menu-item[aria-expanded="true"] .wd-menu-sub { color: var(--accent); }
+.wd-menu-cap { font-size: var(--fs-sm); color: var(--text-dim); padding: 4px 10px 3px; flex: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-menu-fly > .wd-menu-cap { color: var(--accent2); font-weight: 600; font-size: var(--fs-md);
+  padding-top: 5px; padding-bottom: 4px; border-bottom: 1px solid var(--border); margin-bottom: 3px; }
 .wd-menu-item { display: flex; align-items: center; gap: 9px; border: none; background: none;
   color: var(--text); font-size: var(--fs-lg); padding: 7px 10px; border-radius: var(--radius-sm); cursor: pointer;
   text-align: left; transition: background .12s, color .12s; }

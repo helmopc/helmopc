@@ -535,6 +535,181 @@ def render_project_constitution(pid: str, title: str, prof: profile_mod.Profile,
     write_constitution(ws, render_claude_md(pid, title, prof, mounted))
 
 
+# ------------------------------------------------- 移动到项目（v0.9.22：任务换容器）
+def memory_domain_key(cwd: Path) -> str:
+    """与 helmopc.memorystore.project_key 同口径（git 根优先、否则 cwd 的 sha1 前 12），
+    但允许 cwd **尚不存在**（即将建的任务目录）：从最近存在的祖先探测 git 根，
+    cwd 落在该根下才用根。"""
+    import hashlib
+    import subprocess
+    probe = cwd
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    root = None
+    try:
+        out = subprocess.run(["git", "-C", str(probe), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, timeout=5)
+        if out.returncode == 0 and out.stdout.strip():
+            root = out.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        root = None
+    if root is not None and (str(cwd) == root or str(cwd).startswith(root.rstrip("/") + "/")):
+        return hashlib.sha1(root.encode()).hexdigest()[:12]
+    return hashlib.sha1(str(cwd).encode()).hexdigest()[:12]
+
+
+def archive_keys(cwd: Path) -> tuple[str, str]:
+    """按 cwd 寻址的两类引擎档案键：(claude 项目目录 slug, loadn 项目域记忆键)。
+    claude slug 规则同 helmopc/core/context.py（resolve 后 "/"→"-"）。"""
+    from helmopc import memorystore as _ms
+    slug = str(cwd.resolve()).replace("/", "-")
+    return slug, _ms.project_key(cwd) if cwd.exists() else memory_domain_key(cwd)
+
+
+def _move_engine_archives(old: tuple[str, str], new: tuple[str, str], *,
+                          claude_projects: Path | None = None,
+                          memory_root: Path | None = None) -> list[str]:
+    """引擎档案跟迁（best-effort）：源目录存在且目标不存在才搬，任一步失败只记
+    日志。返回实际搬迁的描述列表（测试/诊断用）。
+      · ~/.claude/projects/<slug>/：claude 转录 + memory/（claude CLI 按 cwd 找会话，
+        不迁则 --resume 找不到历史）
+      · ~/.helmopc/memory/<域键>/：loadn 项目域记忆（按 git 根/cwd 分域）"""
+    pairs: list[tuple[Path, Path, str]] = []
+    cp = claude_projects if claude_projects is not None else Path.home() / ".claude" / "projects"
+    if old[0] != new[0]:
+        pairs.append((cp / old[0], cp / new[0], "claude"))
+    if old[1] != new[1]:
+        try:
+            from helmopc import memorystore as _ms
+            mr = memory_root if memory_root is not None else _ms.memory_root()
+            pairs.append((mr / old[1], mr / new[1], "memory"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("记忆域根不可用，项目域记忆不跟迁: %s", e)
+    out: list[str] = []
+    for o, n, kind in pairs:
+        try:
+            if not o.is_dir() or n.exists():
+                continue
+            n.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(o), str(n))
+            out.append(kind)
+        except Exception as e:  # noqa: BLE001
+            log.warning("引擎档案跟迁失败 %s → %s: %s", o, n, e)
+    return out
+
+
+def _merge_inputs(src_dir: Path, dst_dir: Path) -> int:
+    """任务自带 inputs/ 并进项目根 inputs/：普通文件逐个搬，同名按 a-N 改名
+    （与上传同名规则同形）；子目录/符号链接不并（留在任务目录，罕见）。清空后
+    的 inputs/ 摘掉（目录集对齐 TASK_DIRS）。返回并入文件数。"""
+    if not src_dir.is_dir():
+        return 0
+    n = 0
+    for p in sorted(src_dir.iterdir()):
+        if p.is_symlink() or not p.is_file():
+            continue
+        target = dst_dir / p.name
+        stem, suffix = os.path.splitext(p.name)
+        k = 0
+        while target.exists():
+            k += 1
+            target = dst_dir / f"{stem}-{k}{suffix}"
+        shutil.move(str(p), str(target))
+        n += 1
+    try:
+        if not any(src_dir.iterdir()):
+            src_dir.rmdir()
+    except OSError:
+        pass
+    return n
+
+
+def relocate_session_dir(sid: str, project_id: str | None, *, title: str | None = None,
+                         claude_projects: Path | None = None,
+                         memory_root: Path | None = None) -> tuple[Path, int, list[str]]:
+    """把任务的私有目录整体迁到目标容器。返回 (新目录, 并入项目 inputs 的文件数, 跟迁的档案)。
+
+    project_id 非空 → <项目根|绑定仓>/tasks/<NN>-<slug>/（与 create_session 同一
+    分配器，序号接续）；None → 独立目录 workspace/<sid>/。目录 shutil.move（同盘
+    rename 原子；跨盘 copy+删，中途失败清掉半截目标、源目录原样）。收尾：
+      · 移入项目：任务自带 inputs/ 并进项目根（同名改名），目录集对齐 TASK_DIRS；
+        自带宪法（独立任务才有）保留——项目宪法经祖先链在其上层生效（近者优先，
+        任务保留自己的角色宪法）
+      · 移出项目：补 inputs/；宪法此前靠项目根祖先链，现在由 refresh_task_dir 写
+      · 项目间：目录集不变（inputs/宪法本就属项目，不随任务走）
+    守卫（活跃 turn / 属主 / 目标项目存在且 active / 项目首任务）与 DB 行更新在
+    路由层；settings/宪法渲染须在 DB 更新**之后**（session_env 读 project_id）。
+    """
+    from . import db as db_mod
+    with db_mod.conn() as c:
+        row = db_mod.get_session(c, sid)
+        proj = db_mod.get_project(c, project_id) if project_id else None
+    if row is None:
+        raise KeyError(f"session not found: {sid}")
+    if project_id and proj is None:
+        raise KeyError(f"project not found: {project_id}")
+    src = Path(row["workspace"])
+    title = title or row["title"] or sid
+    keys_before = archive_keys(src)              # 旧 cwd 的档案键：搬之前取
+    pws = Path(proj["workspace"]) if proj is not None else None
+    if proj is not None:
+        if not (pws / "CLAUDE.md").exists():
+            # 项目目录被手删：按项目存的配置整套重建（与 create_session 同法）
+            scaffold(proj["id"], proj["title"], profile_mod.get(proj["profile"]),
+                     json.loads(proj["skills_json"] or "[]"),
+                     json.loads(proj["mcp_json"] or "{}"), project=True)
+        (pws / "inputs").mkdir(parents=True, exist_ok=True)
+        slot_root = pws
+        repo = (proj["repo"] or "").strip() if "repo" in proj.keys() else ""
+        if repo and Path(repo).is_dir():
+            slot_root = Path(repo)
+        dest = _next_task_slot(slot_root, title)
+    else:
+        dest = PATHS["workspace"] / sid
+        while dest.exists() and dest != src:
+            dest = dest.with_name(f"{sid}-{uuid.uuid4().hex[:4]}")
+    archives: list[str] = []
+    if dest != src:
+        try:
+            shutil.move(str(src), str(dest))
+        except Exception:
+            if src.exists() and dest.exists():
+                shutil.rmtree(dest, ignore_errors=True)   # 跨盘 copy 半截
+            raise
+        archives = _move_engine_archives(
+            keys_before, archive_keys(dest),
+            claude_projects=claude_projects, memory_root=memory_root)
+    merged = 0
+    if proj is not None:
+        merged = _merge_inputs(dest / "inputs", pws / "inputs")
+        for d in TASK_DIRS:
+            (dest / d).mkdir(parents=True, exist_ok=True)
+    else:
+        for d in SESSION_DIRS:
+            (dest / d).mkdir(parents=True, exist_ok=True)
+    return dest, merged, archives
+
+
+def refresh_task_dir(sid: str, *, title: str | None = None) -> None:
+    """目录迁移后的任务级重渲染（DB 行已更新）：skills 重挂、settings 重写
+    （$HELMOPC_INPUTS / HELMOPC_PROJECT_ROOT 随新归属）；独立任务写宪法，子任务
+    只在目录里已有宪法（从独立任务移入的）时重渲染。"""
+    from . import db as db_mod
+    with db_mod.conn() as c:
+        row = db_mod.get_session(c, sid)
+    if row is None:
+        return
+    ws = Path(row["workspace"])
+    prof = profile_mod.get(row["profile"] or "assistant")
+    skills = sorted(p.name for p in (ws / ".claude" / "skills").glob("*")
+                    if p.is_dir() or p.is_symlink())
+    mounted = skills_mod.mount(ws, skills)
+    write_settings(ws, sid, prof)
+    if not row["project_id"] or (ws / "CLAUDE.md").exists():
+        write_constitution(ws, render_claude_md(
+            sid, title or row["title"] or sid, prof, mounted))
+
+
 def ws_path(sid: str) -> Path:
     return ws_of(sid)
 

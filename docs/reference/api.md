@@ -167,6 +167,7 @@
 | GET | `/api/sessions/{sid}/messages/page` | 普通面（登录即可；按属主隔离） | Get Messages Page |
 | GET | `/api/sessions/{sid}/messages/{mid}/sources` | 普通面（登录即可；按属主隔离） | Message Sources |
 | GET | `/api/sessions/{sid}/models` | 普通面（登录即可；按属主隔离） | Session Models |
+| POST | `/api/sessions/{sid}/move` | 普通面（登录即可；按属主隔离） | Move Session |
 | GET | `/api/sessions/{sid}/plan` | 普通面（登录即可；按属主隔离） | Get Plan |
 | POST | `/api/sessions/{sid}/plan/decide` | 普通面（登录即可；按属主隔离） | Decide Plan |
 | POST | `/api/sessions/{sid}/promote` | 普通面（登录即可；按属主隔离） | Promote Session |

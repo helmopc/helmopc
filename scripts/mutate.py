@@ -458,6 +458,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_perf_sessions.py",
         "tests/test_owner_visibility.py",      # 分类落位可见性守卫
         "tests/test_fresh_install.py",         # first_message 路径的未配端点秒拒
+        "tests/test_projects.py",              # v0.9.22 /sessions/{sid}/move 守卫与搬迁
     ],
     "helmopc_webui/api/routes/turns.py": ["tests/test_session_eng.py", "tests/test_steer.py",
                                        "tests/test_fresh_install.py"],
@@ -522,6 +523,7 @@ TARGET_TESTS: dict[str, list[str]] = {
         "tests/test_admin.py",
         "tests/test_m7_units.py",
         "tests/test_exec_domain_gate.py",
+        "tests/test_projects.py",              # v0.9.22 relocate_session_dir / refresh_task_dir
     ],
     # M8 执行域门批（2026-10-09 起）——ops/config 此前映射缺席（假存活面）
     "helmopc_webui/ops.py": [

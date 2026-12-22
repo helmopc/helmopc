@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -317,10 +318,9 @@ def _no_bump_if_schedule_category(c, category_id) -> dict:
 async def patch_session(sid: str, body: dict):
     _get_session_or_404(sid)     # 404 探测（行内容不需要）
     if "project_id" in body:
-        # 移动 = 只改 DB 不搬文件 → artifacts/shares 相对路径悬空指向不存在的
-        # 目录。v1 禁止；要归组就在目标项目下新建子任务。
-        raise HTTPException(400, "暂不支持移动会话到项目（工作区不迁移）；"
-                                 "请在项目下新建子任务")
+        # 换容器要搬目录，不是字段更新：走 POST /sessions/{sid}/move（v0.9.22）
+        raise HTTPException(400, "移动任务到项目请用 POST /api/sessions/{sid}/move"
+                                 "（会迁移任务目录）")
     updates = {}
     if "title" in body:
         updates["title"] = str(body["title"])[:80]
@@ -446,6 +446,58 @@ async def patch_session(sid: str, body: dict):
             except Exception:                              # noqa: BLE001
                 pass
     return {"ok": True, "session": _get_session_or_404(sid)}
+
+
+@router.post("/sessions/{sid}/move")
+def move_session(sid: str, body: dict):
+    """把任务移入已有项目 / 在项目间迁移 / 移出为独立任务（v0.9.22）。
+
+    与 PATCH 的分工：分区标记（置顶/收藏/分类）走 PATCH；换容器要搬目录，走这里。
+    目录整体迁到 <目标项目根|仓>/tasks/<NN>-<slug>/（或独立 workspace/<sid>/），
+    DB 行随后更新，任务级 settings/宪法重渲染，引擎档案（claude 转录 / loadn 项目
+    域记忆）跟迁。守卫：目标须存在、active 且当前用户可见（404）；有 turn 在
+    排队/运行 409（cwd 下有活进程，搬目录必炸）；项目首任务（目录即项目根）
+    不能移出 400；已在目标 400。纯分区标记不动——侧栏按既有「抽出」规则展示
+    （带分类/置顶/收藏的子任务列在对应空间，不在项目组内）。
+    """
+    from ...security import userauth as _ua
+    sess = _get_session_or_404(sid)
+    target = str(body.get("project_id") or "").strip() or None
+    cur = sess.get("project_id") or None
+    if target == cur:
+        raise HTTPException(400, "任务已在该项目" if target else "任务已是独立任务")
+    with db_mod.conn() as c:
+        if db_mod.active_turns(c, sid):
+            raise HTTPException(409, "任务有 turn 在排队/运行，先停止再移动（目录迁移不能带着活进程）")
+        proj = db_mod.get_project(c, target) if target else None
+        if target and (proj is None or proj["status"] != "active"
+                       or not _ua.owner_ok(proj, _ua.current_user())):
+            raise HTTPException(404, f"目标项目不存在或已归档: {target}")
+        if cur:
+            old = db_mod.get_project(c, cur)
+            if old is not None and Path(old["workspace"]) == Path(sess["workspace"]):
+                raise HTTPException(400, "项目首任务（目录即项目根）不能移出；请在项目下新建任务")
+    if any(t.session_id == sid for t in ENGINE.active.values()):
+        raise HTTPException(409, "任务有 turn 在运行，先停止再移动")
+    src = Path(sess["workspace"])
+    if not src.is_dir():
+        raise HTTPException(400, f"任务目录不存在（{src}），无法迁移")
+    try:
+        dest, merged, _archives = ws_mod.relocate_session_dir(
+            sid, target, title=sess.get("title"))
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    except OSError as e:
+        raise HTTPException(503, f"目录迁移失败：{e}") from e
+    with db_mod.conn() as c:
+        db_mod.update_session(c, sid, touch=False,
+                              workspace=str(dest), project_id=target)
+        if target:
+            db_mod.update_project(c, target)       # 项目组顶到最近（活动序）
+    ws_mod.refresh_task_dir(sid, title=sess.get("title"))
+    return {"ok": True, "session": _get_session_or_404(sid),
+            "workspace": str(dest), "project_id": target, "inputs_merged": merged}
+
 @router.delete("/sessions/{sid}")
 def delete_session(sid: str, purge: bool = False):
     _get_session_or_404(sid)

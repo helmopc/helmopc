@@ -46,16 +46,40 @@ const mkRowOrder = (kidsRunning: Set<string>) => (a: TopRow, b: TopRow) => {
   return Number(run(b)) - Number(run(a)) || rowTs(b) - rowTs(a);
 };
 
-/** 「移动到」二级面板：置顶/最近/收藏/自定义分类（含内联新建），当前分区打勾 */
+/** 「移动到」二级面板：置顶/最近/收藏/自定义分类（含内联新建），当前分区打勾；
+ *  任务行再带「项目」分组（v0.9.22）：移入已有项目 / 移出为独立任务 / 新建项目并移入。
+ *  proj 省略（项目组行的菜单）= 不出项目分组——项目本身不能装进项目。 */
+type ProjectBlock = {
+  current: string | null;                 // 任务当前所属项目（null = 独立任务）
+  list: ProjectInfo[];                    // 可移入的活跃项目（不含当前）
+  onMove: (pid: string | null) => void;   // null = 移出为独立任务
+  onCreate: (title: string) => void;      // 新建项目并移入
+};
 function moveEntries(cur: RowBucket, onMove: (d: MoveDest) => void,
                      categories: CategoryInfo[],
-                     createCategory: (n: string, icon?: string) => Promise<CategoryInfo | null>): MenuEntry[] {
+                     createCategory: (n: string, icon?: string) => Promise<CategoryInfo | null>,
+                     proj?: ProjectBlock): MenuEntry[] {
   const item = (key: string, label: string,
                 icon: ComponentType<{ size?: number }>, dest: MoveDest): MenuEntry => ({
     kind: 'item', key, label, icon,
     check: cur === (typeof dest === 'object' ? dest.cat : dest),
     onClick: () => onMove(dest),
   });
+  const projEntries: MenuEntry[] = !proj ? [] : [
+    { kind: 'divider', key: 'sep-proj' },
+    { kind: 'caption', key: 'cap-proj', label: '项目' },
+    ...(proj.current ? ([{
+      kind: 'item', key: 'proj-out', label: '移出项目（独立任务）', icon: ArrowRight,
+      onClick: () => proj.onMove(null),
+    }] as MenuEntry[]) : []),
+    ...proj.list.map((p): MenuEntry => ({
+      kind: 'item', key: `proj-${p.id}`, label: p.title, icon: Folder,
+      check: proj.current === p.id,
+      onClick: () => proj.onMove(p.id),
+    })),
+    { kind: 'input', key: 'new-proj', placeholder: '新建项目并移入…',
+      onSubmit: v => proj.onCreate(v.slice(0, 80)) },
+  ];
   return [
     item('pinned', '置顶', Pin, 'pinned'),
     item('starred', '收藏', Star, 'starred'),
@@ -77,6 +101,7 @@ function moveEntries(cur: RowBucket, onMove: (d: MoveDest) => void,
         const cat = await createCategory(v.slice(0, 40));
         if (cat) onMove({ cat: cat.id });
       })(); } },
+    ...projEntries,
   ];
 }
 
@@ -548,11 +573,35 @@ function SessionRow({ sid, onClick, current, archived = false, hideCatId }: {
   const renameSession = useStore(s => s.renameSession);
   const promoteSession = useStore(s => s.promoteSession);
   const moveSession = useStore(s => s.moveSession);
+  const moveSessionToProject = useStore(s => s.moveSessionToProject);
+  const createProject = useStore(s => s.createProject);
+  const projects = useStore(s => s.projects);
   const openProps = useStore(s => s.openProps);
   const createCategory = useStore(s => s.createCategory);
   const [editing, setEditing] = useState(false);
   const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
   const running = s.active_turn?.status === 'running' || s.active_turn?.status === 'queued';
+
+  // v0.9.22 移动到项目：后端搬目录（守卫在服务端），成功/失败都 toast
+  const moveToProject = async (pid: string | null) => {
+    try {
+      const d = await moveSessionToProject(sid, pid);
+      const name = pid ? (projects.find(p => p.id === pid)?.title ?? '项目') : '';
+      toast(pid
+        ? `已移入项目「${name}」${d.inputs_merged ? `（${d.inputs_merged} 个附件并入项目共享输入）` : ''}`
+        : '已移出项目，成为独立任务', true);
+    } catch (e) {
+      toast(`移动失败：${e instanceof Error ? e.message : e}`, false);
+    }
+  };
+  const createProjectAndMove = async (title: string) => {
+    try {
+      const p = await createProject(title);
+      await moveToProject(p.id);
+    } catch (e) {
+      toast(`新建项目失败：${e instanceof Error ? e.message : e}`, false);
+    }
+  };
 
   const commit = (v: string) => {
     const t = v.trim();
@@ -580,7 +629,12 @@ function SessionRow({ sid, onClick, current, archived = false, hideCatId }: {
     { key: 'props', label: '属性（参数/安全/挂接）', icon: Settings,
       onClick: () => void openProps(s.id) },
     { key: 'move', label: '移动到…', icon: ArrowRight, subTitle: '移动到',
-      sub: moveEntries(bucketOf(s), d => void moveSession(s.id, d), categories, createCategory) },
+      sub: moveEntries(bucketOf(s), d => void moveSession(s.id, d), categories, createCategory, {
+        current: s.project_id ?? null,
+        list: projects.filter(p => p.status === 'active' && p.id !== s.project_id),
+        onMove: pid => void moveToProject(pid),
+        onCreate: title => void createProjectAndMove(title),
+      }) },
     { key: 'rename', label: '改名', icon: Pencil, onClick: () => setEditing(true) },
     ...(!s.project_id ? [{
       key: 'promote', label: '升级为项目（共享工作区容器）', icon: Box,

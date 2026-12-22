@@ -1,9 +1,10 @@
 // 弹出菜单（侧栏行「…」共用）：portal 到 body 的 fixed 定位，锚点矩形贴边翻折。
-// 支持二级面板（点「移动到」换页 + 返回头）与内联输入项（新建分类即移入）。
+// 二级子菜单（「移动到」等带 sub 的项）：鼠标悬停即展开（短暂延时防划过误开），
+// 贴父项右侧、越界左翻、贴底收高；键盘 → 展开、← 收起；点击/触屏点父项切换。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentType } from 'react';
+import type { ComponentType, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight } from './icons';
+import { ChevronRight } from './icons';
 
 export type MenuEntry =
   | { kind?: 'item'; key: string; label: string;
@@ -11,49 +12,89 @@ export type MenuEntry =
       danger?: boolean; check?: boolean;
       onClick?: () => void; sub?: MenuEntry[]; subTitle?: string }
   | { kind: 'divider'; key: string }
+  | { kind: 'caption'; key: string; label: string }
   | { kind: 'input'; key: string; placeholder: string;
       onSubmit: (v: string) => void };
 
+type ItemEntry = Extract<MenuEntry, { kind?: 'item' }>;
+
 const MENU_W = 216;
 const VH_PAD = 8;
+const FLY_GAP = 2;
+/** 悬停展开/收起延时：划过相邻项不闪开；从父项斜着移向子菜单不闪关 */
+const OPEN_DELAY_MS = 110;
+const CLOSE_DELAY_MS = 240;
+
+type Fly = { key: string; title: string; items: MenuEntry[]; anchor: HTMLElement };
 
 export default function PopupMenu({ anchor, items, onClose }: {
   anchor: HTMLElement; items: MenuEntry[]; onClose: () => void;
 }) {
-  const [panel, setPanel] = useState<{ title: string; items: MenuEntry[] } | null>(null);
+  const [fly, setFly] = useState<Fly | null>(null);
+  const [flyPos, setFlyPos] = useState<{ left: number; top: number; maxH: number } | null>(null);
   const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const flyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const openTimer = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
+  const focusFly = useRef(false);          // 键盘展开时：焦点移进子菜单首项
   // 锚点矩形只在挂载瞬间取一次：「…」按钮 :hover 才显示（display:none 时 rect
-  // 全零），换二级面板时鼠标早已离开行，live 重读会拿到零矩形 → 菜单飞到
-  // 视口左上角。冻结初值，换页只按新高度微调
+  // 全零），鼠标早已离开行，live 重读会拿到零矩形 → 菜单飞到视口左上角
   const rectRef = useRef(anchor.getBoundingClientRect());
 
-  // 定位：右对齐锚点，越界左移；高度撑出视口则向上翻折（渲染后量高）。
-  // 面板换页（菜单变高/变矮）：保持原位，只做贴底微调——不重新翻折，
-  // 否则菜单会整个跳走。同值返回 prev 让 React 跳出，防死循环
+  // 定位：右对齐锚点，越界左移；高度撑出视口则向上翻折（渲染后量高）
   useLayoutEffect(() => {
     const r = rectRef.current;
     const vw = window.innerWidth, vh = window.innerHeight;
     const h = ref.current?.offsetHeight ?? 0;
-    setPos(prev => {
-      const x = Math.min(Math.max(r.right - MENU_W, VH_PAD), vw - MENU_W - VH_PAD);
-      if (prev) {
-        const y = Math.min(prev.y, Math.max(VH_PAD, vh - h - VH_PAD));
-        return prev.x === x && prev.y === y ? prev : { x, y, up: prev.up };
-      }
-      let y = r.bottom + 4, up = false;
-      if (y + h > vh - VH_PAD) { y = Math.max(VH_PAD, r.top - h - 4); up = true; }
-      return { x, y, up };
-    });
-  }, [panel]);
+    const x = Math.min(Math.max(r.right - MENU_W, VH_PAD), vw - MENU_W - VH_PAD);
+    let y = r.bottom + 4;
+    if (y + h > vh - VH_PAD) y = Math.max(VH_PAD, r.top - h - 4);
+    setPos({ x, y, up: y < r.bottom });
+  }, []);
 
-  // 输入项聚焦必须 preventScroll：autoFocus 会把焦点元素滚进视图，连带
-  // 滚动页面里不相关的滚动容器（实测 .chat-stream 跟着滚）——曾把刚打开的
-  // 二级面板当场顶掉
+  // 子菜单定位：贴父项右侧，右侧放不下左翻到主面板左侧；顶对齐父项（减主面板
+  // 内边距对齐行），底部按视口收高（内容多时自身滚动）
+  useLayoutEffect(() => {
+    if (!fly || !ref.current) { setFlyPos(null); return; }
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const pr = fly.anchor.getBoundingClientRect();
+    const main = ref.current.getBoundingClientRect();
+    let left = pr.right + FLY_GAP;
+    if (left + MENU_W > vw - VH_PAD) left = Math.max(VH_PAD, main.left - MENU_W - FLY_GAP);
+    const top = Math.max(VH_PAD, Math.min(pr.top - 7, vh - VH_PAD - 48));
+    const maxH = Math.max(96, vh - VH_PAD - top);
+    setFlyPos(prev => prev && prev.left === left && prev.top === top && prev.maxH === maxH
+      ? prev : { left, top, maxH });
+  }, [fly]);
+
+  // 键盘展开：子菜单首次渲染出来后焦点移进首项（定位是渲染后量的，须等 flyPos 落定）
+  useEffect(() => {
+    if (!fly || !flyPos || !focusFly.current) return;
+    focusFly.current = false;
+    const first = flyRef.current?.querySelector<HTMLElement>('.wd-menu-item, .wd-menu-input');
+    first?.focus({ preventScroll: true });
+  }, [fly, flyPos]);
+
+  // 顶层有内联输入项时聚焦（preventScroll：autoFocus 会把焦点元素滚进视图，
+  // 连带滚动页面里不相关的滚动容器——实测 .chat-stream 跟着滚）
   useEffect(() => {
     inputRef.current?.focus({ preventScroll: true });
-  }, [panel]);
+  }, []);
+
+  const cancelTimers = () => {
+    if (openTimer.current != null) { window.clearTimeout(openTimer.current); openTimer.current = null; }
+    if (closeTimer.current != null) { window.clearTimeout(closeTimer.current); closeTimer.current = null; }
+  };
+  const closeFlySoon = () => {
+    cancelTimers();
+    closeTimer.current = window.setTimeout(() => { closeTimer.current = null; setFly(null); }, CLOSE_DELAY_MS);
+  };
+  const mkFly = (it: ItemEntry, el: HTMLElement): Fly =>
+    ({ key: it.key, title: it.subTitle ?? it.label, items: it.sub ?? [], anchor: el });
+  const openFly = (it: ItemEntry, el: HTMLElement) =>
+    setFly(prev => (prev && prev.anchor === el ? prev : mkFly(it, el)));
 
   // 关闭：外部按压 / Esc / 锚点祖先链滚动（侧栏列表滚动=菜单脱锚该关）/
   // 窗口变化。**不挂全局捕获**：主区聊天流等无关滚动器自己滚不该关菜单
@@ -61,7 +102,7 @@ export default function PopupMenu({ anchor, items, onClose }: {
     const onDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     const onScroll = () => onClose();
     const chain: (Element | Window)[] = [window];
     for (let el: Element | null = anchor; el; el = el.parentElement) chain.push(el);
@@ -74,47 +115,94 @@ export default function PopupMenu({ anchor, items, onClose }: {
       document.removeEventListener('keydown', onKey);
       for (const t of chain) t.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onClose);
+      cancelTimers();
     };
   }, [anchor, onClose]);
 
-  const shown = panel?.items ?? items;
+  // 主面板行：悬停带 sub 的项延时展开（已开着别的子菜单则立即换）；悬停普通项
+  // 立即收起子菜单（用户在往别的项走）。子菜单内行：只取消待收起的计时。
+  // 触屏无悬停：mouseenter 在点按时才来，随后的 click 负责切换（延时开会被
+  // click 里的 cancelTimers 取消，不会「开了又关」）
+  const onEnter = (it: ItemEntry, el: HTMLElement, inFly: boolean) => {
+    cancelTimers();
+    if (inFly) return;
+    if (it.sub) {
+      if (fly) openFly(it, el);
+      else openTimer.current = window.setTimeout(() => { openTimer.current = null; openFly(it, el); }, OPEN_DELAY_MS);
+    } else {
+      setFly(null);
+    }
+  };
+  const onLeave = () => closeFlySoon();
+
+  const onClickItem = (it: ItemEntry, el: HTMLElement) => {
+    if (it.sub) {
+      cancelTimers();
+      setFly(prev => (prev && prev.anchor === el ? null : mkFly(it, el)));
+    } else { it.onClick?.(); onClose(); }
+  };
+  const onKeyItem = (it: ItemEntry, el: HTMLElement, e: KeyboardEvent) => {
+    if (it.sub && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      cancelTimers();
+      focusFly.current = true;
+      openFly(it, el);
+    }
+  };
+  const onKeyFly = (f: Fly, e: KeyboardEvent) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault(); e.stopPropagation();
+      cancelTimers();
+      setFly(null);
+      f.anchor.focus({ preventScroll: true });
+    }
+  };
+
+  const renderEntry = (it: MenuEntry, inFly: boolean) => {
+    if (it.kind === 'divider') return <div key={it.key} className="wd-menu-sep" />;
+    if (it.kind === 'caption') return <div key={it.key} className="wd-menu-cap">{it.label}</div>;
+    if (it.kind === 'input') return (
+      <input key={it.key} className="wd-menu-input" maxLength={40}
+             placeholder={it.placeholder} aria-label={it.placeholder}
+             onClick={e => e.stopPropagation()}
+             onKeyDown={e => {
+               if (e.key === 'Enter') {
+                 const v = e.currentTarget.value.trim();
+                 if (v) { it.onSubmit(v); onClose(); }
+               }
+             }}  autoComplete="off"/>
+    );
+    const Icon = it.icon;
+    const isOpen = !!fly && fly.key === it.key;
+    return (
+      <button key={it.key} className={`wd-menu-item ${it.danger ? 'danger' : ''}`}
+              aria-haspopup={it.sub ? 'menu' : undefined} aria-expanded={it.sub ? isOpen : undefined}
+              onMouseEnter={e => onEnter(it, e.currentTarget, inFly)}
+              onMouseLeave={onLeave}
+              onClick={e => onClickItem(it, e.currentTarget)}
+              onKeyDown={e => onKeyItem(it, e.currentTarget, e)}>
+        {Icon && <Icon size={14} />}
+        <span className="wd-menu-label">{it.label}</span>
+        {it.sub ? <ChevronRight size={13} className="wd-menu-sub" />
+          : it.check ? <span className="wd-menu-check" aria-hidden="true" /> : null}
+      </button>
+    );
+  };
 
   return createPortal(
-    <div className="wd-menu" ref={ref} style={pos
+    <div className="wd-menu" ref={ref} role="menu" style={pos
       ? { left: pos.x, top: pos.y, width: MENU_W, maxHeight: `calc(100vh - ${2 * VH_PAD}px)` }
       : { visibility: 'hidden' }}>
-      {panel && (
-        <button className="wd-menu-back" onClick={() => setPanel(null)}>
-          <ChevronLeft size={13} /> {panel.title}
-        </button>
+      {items.map(it => renderEntry(it, false))}
+      {fly && flyPos && (
+        <div className="wd-menu wd-menu-fly" role="menu" ref={flyRef} aria-label={fly.title}
+             style={{ left: flyPos.left, top: flyPos.top, width: MENU_W, maxHeight: flyPos.maxH }}
+             onMouseEnter={cancelTimers} onMouseLeave={onLeave}
+             onKeyDown={e => onKeyFly(fly, e)}>
+          <div className="wd-menu-cap" aria-hidden="true">{fly.title}</div>
+          {fly.items.map(it => renderEntry(it, true))}
+        </div>
       )}
-      {shown.map(it => {
-        if (it.kind === 'divider') return <div key={it.key} className="wd-menu-sep" />;
-        if (it.kind === 'input') return (
-          <input key={it.key} className="wd-menu-input" ref={inputRef} maxLength={40}
-                 placeholder={it.placeholder}
-                 onClick={e => e.stopPropagation()}
-                 onKeyDown={e => {
-                   if (e.key === 'Enter') {
-                     const v = e.currentTarget.value.trim();
-                     if (v) { it.onSubmit(v); onClose(); }
-                   }
-                 }}  autoComplete="off"/>
-        );
-        const Icon = it.icon;
-        return (
-          <button key={it.key} className={`wd-menu-item ${it.danger ? 'danger' : ''}`}
-                  onClick={() => {
-                    if (it.sub) setPanel({ title: it.subTitle ?? it.label, items: it.sub });
-                    else { it.onClick?.(); onClose(); }
-                  }}>
-            {Icon && <Icon size={14} />}
-            <span className="wd-menu-label">{it.label}</span>
-            {it.sub ? <ChevronRight size={13} className="wd-menu-sub" />
-              : it.check ? <span className="wd-menu-check" /> : null}
-          </button>
-        );
-      })}
     </div>,
     document.body);
 }
