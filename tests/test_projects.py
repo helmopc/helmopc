@@ -518,3 +518,113 @@ async def test_move_engine_archives_follow(tmp_path):
     # 与引擎同口径：目录存在后 project_key 必须给出同一个键（否则跟迁等于搬丢）
     dest.mkdir(parents=True)
     assert _ms.project_key(dest) == new_key
+
+
+# ------------------------------- v0.9.22 突变分诊补测：move_session / delete_session 行段「由活转杀」
+# 突变窄集 reports/ci-mutation-move-0922.json 在这两段留下 15 个存活：状态码常量与
+# ok/archived/deleted 布尔没被精确断言；ENGINE.active 第二道守卫 / 目录缺失 / 搬迁异常分支 /
+# touch=False / purge 缺省 / 共享目录引用计数 / 分页 limit 下限 没有对赌。逐条补齐。
+# 白名单（tests/TEST-PLAN.md §七）：L529 rmtree(ignore_errors=True→False) 实践等价（仅在 rmtree
+# 出错时差异，无法稳定构造）；L540 上限 500→501 需 501 条消息才可区分，价值不抵成本。
+async def test_move_residual_branches(client, ws_root, monkeypatch):
+    """ENGINE.active 守卫 409（DB 无活跃行时）；任务目录缺失 400；relocate 抛 KeyError→404、
+    OSError→503；异常路径源目录不动。"""
+    import shutil
+    from types import SimpleNamespace
+
+    from helmopc_webui.api.routes import sessions as routes_sess
+    from helmopc_webui.engine import ENGINE
+
+    pid, _ = await _mk_project(client, "残余分支项目")
+    sid = (await client.post("/api/sessions", json={"title": "残余分支任务"})).json()["session"]["id"]
+    # 引擎活跃表有本会话、DB 无 running/queued 行 → 第二道守卫 409（目录原地）
+    monkeypatch.setattr(ENGINE, "active", {999_999: SimpleNamespace(session_id=sid)})
+    r = await _move(client, sid, pid)
+    assert r.status_code == 409, r.text
+    assert "运行" in r.text
+    monkeypatch.undo()
+    assert ws_of(sid) == ws_root / sid
+    # 任务目录缺失 → 400
+    shutil.rmtree(ws_of(sid))
+    r = await _move(client, sid, pid)
+    assert r.status_code == 400 and "目录不存在" in r.text
+    # relocate_session_dir：KeyError → 404；OSError → 503
+    sid2 = (await client.post("/api/sessions", json={"title": "搬迁异常任务"})).json()["session"]["id"]
+
+    def _boom_key(*_a, **_k):
+        raise KeyError("目标槽位不存在")
+
+    def _boom_os(*_a, **_k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(routes_sess.ws_mod, "relocate_session_dir", _boom_key)
+    r = await _move(client, sid2, pid)
+    assert r.status_code == 404, r.text
+    monkeypatch.setattr(routes_sess.ws_mod, "relocate_session_dir", _boom_os)
+    r = await _move(client, sid2, pid)
+    assert r.status_code == 503 and "目录迁移失败" in r.text
+    assert ws_of(sid2).is_dir(), "搬迁异常路径不得动源目录"
+
+
+async def test_move_response_shape_and_session_untouched(client, ws_root):
+    """move 响应形状（ok / session / project_id / workspace / inputs_merged）；换容器不触碰
+    会话自身 updated_at（touch=False：任务活动序不变，父项目另被顶起）。"""
+    pid, _ = await _mk_project(client, "响应形状项目")
+    sid = (await client.post("/api/sessions", json={"title": "响应形状任务"})).json()["session"]["id"]
+    with db_mod.conn() as c:
+        c.execute("UPDATE sessions SET updated_at='2000-01-01T00:00:00+00:00' WHERE id=?", (sid,))
+    r = await _move(client, sid, pid)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["ok"] is True
+    assert d["session"]["id"] == sid and d["project_id"] == pid
+    assert d["workspace"] == str(ws_of(sid)) and Path(d["workspace"]).parent == ws_root / pid / "tasks"
+    assert d["inputs_merged"] == 0
+    with db_mod.conn() as c:
+        assert db_mod.get_session(c, sid)["updated_at"] == "2000-01-01T00:00:00+00:00", \
+            "移动不得触碰会话自身 updated_at（touch=False）"
+
+
+async def test_delete_default_archive_purge_guard_and_shared_dir(client, ws_root, monkeypatch):
+    """DELETE 缺省 purge=False → 归档（ok / archived、目录保留）；purge 遇引擎活跃表 → 409；
+    共享目录（项目行仍指向该目录）只删 DB 行不 rmtree；purge 响应 ok / deleted。"""
+    from types import SimpleNamespace
+
+    from helmopc_webui.engine import ENGINE
+
+    sid = (await client.post("/api/sessions", json={"title": "归档缺省任务"})).json()["session"]["id"]
+    r = await client.delete(f"/api/sessions/{sid}")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["ok"] is True and d["archived"] == sid
+    with db_mod.conn() as c:
+        assert db_mod.get_session(c, sid)["status"] == "archived"
+    assert ws_of(sid).is_dir(), "缺省 DELETE 是归档，目录必须保留"
+    # purge 遇引擎活跃表有本会话（DB 无活跃行）→ 409
+    monkeypatch.setattr(ENGINE, "active", {999_999: SimpleNamespace(session_id=sid)})
+    r = await client.delete(f"/api/sessions/{sid}?purge=true")
+    assert r.status_code == 409, r.text
+    monkeypatch.undo()
+    # 共享目录：项目首任务目录即项目根（项目行指着）→ purge 只删 DB 行
+    owner = (await client.post("/api/sessions", json={"title": "共享目录项目"})).json()["session"]["id"]
+    await client.post(f"/api/sessions/{owner}/promote")
+    assert ws_of(owner) == ws_root / owner
+    r = await client.delete(f"/api/sessions/{owner}?purge=true")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["ok"] is True and d["deleted"] == owner
+    with db_mod.conn() as c:
+        assert db_mod.get_session(c, owner) is None
+    assert (ws_root / owner).is_dir(), "共享目录（项目行仍指向）不得 rmtree"
+
+
+async def test_messages_page_limit_floor(client, ws_root):
+    """messages/page 的 limit 下限 max(1, …)：limit=0 仍返回最新 1 条。"""
+    from tests.conftest import wait_turn
+    sid = (await client.post("/api/sessions", json={"title": "分页下限"})).json()["session"]["id"]
+    for txt in ("第一轮", "第二轮"):
+        r = await client.post(f"/api/sessions/{sid}/messages", json={"text": txt})
+        await wait_turn(client, sid, r.json()["turn"]["id"], timeout_s=30)
+    d = (await client.get(f"/api/sessions/{sid}/messages/page?before_id=1000000&limit=0")).json()
+    assert len(d["messages"]) == 1, d
+    assert d["messages"][0]["role"] == "assistant" and d["earlier"] >= 1
