@@ -131,6 +131,7 @@ EXPECTED = [
     ("/api/sessions/{sid}/messages/page", "get"),
     ("/api/sessions/{sid}/messages/{mid}/sources", "get"),
     ("/api/sessions/{sid}/models", "get"),
+    ("/api/sessions/{sid}/move", "post"),          # v0.9.22 任务换容器（移入项目/移出）
     ("/api/sessions/{sid}/plan", "get"),
     ("/api/sessions/{sid}/plan/decide", "post"),
     ("/api/sessions/{sid}/promote", "post"),
