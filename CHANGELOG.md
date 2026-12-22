@@ -10,10 +10,6 @@
 
 ## [Unreleased]
 
-### Fixed
-- **侧栏「最近」时间线：项目组随子任务最新动作落位，收尾后不再回落**（用户 12-22「项目里的 task 运行时带着项目在列表前置，停止后项目回到原来的排序——整个排序应该是最近运行的在前面」）。根因在前端：项目行排序键只看 `projects.updated_at`，而 projects store 只在侧栏挂载 / 项目 CRUD 时加载（不随 10s 会话轮询与 turn 收尾刷新）——运行中靠 `kidsRunning` 置顶，收尾后置顶解除即回落到页面加载时的陈旧时间戳（刷新页面才正确，后端排队 / 收尾两处触碰链一直完好）。修：项目行排序键 = max(项目自身, 子任务 `updated_at`)，子任务时间戳随 sessions 刷新（排队 / 收尾 / 20s 活动心跳），与刷新后的服务端排序一致；归档列表同尺。真实浏览器对赌 `tests/e2e_ui/test_browser_project_order.py`（子任务收尾后项目组上移 / 独立任务再动后回到项目之上——双向成立，修法不是「项目恒在上」；修前红：项目 idx=1 排在独立任务之下）。
-- **定时唤醒轮不再顶起父项目**（与 v0.9.15「定时任务不置顶」同尺）：`no_bump_wake` 会话的唤醒轮此前不触碰会话 `updated_at`，却无条件触碰父项目 `projects.updated_at`（排队 / 收尾两处）——刷新页面后项目组跳到最上。修：两处项目触碰同受 `no_bump` 门控；同会话的用户手动消息照常顶起。对赌 `tests/test_projects.py::test_project_not_touched_on_no_bump_wake_turn`。
-
 ## [0.9.22] - 2026-12-22
 
 ### Added
@@ -21,6 +17,12 @@
 
 ### Changed
 - **行菜单二级子菜单改悬停展开**（用户 12-22「得点一下才能显示子菜单，希望鼠标移上去就显示」）：「移动到…」悬停即展开（110ms 延时防划过误开、离开 240ms 延时收起防斜穿闪关），贴父项右侧、越界左翻、贴底收高；键盘 `→` 展开并聚焦子菜单首项、`←` 收起回父项；触屏点按切换。真实浏览器对赌 `tests/e2e_ui/test_browser_move_to_project.py`（悬停展开 / 移入项目组 / 移出 / 悬停普通项收起 / 键盘 / 控制台零 error）。
+
+### Fixed
+- **侧栏「最近」时间线：项目组随子任务最新动作落位，收尾后不再回落**（用户 12-22「项目里的 task 运行时带着项目在列表前置，停止后项目回到原来的排序——整个排序应该是最近运行的在前面」）。根因在前端：项目行排序键只看 `projects.updated_at`，而 projects store 只在侧栏挂载 / 项目 CRUD 时加载（不随 10s 会话轮询与 turn 收尾刷新）——运行中靠 `kidsRunning` 置顶，收尾后置顶解除即回落到页面加载时的陈旧时间戳（刷新页面才正确，后端排队 / 收尾两处触碰链一直完好）。修：项目行排序键 = max(项目自身, 子任务 `updated_at`)，子任务时间戳随 sessions 刷新（排队 / 收尾 / 20s 活动心跳），与刷新后的服务端排序一致；归档列表同尺。真实浏览器对赌 `tests/e2e_ui/test_browser_project_order.py`（子任务收尾后项目组上移 / 独立任务再动后回到项目之上——双向成立，修法不是「项目恒在上」；修前红：项目 idx=1 排在独立任务之下）。
+- **定时唤醒轮不再顶起父项目**（与 v0.9.15「定时任务不置顶」同尺）：`no_bump_wake` 会话的唤醒轮此前不触碰会话 `updated_at`，却无条件触碰父项目 `projects.updated_at`（排队 / 收尾两处）——刷新页面后项目组跳到最上。修：两处项目触碰同受 `no_bump` 门控；同会话的用户手动消息照常顶起。对赌 `tests/test_projects.py::test_project_not_touched_on_no_bump_wake_turn`。
+- **任务页工具栏折行 CLS 根治**（本版首个 release 提交的 CI webui 作业偶发红：`test_tasks_loading_placeholder_matches_first_data_row` 占位首行与数据态首行 y 差 38px，同一代码前一提交该用例通过——共享大库上的 flaky）。机制（390px 视口，探针实证）：`.admin-toolbar` 是 flex-wrap 容器，①汇总文案「N 个任务 · M 轮 · … · K 个在跑」长度随库规模变 → 占位态短、数据态长 → 工具栏多一行（旧构建 +50px）；②筛选 select 宽度 = 最长选项文案，项目 / 分类列表异步到达时被长标题撑宽 → 移动端首屏 CLS 0.175。修：`.tasks-totals` 桌面 nowrap 可缩省略号、≤600px 独占一行；`.tasks-toolbar select` 固定 140px（下拉列表仍显示全文）。对赌：用例在占位态注入超长汇总文案断言首行位置不变。
+- **行菜单两处缺陷**（由 move 用例本地 5/5 确定性红抓出）：①子菜单第二次悬停不重开——`[anchor, onClose]` effect 的 cleanup 调 `cancelTimers()`，父组件任意重渲染换 `onClose` 身份即把刚排的 110ms「待开」计时杀掉（计时序列实证 `SET240→CLEAR240→SET110→CLEAR110`、其间无鼠标事件）→ 改为只在卸载时清计时；②菜单点击沿 React 树冒泡到锚点行——点「改名 / 置顶 / 移动到…」同时触发行 onClick 打开该会话（项目行则切换折叠 / 双击进改名），与 `POST /move` 搬目录并发时 `GET skill-suggest` 读到「DB 旧路径、目录已搬走」404 → 面板根 `onClick` / `onDoubleClick` stopPropagation。
 
 ## [0.9.21] - 2026-12-22
 
