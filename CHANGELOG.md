@@ -10,6 +10,8 @@
 
 ## [Unreleased]
 
+## [0.9.22] - 2026-12-22
+
 ### Added
 - **任务移动到已有项目**（用户 12-22「任务无法移动到已有项目里」）：行菜单「移动到…」新增「项目」分组——移入已有项目 / 移出为独立任务 / 新建项目并移入。后端新端点 `POST /api/sessions/{sid}/move`（此前 `PATCH` 带 `project_id` 一律 400）：任务目录整体迁到 `<目标项目根|绑定仓>/tasks/<NN>-<slug>/`（或独立 `workspace/<sid>/`），DB 行随后更新、任务级 settings/宪法重渲染（`$HELMOPC_INPUTS` / `HELMOPC_PROJECT_ROOT` 随新归属），任务自带 `inputs/` 并进项目共享输入（同名按 `-N` 改名），claude 转录目录与 loadn 项目域记忆按 cwd 跟迁。守卫：目标项目须存在且 active 且当前用户可见（404）、有 turn 排队/运行 409、项目首任务（目录即项目根）不能移出 400、已在目标 400。对赌 `tests/test_projects.py` +4（移入 / 项目间与移出 / 守卫 / 档案跟迁），突变映射登记。
 
