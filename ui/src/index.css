@@ -891,6 +891,15 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
    .org-main 被 min-height:0 压扁，员工卡溢出与下方召集面板重叠）——超出应出滚动条。 */
 .admin-body > * { flex-shrink: 0; }
 .admin-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+/* 任务页汇总行：文案长度随库规模/在跑数变（N 个任务 · M 轮 · … tok · $ · 大小 · K 个在跑），
+   在 flex-wrap 工具栏里行数随文案变 → 数据到达时表格整体下移一行（38px CLS；CI webui
+   test_tasks_loading_placeholder_matches_first_data_row 在共享大库上偶发红的机制）。
+   桌面：不折行、可缩省略号；≤600px：独占一行（行数与数据无关，见下方媒体查询）。 */
+.tasks-totals { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 工具栏 select 宽度不得随选项文案变：项目/分类列表异步到达时 select 被最长标题撑宽
+   （生产标题可到 80 字）→ 工具栏折行数变（移动端首屏 CLS 0.175 实证，390px 下 +38px）。
+   固定宽度，下拉列表本身仍显示全文。 */
+.tasks-toolbar select { width: 140px; min-width: 0; }
 /* 定时列表三件套：搜索框吃剩余宽 + 列头排序钮（T7） */
 .admin-toolbar .admin-search { flex: 1; min-width: 160px; max-width: 320px; }
 .th-sort { margin-left: 4px; padding: 0 2px; font-size: var(--fs-xs); opacity: .45; }
@@ -1367,6 +1376,7 @@ button.attach-chip:hover { border-color: color-mix(in srgb, var(--accent) 40%, v
 
   /* 管理页紧凑化 */
   .admin-page { padding: 12px 14px 16px; }
+  .tasks-totals { flex-basis: 100%; margin-left: 0; }   /* 汇总独占一行：行数与数据无关 */
   .setting-k { width: auto; min-width: 72px; }
   .setting-row input { min-width: 150px; }
   .tool-kv { grid-template-columns: 88px 1fr; }

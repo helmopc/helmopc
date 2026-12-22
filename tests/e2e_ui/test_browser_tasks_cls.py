@@ -105,6 +105,16 @@ async def test_tasks_loading_placeholder_matches_first_data_row(server_url, clie
                 assert "加载中" in await page.inner_text(".tasks-table tbody td[colspan]")
                 ph = await page.evaluate(_ROW_RECT, ".tasks-table tbody tr")
                 ph_wrap = await page.evaluate(_ROW_RECT, ".tasks-table-wrap")
+                # 机制对赌（CI 2026-12-22 偶发红，31ebe74 webui 作业）：汇总文案长度随库规模/
+                # 在跑数变（共享大库「N 个任务 · M 轮 · … · K 个在跑」），在 flex-wrap 工具栏里
+                # 曾把表格整体顶下一行（38px）——占位态文案短、数据态文案长即复现。
+                # 本地小库文案短永不复现，故注入超长汇总文案钉住机制：首行位置不得变。
+                await page.evaluate(
+                    "document.querySelector('.tasks-totals').textContent = "
+                    "'12345 个任务 · 67890 轮 · 12.3M tok · $123.45 · 4.5 GB · 3 个在跑'")
+                ph_long = await page.evaluate(_ROW_RECT, ".tasks-table tbody tr")
+                assert abs(ph_long["y"] - ph["y"]) <= 2, \
+                    f"汇总文案变长不得移动表格首行（工具栏折行 CLS）：短 {ph} 长 {ph_long}"
                 release.set()
                 await page.wait_for_selector(".tasks-table tbody tr .tt-title")
                 # 越过 300ms 去抖窗口再量：数据态必须稳定（未修复构建会在此再次

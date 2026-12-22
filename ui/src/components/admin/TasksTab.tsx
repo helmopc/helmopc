@@ -148,7 +148,7 @@ export default function TasksTab() {
 
   return (
     <div className="admin-body">
-      <div className="admin-toolbar">
+      <div className="admin-toolbar tasks-toolbar">
         <input value={q} placeholder="搜索标题/项目…" maxLength={80}
                onChange={e => setQ(e.target.value)} style={{ width: 180 }}  autoComplete="off"/>
         <select value={status} onChange={e => setStatus(e.target.value)} autoComplete="off">
@@ -169,7 +169,10 @@ export default function TasksTab() {
           <option value="">全部引擎</option>
           {engines.map(e => <option key={e} value={e}>{e}</option>)}
         </select>
-        <span className="muted" style={{ marginLeft: 'auto' }}>
+        {/* 汇总行数不得随数据变：文案长度随库规模/在跑数变，在 flex-wrap 工具栏里会把表格
+            整体顶下一行（38px CLS；CI webui test_tasks_loading_placeholder_matches_first_data_row
+            偶发红的机制）。.tasks-totals 桌面 nowrap 可缩省略、≤600px 独占一行。 */}
+        <span className="muted tasks-totals" title="当前筛选下的任务数 / 轮数 / token / 费用 / 磁盘占用">
           {totals.n} 个任务 · {totals.turns} 轮 · {fmtTokensShort(totals.tokens)} tok
           · ${totals.cost.toFixed(2)} · {fmtBytes(totals.size)}
           {totals.running > 0 && ` · ${totals.running} 个在跑`}
