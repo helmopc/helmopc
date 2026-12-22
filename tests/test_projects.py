@@ -323,6 +323,42 @@ async def test_project_touch_on_subtask_queue_and_finish(client, ws_root):
     assert t2 > t1, "子任务完成必须再次 bump（最近完成的组排最上）"
 
 
+async def test_project_not_touched_on_no_bump_wake_turn(client, ws_root):
+    """对赌（2026-12-22）：定时唤醒轮（文本前缀【定时唤醒 + 会话 no_bump_wake=1）
+    不顶起父项目——与会话同受 no_bump 门控。此前排队/收尾两处无条件触碰
+    projects.updated_at：会话不置顶、项目却被顶起，刷新页面后项目组跳到最上，
+    违背「定时任务不置顶」（v0.9.15 用户 12-21）。同会话的用户手动消息照常顶起。"""
+    pid, _ = await _mk_project(client, "不置顶项目")
+    kid = await _mk_subtask(client, pid, "唤醒子任务")
+    r = await client.patch(f"/api/sessions/{kid}", json={"no_bump_wake": 1})
+    assert r.status_code == 200, r.text
+    with db_mod.conn() as c:
+        c.execute("UPDATE projects SET updated_at='2000-01-01T00:00:00+00:00'"
+                  " WHERE id=?", (pid,))
+        t0 = db_mod.get_project(c, pid)["updated_at"]
+        s0 = db_mod.get_session(c, kid)["updated_at"]
+    from tests.conftest import wait_turn
+
+    r = await client.post(f"/api/sessions/{kid}/messages",
+                          json={"text": "【定时唤醒 #1】巡检一轮"})
+    assert r.status_code == 200, r.text
+    await wait_turn(client, kid, r.json()["turn"]["id"], timeout_s=30)
+    with db_mod.conn() as c:
+        s1 = db_mod.get_session(c, kid)["updated_at"]
+        t1 = db_mod.get_project(c, pid)["updated_at"]
+    assert s1 == s0, "前提失效：no_bump_wake 会话的唤醒轮不该触碰会话（门没生效）"
+    assert t1 == t0, "定时唤醒轮不得顶起父项目（与 no_bump_wake 会话语义同尺）"
+
+    # 用户手动消息（非唤醒前缀）照常顶起：会话与父项目都被触碰（秒粒度下保序）
+    await asyncio.sleep(1.1)
+    r = await client.post(f"/api/sessions/{kid}/messages", json={"text": "手动再跑一步"})
+    assert r.status_code == 200, r.text
+    await wait_turn(client, kid, r.json()["turn"]["id"], timeout_s=30)
+    with db_mod.conn() as c:
+        assert db_mod.get_session(c, kid)["updated_at"] > s1
+        assert db_mod.get_project(c, pid)["updated_at"] > t1, "手动消息必须顶起父项目"
+
+
 # ------------------------------------------- v0.9.22 移动到项目：任务换容器
 async def _move(client, sid, pid=None):
     body = {"project_id": pid} if pid else {}

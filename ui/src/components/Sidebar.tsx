@@ -34,12 +34,30 @@ type TopRow =
       active_turn?: { status: string } | null } }
   | { kind: 'project'; p: ProjectInfo };
 const rowBucket = (r: TopRow): RowBucket => r.kind === 'session' ? bucketOf(r.s) : bucketOf(r.p);
-const rowTs = (r: TopRow) => r.kind === 'session'
+/** 子任务最新活动时刻（project_id → ms）：项目行排序键的数据源之一。
+ *  projects store 只在侧栏挂载/项目 CRUD 时刷新（loadProjects 不随 10s 会话轮询
+ *  / turn 收尾），而列表排序随 sessions 刷新——项目行只看 p.updated_at 会停在页面
+ *  加载时的快照：子任务跑完、前端 kidsRunning 置顶解除后回落到陈旧时间 = 「回原位」
+ *  （2026-12-22 用户报障：项目里的 task 运行时带着项目前置，停止后项目回到原位；
+ *  刷新页面才对——后端在子任务排队/收尾触碰 projects.updated_at）。子任务
+ *  updated_at（排队/收尾/20s 活动心跳都触碰）与 projects.updated_at 同源语义，
+ *  项目行取 max(自身, 子任务) 即与刷新后的服务端排序一致。 */
+const childTsByProject = (sessions: { project_id?: string | null; updated_at: string }[]) => {
+  const m = new Map<string, number>();
+  for (const s of sessions) {
+    if (!s.project_id) continue;
+    const t = new Date(s.updated_at).getTime();
+    if (t > (m.get(s.project_id) ?? 0)) m.set(s.project_id, t);
+  }
+  return m;
+};
+const rowTsOf = (childTs: Map<string, number>) => (r: TopRow) => r.kind === 'session'
   ? new Date(r.s.updated_at).getTime()
-  : new Date(r.p.updated_at ?? 0).getTime();
+  : Math.max(new Date(r.p.updated_at ?? 0).getTime(), childTs.get(r.p.id) ?? 0);
 /** 排序键：在跑任务恒置顶（含跑着子任务的项目组——活跃优先于最近完成，
- *  长跑任务期间 updated_at 不动也不被后来完成的旧任务压下去） */
-const mkRowOrder = (kidsRunning: Set<string>) => (a: TopRow, b: TopRow) => {
+ *  长跑任务期间 updated_at 不动也不被后来完成的旧任务压下去）；其余按最近动作
+ *  倒序，项目组跟随其子任务的最新动作落位、收尾后不回落。 */
+const mkRowOrder = (kidsRunning: Set<string>, rowTs: (r: TopRow) => number) => (a: TopRow, b: TopRow) => {
   const run = (r: TopRow) => r.kind === 'session'
     ? r.s.active_turn?.status === 'running'
     : kidsRunning.has(r.p.id);
@@ -169,10 +187,11 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive, beforeLeav
     activeSessions
       .filter(s => s.project_id && s.active_turn?.status === 'running')
       .map(s => s.project_id!));
+  const rowTs = rowTsOf(childTsByProject(sessions));   // 项目组随子任务最新动作落位
   const topRows: TopRow[] = [
     ...topSessions.map(s => ({ kind: 'session', s }) as TopRow),
     ...activeProjects.map(p => ({ kind: 'project', p }) as TopRow),
-  ].sort(mkRowOrder(kidsRunning));
+  ].sort(mkRowOrder(kidsRunning, rowTs));
   const rowsIn = (rows: TopRow[], b: RowBucket) => rows.filter(r => rowBucket(r) === b);
 
   // 归档：独立任务平铺；归档项目成组（子任务收进组里不重复平铺）
@@ -198,7 +217,7 @@ export default function Sidebar({ onNew, onAdmin, onNav, adminActive, beforeLeav
     ...activeSessions.filter(s => !s.project_id)
       .map(s => ({ kind: 'session', s }) as TopRow),
     ...activeProjects.map(p => ({ kind: 'project', p }) as TopRow),
-  ].sort(mkRowOrder(kidsRunning));
+  ].sort(mkRowOrder(kidsRunning, rowTs));
   const cat = categories.find(c => `cat:${c.id}` === activeSpace);
   const spaceRows: TopRow[] = activeSpace === 'archive' ? archivedTop
     : activeSpace === 'pinned' ? rowsIn(topRows, 'pinned')

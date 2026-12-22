@@ -861,12 +861,15 @@ class Engine:
                 db_mod.kv_set(c, f"planq:{sid}",
                               json.dumps(pq, ensure_ascii=False))
             # v0.9.15「定时唤醒不置顶」：平台唤醒投递（文本以【定时唤醒 开头）且会话开了开关 → 排队不触碰
-            if not _no_bump_turn(qsess, text):
+            _nb = _no_bump_turn(qsess, text)
+            if not _nb:
                 db_mod.update_session(c, sid)
             # 任务列表批：子任务排队也顶起父项目组（左侧项目组按最近活动
             # 序——此前子任务排队/完成都不碰 projects.updated_at，组在执行
-            # 中靠前端 kidsRunning 置顶、完成后回落创建序=「回到原位」bug）
-            if qsess["project_id"]:
+            # 中靠前端 kidsRunning 置顶、完成后回落创建序=「回到原位」bug）。
+            # 与会话同受 no_bump 门控：定时唤醒轮会话不置顶，父项目也不能被
+            # 顶起（否则刷新页面后项目组跳到最上，违背「定时任务不置顶」）
+            if qsess["project_id"] and not _nb:
                 db_mod.update_project(c, qsess["project_id"])
             # 自动标题：标记在（未显式命名/未手动改名/尚未成功过）→ 后台生成
             # （通道可用性单点在 titlegen.available()：具体模型名看 api_key，
@@ -1888,8 +1891,9 @@ class Engine:
                 **({} if fast_failed else {"session_fresh": 0,
                                            "claude_session_id": res.session_id or sess["claude_session_id"]}))
             # 任务列表批：子任务完成→父项目 updated_at 跟随（项目组按完成
-            # 序落位，最近完成的排最上，不再回落创建序）
-            if sess["project_id"]:
+            # 序落位，最近完成的排最上，不再回落创建序）。同受 no_bump 门控
+            # （定时唤醒轮收尾不触碰会话，也不触碰父项目——与排队处同尺）
+            if sess["project_id"] and not getattr(at, "no_bump", False):
                 db_mod.update_project(c, sess["project_id"])
 
         # ---- 反问闭环（GC-3）：【等待用户裁决】行首标记 → 暂停本会话定时
