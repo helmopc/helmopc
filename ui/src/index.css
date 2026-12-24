@@ -960,6 +960,8 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .mcp-table .chip { padding: 2px 9px; font-size: var(--fs-xs); margin-left: 6px; }   /* cursor 见下方 AC-5.7 收窄规则 */
 .mcp-table .chip.mcp { color: var(--accent2); }
 .mcp-table .chip.warn { color: var(--yellow); }
+.mcp-table .mcp-desc-cell { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 说明列（v0.9.24）：全文在 title */
+.mcp-desc-missing { color: var(--yellow); }   /* ⚠ 缺说明/备注/分类 */
 .mcp-table tr.clickable { cursor: pointer; }
 .mcp-table tr.clickable:hover td { background: var(--bg3); }
 .mono-cell.dim { color: var(--text-dim); }

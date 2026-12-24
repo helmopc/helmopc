@@ -184,13 +184,16 @@ def vault_put_entry(body: dict):
         raise HTTPException(400, "platform 非法")
     fields = {}
     for f in ("username", "email", "phone", "twofa", "status", "notes",
-              "password", "recovery"):
+              "category", "password", "recovery"):
         v = body.get(f)
         if v is not None and str(v).strip():
             fields[f] = str(v).strip()
     if not fields:
         raise HTTPException(400, "没有可写字段")
-    vault_mod.put(platform, **fields)
+    try:
+        vault_mod.put(platform, **fields)
+    except ValueError as e:                 # 备注门（notes/category 必填）人话 400
+        raise HTTPException(400, str(e)) from e
     audit("vault", {"action": "entry_write", "platform": platform,
                     "fields": sorted(fields)})
     return {"ok": True, "platform": platform}

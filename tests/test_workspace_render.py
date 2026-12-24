@@ -51,4 +51,72 @@ def test_constitution_has_planning_discipline():
         assert must in tmpl, f"宪法缺规划纪律要素: {must}"
     assert set(re.findall(r"\{\{([A-Z_]+)\}\}", tmpl)) == {
         "TITLE", "SESSION_ID", "PROFILE_NAME", "EXEC_ENV", "SKILLS_LIST",
-        "SKILLS_UNMOUNTED", "FETCH_PAGE", "PROFILE_MD"}
+        "SKILLS_UNMOUNTED", "FETCH_PAGE", "PROFILE_MD", "MCP_CATALOG", "VAULT_CATALOG"}
+    # v0.9.24 资源对号入座：保险库/MCP 两段占位在位且写入指引带 notes/category/purpose
+    for must in ("{{MCP_CATALOG}}", "{{VAULT_CATALOG}}", "--set notes=用途 --set category=分类",
+                 "--purpose \"要做什么\""):
+        assert must in tmpl, must
+
+
+def test_render_claude_md_resource_catalogs(monkeypatch):
+    """v0.9.24「凭据/MCP 乱调」批：宪法注入 MCP server 级说明（config 三键 + 平台注入说明，
+    无说明标 ⚠）与保险库清单（按分类分组 + 备注首句；缺 meta 单独成组标 ⚠；不含密码）。"""
+    from types import SimpleNamespace
+
+    from helmopc_webui import workspace as ws_mod
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.security import vault as vault_mod
+    monkeypatch.setattr(CONFIG.mcp, "servers", {
+        "sandbox": {"type": "http", "url": "http://127.0.0.1:21111/mcp",
+                    "description": "外置资源容器：浏览器/OCR 桥接", "do_not_use": "读宿主机文件"},
+        "bare": {"type": "stdio", "command": "uvx", "args": ["x"]}})   # 旧库：无 description
+    monkeypatch.setattr(CONFIG.resources, "cdp_url", "")
+    monkeypatch.setattr(CONFIG.security, "lsp_enabled", False)
+    monkeypatch.setattr(CONFIG.security, "codemode_enabled", False)
+    monkeypatch.setattr(vault_mod, "list_platforms", lambda: [
+        {"platform": "google", "username": "a@x.com", "email": "", "phone": "", "twofa": "",
+         "status": "", "notes": "团队 Gmail 主号，登录 Google 服务用", "category": "邮箱",
+         "has_password": True, "has_recovery": False, "missing_meta": [], "updated_at": "t"},
+        {"platform": "glm", "username": "", "email": "", "phone": "", "twofa": "", "status": "",
+         "notes": "团队共用 GLM 开放平台 Key，仅限 r search", "category": "模型",
+         "has_password": True, "has_recovery": False, "missing_meta": [], "updated_at": "t"},
+        {"platform": "edgeone1", "username": "e1", "email": "", "phone": "", "twofa": "", "status": "",
+         "notes": "", "category": "", "has_password": True, "has_recovery": False,
+         "missing_meta": ["notes", "category"], "updated_at": "t"},
+    ])
+    out = ws_mod.render_claude_md(
+        "s1", "t", SimpleNamespace(name="assistant", render_context=lambda: "ctx"), [])
+    assert "{{MCP_CATALOG}}" not in out and "{{VAULT_CATALOG}}" not in out
+    # MCP 段：说明/不要用于来自 config；无 description 的标「无说明」
+    assert "`mcp__sandbox__*`：外置资源容器：浏览器/OCR 桥接；**不要用于**：读宿主机文件" in out
+    assert "`mcp__bare__*`：（**无说明**" in out
+    assert "mcp__browser__" not in out                        # cdp_url 关 → 不注入
+    # 保险库段：按分类分组、带用户名与备注首句、缺 meta 单独成组标 ⚠、不含 password 字段名
+    assert "- 邮箱：`google`（a@x.com）：团队 Gmail 主号，登录 Google 服务用" in out
+    glm_line = next(l for l in out.splitlines() if l.startswith("- 模型：`glm`"))
+    assert glm_line.endswith("…") and "团队共用 GLM 开放平台 Key" in glm_line   # 备注首句截 28 字
+    assert "⚠ 缺备注/分类" in out and "`edgeone1`（e1）（⚠缺notes/category）" in out
+    assert "不要按名字猜" in out and '--field password --purpose' in out
+    assert "has_password" not in out and "missing_meta" not in out
+
+
+def test_write_mcp_json_strips_meta(tmp_path, monkeypatch):
+    """落 .mcp.json 剥离说明三键（标准格式不认）；哈希锁只看 command/args，与说明无关。"""
+    import json as _json
+
+    from helmopc_webui import workspace as ws_mod
+    from helmopc_webui.config import CONFIG
+    monkeypatch.setattr(CONFIG.mcp, "servers", {
+        "ctx7": {"type": "stdio", "command": "uvx", "args": ["mcp"], "description": "文档检索",
+                 "when_to_use": "查库文档", "do_not_use": "跑代码"}})
+    monkeypatch.setattr(CONFIG.resources, "cdp_url", "")
+    monkeypatch.setattr(CONFIG.security, "lsp_enabled", False)
+    monkeypatch.setattr(CONFIG.security, "codemode_enabled", False)
+    ws_mod.write_mcp_json(tmp_path, None)
+    spec = _json.loads((tmp_path / ".mcp.json").read_text())["mcpServers"]["ctx7"]
+    assert spec == {"type": "stdio", "command": "uvx", "args": ["mcp"]}
+    # 会话级覆盖带 meta 同样剥离；禁用哨兵剔除
+    ws_mod.write_mcp_json(tmp_path, {"ctx7": False,
+                                     "own": {"type": "http", "url": "http://x/mcp", "description": "会话级"}})
+    d = _json.loads((tmp_path / ".mcp.json").read_text())["mcpServers"]
+    assert set(d) == {"own"} and d["own"] == {"type": "http", "url": "http://x/mcp"}

@@ -171,10 +171,17 @@ async def test_account_roundtrip_e2e(server_url, _sid, monkeypatch, request):
     from helmopc_webui.security import vault as vault_mod
     request.addfinalizer(lambda: vault_mod.delete(plat))
 
+    # ⓪ 备注门先于审批门（v0.9.24）：缺 notes/category 直接拒，不让用户白批一次
+    p0 = subprocess.run(
+        [sys.executable, "-m", "helmopc_webui", "r", "account",
+         "--platform", plat, "--set", "password=old1"],
+        capture_output=True, text=True, timeout=60, env=env)
+    assert p0.returncode == 2 and "缺少备注" in p0.stderr and "--request-approval" not in p0.stderr
+    META = ["--set", "notes=审批接线 e2e 测试条目，仅单测用", "--set", "category=运维"]
     # ① 无码被拦（子进程 config 无测试 yaml → approval_enforce 默认 enforce）
     p = subprocess.run(
         [sys.executable, "-m", "helmopc_webui", "r", "account",
-         "--platform", plat, "--set", "password=old1"],
+         "--platform", plat, "--set", "password=old1", *META],
         capture_output=True, text=True, timeout=60, env=env)
     assert p.returncode == 2
     assert "--request-approval" in p.stderr
@@ -188,7 +195,7 @@ async def test_account_roundtrip_e2e(server_url, _sid, monkeypatch, request):
     # ③ --confirm 写入
     p2 = subprocess.run(
         [sys.executable, "-m", "helmopc_webui", "r", "account",
-         "--platform", plat, "--set", "password=new9",
+         "--platform", plat, "--set", "password=new9", *META,
          "--confirm", d["code"]],
         capture_output=True, text=True, timeout=60, env=env)
     assert p2.returncode == 0, p2.stderr

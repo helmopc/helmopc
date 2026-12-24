@@ -268,13 +268,19 @@ def _build_r_parser(sub) -> None:
     p.add_argument("--pageurl", default="", help="reCAPTCHA 所在页 URL")
     p.add_argument("--timeout", type=float, default=180.0)
 
-    p = rsub.add_parser("account", help="账号保险库：平台账号凭证单一真源")
-    p.add_argument("--list", action="store_true", help="列出全部账号（密码打码）")
+    p = rsub.add_parser("account", help="账号保险库：平台账号凭证单一真源（写入必带备注+分类）")
+    p.add_argument("--list", action="store_true", help="列出全部账号（密码打码；带分类/备注首句，⚠=缺备注或分类）")
+    p.add_argument("--wide", action="store_true", help="配合 --list：备注全文不截断")
+    p.add_argument("--audit", action="store_true", help="只列缺备注/分类的条目与补写命令（只读）")
     p.add_argument("--platform", default="", help="平台名（如 google / hubspot）")
     p.add_argument("--field", default="",
                    help="取单字段明文（password/recovery/username/...），供脚本 $(...) 取用")
+    p.add_argument("--purpose", default="",
+                   help="配合 --field：写明取用目的（进审计；stderr 回显该条分类/备注供会话自证选对了）")
     p.add_argument("--set", action="append", default=[],
-                   metavar="K=V", help="写入字段（可多次，如 --set password=x --set email=y@z）")
+                   metavar="K=V",
+                   help="写入字段（可多次，如 --set password=x --set notes=用途≥8字 --set category=邮箱）；"
+                        "新条目 notes/category 必填，存量缺的条目更新时必须补齐")
     p.add_argument("--del", dest="delete", action="store_true", help="删除该平台条目")
     p.add_argument("--reveal", action="store_true", help="全量视图（密码明文，慎在会话记录留痕）")
     # 审批 flag 经 _add_approval_args 注入（--set 走 account_write、
@@ -766,30 +772,63 @@ async def _run_r(args) -> int:
                 return gate
             print("已删除" if vault.delete(args.platform) else "条目不存在")
             return 0 if vault.get(args.platform) is None else 1
-        if args.list or not args.platform:
+        if args.audit or args.list or not args.platform:
+            if args.audit:
+                rows = vault.audit_missing()
+                if not rows:
+                    print(f"✓ 全部条目都有备注（≥{vault.NOTES_MIN} 字）与分类")
+                    return 0
+                print(f"{len(rows)} 条缺备注/分类（用途不能编，由人补写）：")
+                for r in rows:
+                    need = " ".join(f"--set {m}=…" for m in r["missing"])
+                    print(f"  {r['platform']:20s} 缺 {'/'.join(r['missing'])}"
+                          f"   → r account --platform {r['platform']} {need}")
+                return 0
             rows = vault.list_platforms()
             if not rows:
-                print("（保险库为空。写入：loadn-ops r account --platform x --set password=…）")
+                print("（保险库为空。写入：helmopc-web r account --platform x --set password=… "
+                      "--set notes=用途 --set category=分类）")
                 return 0
             for r in rows:
                 pwd = "有密码" if r["has_password"] else "无密码"
                 st = f" · {r['status']}" if r["status"] else ""
-                print(f"{r['platform']:20s} {r['username'] or '(未记用户名)':30s} "
-                      f"[{pwd}]{st}")
+                cat = r["category"].strip() or "⚠无分类"
+                notes = (r["notes"] or "").strip()
+                if not notes:
+                    note_s = "⚠缺备注"
+                elif args.wide:
+                    note_s = notes
+                else:
+                    note_s = notes if len(notes) <= 40 else notes[:40] + "…"
+                print(f"{r['platform']:20s} [{cat}] {r['username'] or '(未记用户名)':28s} "
+                      f"[{pwd}]{st}  {note_s}")
             return 0
         if args.set:
             fields = {}
             for kv in args.set:
                 k, _, v = kv.partition("=")
                 fields[k.strip()] = v
+            # 备注门在审批门之前：缺 notes/category 直接拒，不让用户白批一次
+            prev = vault.get(args.platform)
+            merged = dict(prev or {})
+            merged.update(fields)
+            try:
+                vault.validate_meta(merged, prev=prev)
+            except ValueError as e:
+                print(f"✗ {e}", file=sys.stderr)
+                return 2
             gate = await _approval_gate(
                 args, "account_write",
                 {"platform": args.platform,
-                 "fields": sorted(k for k in fields if k not in ("notes", "status"))},
+                 "fields": sorted(k for k in fields if k not in ("notes", "status", "category"))},
                 f"account --platform {args.platform} --set …")
             if gate is not None:
                 return gate
-            vault.put(args.platform, **fields)
+            try:
+                vault.put(args.platform, **fields)
+            except ValueError as e:
+                print(f"✗ {e}", file=sys.stderr)
+                return 2
             print(f"已写入 {args.platform}（{', '.join(sorted(fields))}）")
             return 0
         if args.field:
@@ -797,7 +836,16 @@ async def _run_r(args) -> int:
             if v is None:
                 print(f"错误: {args.platform}.{args.field} 不存在", file=sys.stderr)
                 return 1
-            print(v)   # 单值输出：脚本 $(loadn-ops r account --platform x --field password)
+            # 取用留痕：--purpose 进审计；stderr 回显分类/备注（stdout 仍是单值，$() 不受污染）
+            from .security.audit import audit
+            row = next((x for x in vault.list_platforms() if x["platform"] == vault.norm_platform(args.platform)), None)
+            audit("vault", {"action": "read", "platform": vault.norm_platform(args.platform),
+                            "field": args.field, "purpose": (args.purpose or "")[:200] or None})
+            if row is not None:
+                cat = row["category"].strip() or "⚠无分类"
+                notes = (row["notes"] or "").strip() or "⚠缺备注"
+                print(f"→ {row['platform']} [{cat}] {notes[:60]}", file=sys.stderr)
+            print(v)   # 单值输出：脚本 $(helmopc-web r account --platform x --field password)
             return 0
         d = vault.view(args.platform, reveal=args.reveal)
         if d is None:

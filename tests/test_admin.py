@@ -416,20 +416,29 @@ async def test_mcp_crud_and_rematerialize(client):
     sid = r.json()["session"]["id"]
     from helmopc_webui.config import PATHS
     ws = PATHS["workspace"] / sid
-    # 添加 stdio server
+    # 添加 stdio server（v0.9.24：description 必填，when_to_use/do_not_use 可选）
     r = await client.put("/api/tools/mcp/test-srv", json={"spec": {
         "type": "stdio", "command": "echo", "args": ["hi"]}})
+    assert r.status_code == 400 and "description" in r.text            # 缺说明 → 人话 400
+    cfg0 = PATHS["root"] / "config.yaml"
+    assert not cfg0.exists() or "test-srv" not in ((yaml.safe_load(cfg0.read_text()) or {}).get("mcp") or {}).get("servers", {})
+    r = await client.put("/api/tools/mcp/test-srv", json={"spec": {
+        "type": "stdio", "command": "echo", "args": ["hi"],
+        "description": "回显测试 server（单测用）", "when_to_use": "测 MCP 链路", "do_not_use": "生产"}})
     assert r.status_code == 200, r.text
-    # 校验失败：http 无 url
-    assert (await client.put("/api/tools/mcp/bad", json={"spec": {"type": "http"}})).status_code == 400
-    # config.yaml 落盘 + 内存生效 + 会话 .mcp.json 重物化
+    # 校验失败：http 无 url（说明齐也拦）
+    assert (await client.put("/api/tools/mcp/bad", json={
+        "spec": {"type": "http", "description": "缺 url 的坏例"}})).status_code == 400
+    # config.yaml 落盘（含说明三键）+ 内存生效 + 会话 .mcp.json 重物化（剥离说明三键）
     conf = yaml.safe_load((PATHS["root"] / "config.yaml").read_text())
     assert conf["mcp"]["servers"]["test-srv"]["command"] == "echo"
+    assert conf["mcp"]["servers"]["test-srv"]["description"] == "回显测试 server（单测用）"
+    assert conf["mcp"]["servers"]["test-srv"]["do_not_use"] == "生产"
     mcp = json.loads((ws / ".mcp.json").read_text())
-    assert "test-srv" in mcp["mcpServers"]
-    # 列表
+    assert mcp["mcpServers"]["test-srv"] == {"type": "stdio", "command": "echo", "args": ["hi"]}
+    # 列表带说明
     servers = {s["name"]: s for s in (await client.get("/api/tools")).json()["servers"]}
-    assert "test-srv" in servers
+    assert servers["test-srv"]["spec"]["when_to_use"] == "测 MCP 链路"
     # 删除（全局清空且会话无覆盖 → .mcp.json 正确地被移除）
     assert (await client.delete("/api/tools/mcp/test-srv")).status_code == 200
     if (ws / ".mcp.json").exists():

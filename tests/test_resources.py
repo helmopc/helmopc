@@ -700,7 +700,8 @@ async def test_vault_entry_crud_and_reserved(client):
     """凭证条目 CRUD + 保留条目防护。"""
     r = await client.post("/api/admin/vault/entry",
                           json={"platform": "TestPlat", "username": "u",
-                                "password": "p@ss"})
+                                "password": "p@ss", "notes": "资源批单测条目，仅单测用",
+                                "category": "运维"})
     assert r.status_code == 200
     r = await client.get("/api/admin/vault")
     plats = [p["platform"] for p in r.json()["platforms"]]

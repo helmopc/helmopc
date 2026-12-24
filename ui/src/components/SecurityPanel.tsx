@@ -1117,8 +1117,8 @@ const VAULT_ROWS: { k: string; label: string; secret?: boolean }[] = [
   { k: 'phone', label: '手机' },
   { k: 'twofa', label: '2FA' },
   { k: 'status', label: '状态' },
-  { k: 'category', label: '分类' },
-  { k: 'notes', label: '备注' },
+  { k: 'category', label: '分类 *' },          // * 必填（v0.9.24 备注门：缺则后端 400 人话）
+  { k: 'notes', label: '备注 *（≥8 字：用途 / 归属 / 何时用）' },
 ];
 
 function VaultDetail() {
@@ -1246,10 +1246,10 @@ function VaultDetail() {
                   <td style={{ fontFamily: 'var(--mono)', fontWeight: 600 }}>{p.platform}</td>
                   <td>{p.category?.trim()
                     ? <span className="sh-badge">{p.category}</span>
-                    : <span className="muted">—</span>}</td>
+                    : <span className="mcp-desc-missing">⚠ 无分类</span>}</td>
                   <td className="muted num">{p.user || p.email || '—'}</td>
                   <td style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                    title={p.notes || ''}>{p.notes || <span className="muted">—</span>}</td>
+                    title={p.notes || ''}>{(p.notes || '').trim().length >= 8 ? p.notes : <span className="mcp-desc-missing">⚠ 缺备注</span>}</td>
                   <td>{p.has_password ? <span className="sh-badge ok">已存</span> : <span className="sh-badge danger">缺</span>}</td>
                   <td className="num">{(p.updated_at || '').slice(0, 10)}</td>
                   <td style={{ textAlign: 'right' }}><button className="mini-btn" onClick={() => setEditing(editing === p.platform ? '' : p.platform)}>
@@ -1342,7 +1342,7 @@ function VaultEditor({ platform, onDone, isNew = false }: { platform: string; on
               <input style={{ width: '100%' }}
                 type={r.secret ? 'password' : 'text'} autoComplete="off"
                 list={r.k === 'category' ? 'vault-cat-suggest' : undefined}
-                placeholder={r.k === 'category' ? '如 邮箱 / 模型 / 搜索 / 支付' : r.secret
+                placeholder={r.k === 'category' ? '如 邮箱 / 模型 / 搜索 / 支付（必填）' : r.k === 'notes' ? '必填 ≥8 字：给谁 / 干什么用 / 何时用——下一个会话靠它对号' : r.secret
                   ? (meta?.[r.k] ? `已设置（${String(meta[r.k]).includes('位') ? meta[r.k] : '留空不改，输入即覆盖'}）` : '未设置')
                   : ''}
                 onChange={e => setDraft(d => ({ ...d, [r.k]: e.target.value }))}

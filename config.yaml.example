@@ -54,10 +54,13 @@ server:
 
 mcp:
   servers: {}             # 全局 MCP servers（标准 .mcp.json 的 mcpServers 格式），注入每个新会话
-  # servers:
-  #   fetch:
+  # servers:              # 每个 server 可带三个说明键（进会话宪法「MCP server 级说明」段，落 .mcp.json 时剥离）：
+  #   fetch:              #   description（必填：管理页增改缺则 400）/ when_to_use / do_not_use（可选）
   #     command: uvx
   #     args: [mcp-server-fetch]
+  #     description: "网页抓取转 markdown（fetch MCP）"
+  #     when_to_use: "给定 URL 要正文时；比 r fetch 多一层结构化提取"
+  #     do_not_use: "宿主机文件——它只走网络"
 
 # 外部资源接入（agent 动手能力）。端点默认即本机部署地址；密钥空=未启用，
 # 在管理中心「设置」页灌入（密钥不回传明文）。vlm 段留空则继承 titlegen 的 ark key。

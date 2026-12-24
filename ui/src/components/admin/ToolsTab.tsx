@@ -57,7 +57,7 @@ export default function ToolsTab() {
           </div>
           <div className="tbl-wrap">
           <table className="mcp-table">
-            <thead><tr><th>名称</th><th>类型</th><th>命令 / URL</th><th>会话覆盖</th><th /></tr></thead>
+            <thead><tr><th>名称</th><th>类型</th><th>命令 / URL</th><th>说明（进会话宪法）</th><th>会话覆盖</th><th /></tr></thead>
             <tbody>
               {servers.map(s => (
                 <tr key={s.name}>
@@ -66,6 +66,11 @@ export default function ToolsTab() {
                   <td className="mono-cell">{s.spec.command
                     ? [s.spec.command, ...(s.spec.args ?? [])].join(' ')
                     : s.spec.url ?? '—'}</td>
+                  <td className="mcp-desc-cell" title={[s.spec.description, s.spec.when_to_use && `何时用：${s.spec.when_to_use}`, s.spec.do_not_use && `不要用于：${s.spec.do_not_use}`].filter(Boolean).join('\n')}>
+                    {s.spec.description
+                      ? <>{s.spec.description}{(s.spec.when_to_use || s.spec.do_not_use) && <span className="muted"> · 何时用/不要用于已写</span>}</>
+                      : <span className="mcp-desc-missing">⚠ 无说明（编辑补 description）</span>}
+                  </td>
                   <td>{s.sessions_overriding || '—'}</td>
                   <td>
                     <button className="link" onClick={() => setEditing(s)}>编辑</button>{' '}
@@ -116,6 +121,10 @@ function McpForm({ init, onDone }: { init: McpServer | null; onDone: () => void 
   const [args, setArgs] = useState((spec.args ?? []).join('\n'));
   const [url, setUrl] = useState(spec.url ?? '');
   const [envJson, setEnvJson] = useState(JSON.stringify(spec.env ?? {}, null, 2));
+  // 说明三键（v0.9.24）：description 必填——会话宪法「MCP server 级说明」段靠它
+  const [description, setDescription] = useState<string>(spec.description ?? '');
+  const [whenToUse, setWhenToUse] = useState<string>(spec.when_to_use ?? '');
+  const [doNotUse, setDoNotUse] = useState<string>(spec.do_not_use ?? '');
   const [err, setErr] = useState('');
 
   async function save() {
@@ -130,6 +139,9 @@ function McpForm({ init, onDone }: { init: McpServer | null; onDone: () => void 
         const headers = JSON.parse(envJson || '{}');
         if (Object.keys(headers).length) s.headers = headers;
       }
+      s.description = description.trim();
+      if (whenToUse.trim()) s.when_to_use = whenToUse.trim();
+      if (doNotUse.trim()) s.do_not_use = doNotUse.trim();
       await api(`/api/tools/mcp/${encodeURIComponent(name.trim())}`, {
         method: 'PUT', body: JSON.stringify({ spec: s }),
       });
@@ -141,6 +153,12 @@ function McpForm({ init, onDone }: { init: McpServer | null; onDone: () => void 
     <div className="new-skill-form">
       <label>名称</label>
       <input value={name} onChange={e => setName(e.target.value)} placeholder="例：context7" disabled={!!init && !init.session_only}  autoComplete="off"/>
+      <label>说明 <span className="req">*</span> <span className="muted">（写清是什么、给哪类任务用——进每个会话的宪法，模型靠它决定该不该调）</span></label>
+      <input value={description} onChange={e => setDescription(e.target.value)} placeholder="例：外置资源容器（浏览器/OCR 桥接），独立文件系统——不读宿主机文件" autoComplete="off"/>
+      <label>何时用 <span className="muted">（可选）</span></label>
+      <input value={whenToUse} onChange={e => setWhenToUse(e.target.value)} placeholder="例：JS 渲染 / 登录态 / 验证码等真浏览器场景" autoComplete="off"/>
+      <label>不要用于 <span className="muted">（可选）</span></label>
+      <input value={doNotUse} onChange={e => setDoNotUse(e.target.value)} placeholder="例：读宿主机文件——用内建 Bash" autoComplete="off"/>
       <label>类型</label>
       <div className="skill-row">
         {['stdio', 'http', 'sse'].map(t => (
@@ -162,7 +180,7 @@ function McpForm({ init, onDone }: { init: McpServer | null; onDone: () => void 
       </>}
       <div className="modal-foot">
         <button className="btn ghost sm" onClick={onDone}>取消</button>
-        <button className="btn primary sm" disabled={!name.trim()} onClick={() => void save()}>保存（全局生效 + 重写会话 .mcp.json）</button>
+        <button className="btn primary sm" disabled={!name.trim() || description.trim().length < 4} onClick={() => void save()}>保存（全局生效 + 重写会话 .mcp.json）</button>
       </div>
       {err && <div className="admin-err">{err}</div>}
     </div>

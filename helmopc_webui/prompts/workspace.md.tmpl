@@ -56,8 +56,10 @@ logs/        交接与阶段日志
 7. **台账单一权威路径**：进度只写根 `PROGRESS.md`，凭证台账只写
    `artifacts/credentials.json`（结构化）——不要在 artifacts/ 或子目录再建副本
    （多副本必然漂移）。账号密码一律存平台保险库
-   （`"$HELMOPC_CLI" r account --platform x --set password=…`），
-   **绝不写进脚本/笔记/答案文件**；登录时用 `--field password` 现取。
+   （`"$HELMOPC_CLI" r account --platform x --set password=… --set notes=用途 --set category=分类`
+   ——**备注与分类必填**：写清给谁/干什么用，下一个会话靠它对号入座），
+   **绝不写进脚本/笔记/答案文件**；登录时用 `--field password --purpose "要做什么"` 现取
+   （stderr 回显该条备注——对不上就停下问用户）。
 8. **目标优先（对抗路径循环）**：长任务里几百轮过程叙事会压倒目标本身——
    历史即惯性，目标是锚。四条硬纪律：
    ① **开工先立标**：实质任务的第一轮，把「目标一句话 + 可判定的成功判据 +
@@ -99,7 +101,10 @@ logs/        交接与阶段日志
 - **直连（requests/curl/wget/node fetch 直出）只用于装依赖与代码托管**：
   白名单域（registry.npmjs.org / pypi.org / github.com 等）。其余域直连一律被
   出口代理 403 拒——被拒后不要反复试探，也不要换域名猜，走下面的通道。
-- 搜索：`"$HELMOPC_CLI" r search "<query>"`（智谱/博查，任意主题）。
+- 搜索：`"$HELMOPC_CLI" r search "<query>"`——**渠道全景 `--via auto/zhipu/bocha/deepseek/kimi/kimi_pro/tavily`**
+  （auto=智谱优先博查→DeepSeek 兜底；智谱引擎档 `--se pro/sogou/quark`；DeepSeek/Kimi 可
+  `--content` 附正文；Kimi Pro 可 `--sites` 限站 + `--tw` 时间窗；tavily 英文/技术强）。
+  **研究/调研类任务禁止单渠道裸搜**：核心问题至少 3 渠道交叉验证后再下结论。
 - 抓网页正文：`"$HELMOPC_CLI" r fetch <url>` 或 `python3 {{FETCH_PAGE}} <url>`
   （stdout 是 JSON：ok/path/title/chars；**任意公网域可抓**，反爬页自动回退真浏览器；
   失败弃源，不要硬编）。
@@ -113,6 +118,12 @@ logs/        交接与阶段日志
 - **禁止调用 `mcp__web_reader__webReader` / `mcp__4_5v_mcp__analyze_image`**——这是
   Z.AI 网关服务端注入的工具：烧 GLM Coding Plan 配额（常态 429 耗尽）、平台管控不到。
   即使它们出现在你的工具列表里也一律不用。
+- **MCP server 级说明**（工具级只有 docstring 首句，见 ToolSearch 枚举；server 是干什么的、
+  什么时候不该碰只有这里写——标「无说明」的 server 调用前先问用户，不要按名字猜）：
+{{MCP_CATALOG}}
+
+### 3.1 平台保险库（凭据清单——取用前先对号入座；⚠=缺备注/分类，选用前先问用户）
+{{VAULT_CATALOG}}
 
 ## 4. 可用 skills 与任务开工盘点（第一轮就看——选都不选等于白干）
 

@@ -9,7 +9,8 @@ from helmopc_webui.security import vault
 
 def test_put_get_mask_delete():
     vault.put("Google", username="user@example.com", password="s3cret",
-              email="alias@example.com", status="ok", notes="别名同一账号")
+              email="alias@example.com", status="ok", notes="别名同一账号：团队 Gmail 主号，登录 Google 服务用",
+              category="邮箱")
     # platform 大小写/空格规范化
     e = vault.get("google")
     assert e["password"] == "s3cret" and e["username"] == "user@example.com"
@@ -43,7 +44,7 @@ def test_put_get_mask_delete():
 
 
 def test_file_permissions_atomic():
-    vault.put("testplat", password="p1")
+    vault.put("testplat", password="p1", notes="测试平台条目，仅单测用，勿当真实凭据", category="运维")
     p = vault.vault_path()
     assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
     # 增量 merge 不丢字段
@@ -63,7 +64,9 @@ def test_cli_roundtrip(capsys, monkeypatch):
     monkeypatch.delenv("HELMOPC_PROJECT_ID", raising=False)
     monkeypatch.delenv("HELMOPC_PROJECT_ID", raising=False)
     assert main(["r", "account", "--platform", "hubspot",
-                 "--set", "password=Hs!2026", "--set", "username=me@x.com"]) == 0
+                 "--set", "password=Hs!2026", "--set", "username=me@x.com",
+                 "--set", "notes=Hubspot 测试号，仅 r fetch 登录态用",
+                 "--set", "category=邮箱"]) == 0
     capsys.readouterr()
     assert main(["r", "account", "--platform", "hubspot",
                  "--field", "password"]) == 0
@@ -71,16 +74,82 @@ def test_cli_roundtrip(capsys, monkeypatch):
     assert main(["r", "account", "--list"]) == 0
     out = capsys.readouterr().out
     assert "hubspot" in out and "Hs!2026" not in out
+    assert "[邮箱]" in out and "仅 r fetch 登录态用" in out          # v0.9.24：分类/备注首句进清单
+    assert "⚠" not in next(l for l in out.splitlines() if l.startswith("hubspot"))
     # 未知条目取字段 → 非零退出（脚本 $(...) 取到空串即失败可见）
     assert main(["r", "account", "--platform", "nope", "--field", "password"]) == 1
     assert main(["r", "account", "--platform", "hubspot", "--del"]) == 0
+
+
+def test_meta_gate_and_bypass():
+    """备注门（v0.9.24）：新条目 notes/category 必填且 notes≥8 字；存量缺 meta 的条目更新
+    时必须补齐；require_meta=False 绕过必审计；清单带 missing_meta；--audit 只列不补。"""
+    from helmopc_webui.security.audit import tail
+    def _rej(platform, **f):
+        try:
+            vault.put(platform, **f)
+            raise AssertionError("应当抛 ValueError")
+        except ValueError as e:
+            return str(e)
+    assert "缺少备注" in _rej("gate-a", password="x", category="邮箱")
+    assert "缺少分类" in _rej("gate-b", password="x", notes="够长的备注八个字以上")
+    assert "缺少备注" in _rej("gate-c", password="x", category="邮箱", notes="测试")   # <8 字
+    assert vault.get("gate-a") is None and vault.get("gate-b") is None   # 校验失败库不变
+    # 存量缺 meta（模拟旧库条目）：只改密码被拒，必须连带补齐
+    vault.put("gate-old", password="p0", require_meta=False)
+    assert "必须一并" in _rej("gate-old", password="p1")
+    assert vault.get("gate-old")["password"] == "p0"
+    vault.put("gate-old", password="p1", notes="旧库条目补写备注：仅单测用", category="运维")
+    assert vault.get("gate-old")["password"] == "p1" and vault.get("gate-old")["category"] == "运维"
+    # 绕过必审计 + 清单标记
+    vault.put("gate-nometa", password="x", require_meta=False)
+    ev = [e for e in tail(80, "vault") if json.loads(e["detail_json"]).get("action") == "write_without_meta"]
+    assert ev and json.loads(ev[0]["detail_json"])["platform"] == "gate-nometa", ev[:2]
+    row = next(r for r in vault.list_platforms() if r["platform"] == "gate-nometa")
+    assert row["missing_meta"] == ["notes", "category"]
+    assert any(r["platform"] == "gate-nometa" for r in vault.audit_missing())
+    for p in ("gate-nometa", "gate-old"):
+        assert vault.delete(p)
+
+
+def test_cli_meta_gate_audit_purpose(capsys, monkeypatch):
+    """CLI：缺 meta 的 --set 在审批门之前被拒（exit 2、不弹审批）；--audit 列缺口与补写命令；
+    --field --purpose 进审计且 stderr 回显备注、stdout 仍单值；--wide 不截断。"""
+    from helmopc_webui.config import CONFIG
+    from helmopc_webui.security.audit import tail
+    monkeypatch.setattr(CONFIG.security, "approval_enforce", "warn")
+    monkeypatch.delenv("HELMOPC_SESSION_ID", raising=False)
+    monkeypatch.delenv("HELMOPC_PROJECT_ID", raising=False)
+    rc = main(["r", "account", "--platform", "cli-gate", "--set", "password=x"])
+    assert rc == 2 and "缺少备注" in capsys.readouterr().err
+    assert vault.get("cli-gate") is None
+    vault.put("cli-gate", password="x", notes="一条超过四十个字以测 --list 截断而 --wide 不截断的备注文案：这是单测专用条目，加长到五十个字以上", category="运维")
+    assert main(["r", "account", "--platform", "cli-gate", "--field", "password",
+                 "--purpose", "登录测试站"]) == 0
+    io = capsys.readouterr()
+    assert io.out.strip() == "x"                           # stdout 单值不变
+    assert "[运维]" in io.err and "--wide" in io.err        # stderr 自证（备注首句）
+    ev = [e for e in tail(40, "vault") if json.loads(e["detail_json"]).get("action") == "read"]
+    assert ev and json.loads(ev[0]["detail_json"])["purpose"] == "登录测试站" and ev[0]["detail_json"].count('"x"') == 0   # 值不进审计
+    vault.put("cli-nometa", password="y", require_meta=False)
+    assert main(["r", "account", "--audit"]) == 0
+    out = capsys.readouterr().out
+    assert "cli-nometa" in out and "--set notes=…" in out and "--set category=…" in out
+    assert main(["r", "account", "--list"]) == 0
+    short = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("cli-gate "))
+    assert short.rstrip().endswith("…") and "⚠" not in short
+    assert main(["r", "account", "--list", "--wide"]) == 0
+    wide = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("cli-gate "))
+    assert "五十个字以上" in wide and not wide.rstrip().endswith("…")
+    assert main(["r", "account", "--platform", "cli-gate", "--del"]) == 0
+    assert main(["r", "account", "--platform", "cli-nometa", "--del"]) == 0
 
 
 # ---------------------------------------------------------------- 管理面编辑端点
 async def test_admin_vault_editor_roundtrip(client):
     """安全中心可视化编辑：掩码视图 / merge 写（留空不改·空串清除）/ 删除。"""
     from helmopc_webui.security import vault as v
-    v.put("editor-test", username="old@x.com", password="S3cret!", notes="n1")
+    v.put("editor-test", username="old@x.com", password="S3cret!", notes="编辑器测试条目备注", category="运维")
 
     d = (await client.get("/api/admin/vault/editor-test")).json()
     assert d["username"] == "old@x.com"
@@ -95,10 +164,20 @@ async def test_admin_vault_editor_roundtrip(client):
     assert e["username"] == "new@x.com" and e["password"] == "S3cret!"
     assert e["recovery"] == "RC-1"
 
-    # 空串=清除
+    # 空串=清除（非 meta 字段）
     await client.put("/api/admin/vault/editor-test",
-                     json={"fields": {"notes": ""}})
-    assert v.view("editor-test", reveal=True)["notes"] == ""
+                     json={"fields": {"twofa": "1"}})
+    r = await client.put("/api/admin/vault/editor-test",
+                         json={"fields": {"twofa": ""}})
+    assert r.status_code == 200 and v.view("editor-test", reveal=True)["twofa"] == ""
+    # v0.9.24 备注门：清空 notes / 缺 notes 的新条目 → 400 人话，库不变
+    r = await client.put("/api/admin/vault/editor-test", json={"fields": {"notes": ""}})
+    assert r.status_code == 400 and "备注" in r.text
+    assert v.view("editor-test", reveal=True)["notes"] == "编辑器测试条目备注"
+    r = await client.put("/api/admin/vault/editor-new-no-meta", json={"fields": {"password": "p"}})
+    assert r.status_code == 400 and "缺少备注" in r.text and v.get("editor-new-no-meta") is None
+    r = await client.post("/api/admin/vault/entry", json={"platform": "legacy-no-meta", "password": "p"})
+    assert r.status_code == 400 and v.get("legacy-no-meta") is None
 
     # 校验：未知字段/空 fields/非串值 → 400
     for bad in ({"fields": {"hack": 1}}, {"fields": {}}, {"fields": {"username": 9}},
@@ -131,9 +210,9 @@ async def test_admin_vault_category_roundtrip(client):
     """category 进白名单：put/列表概览/PUT 端点 merge 全链放行。"""
     from helmopc_webui.security import vault as v
     v.put("cat-test", username="u@x.com", password="p",
-          category="邮箱", notes="工作主邮箱")
+          category="邮箱", notes="工作主邮箱，收验证码与登录邮件用")
     row = [r for r in v.list_platforms() if r["platform"] == "cat-test"]
-    assert row and row[0]["category"] == "邮箱" and row[0]["notes"] == "工作主邮箱"
+    assert row and row[0]["category"] == "邮箱" and row[0]["notes"].startswith("工作主邮箱")
 
     r = await client.put("/api/admin/vault/cat-test",
                          json={"fields": {"category": "模型"}})

@@ -77,6 +77,18 @@ def _validate_server(spec: dict) -> dict:
         if not isinstance(v, dict) or not all(isinstance(k, str) and isinstance(x, str) for k, x in v.items()):
             raise ValueError(f"{key} 需为 string→string 映射")
         out[key] = v
+    # 说明三键（2026-12-24「MCP 乱调」批）：description 必填——会话宪法 MCP 段靠它告诉
+    # 模型这个 server 是什么/何时用/不要用于；工具级只有 docstring 首句。存 config.yaml，
+    # 落 .mcp.json 时由 workspace.strip_mcp_meta 剥离（标准格式不认）。
+    desc = str(spec.get("description") or "").strip()
+    if len(desc) < 4:
+        raise ValueError("缺少 description：写清这个 MCP server 是什么、给哪类任务用（≥4 字；"
+                         "会话宪法靠它区分 sandbox 容器与宿主这类同名工具）")
+    out["description"] = desc
+    for key in ("when_to_use", "do_not_use"):
+        v = str(spec.get(key) or "").strip()
+        if v:
+            out[key] = v
     return out
 
 

@@ -88,9 +88,14 @@ def sync_vault(provider: str, token: str) -> bool:
     if not bin_:
         return False
     try:
+        # 备注门（v0.9.24）：保险库写入必带 notes/category——引擎登录 token 的用途
+        # 由本函数写清（「LLM 引擎 <provider> 登录 token，helmopc auth 自动同步」）
         r = subprocess.run(
             [bin_, "r", "account", "--platform", vault_key(provider),
-             "--set", f"password={token}"],
+             "--set", f"password={token}",
+             "--set", "category=模型",
+             "--set", f"notes=LLM 引擎 {provider} 登录 token（helmopc auth login 自动同步，"
+                      f"供内置引擎调用；勿当通用密钥、勿手改）"],
             capture_output=True, timeout=20)
         return r.returncode == 0
     except (OSError, subprocess.SubprocessError) as e:

@@ -163,9 +163,11 @@ def test_vault_sync_invokes_loadn_web(monkeypatch):
     monkeypatch.setattr(A.subprocess, "run", fake_run)
     ok = A.sync_vault("Anthropic", "sk-tok")
     assert ok is True
-    assert calls == [["/bin/loadn-web", "r", "account",
-                      "--platform", "llm-anthropic",
-                      "--set", "password=sk-tok"]]        # 大小写归一
+    assert len(calls) == 1 and calls[0][:6] == ["/bin/loadn-web", "r", "account",
+                                                 "--platform", "llm-anthropic", "--set"]  # 大小写归一
+    sets = dict(kv.split("=", 1) for kv in calls[0][6:] if kv != "--set")   # v0.9.24 备注门：自带 notes/category
+    assert sets["password"] == "sk-tok" and sets["category"] == "模型"
+    assert "Anthropic" in sets["notes"] and len(sets["notes"]) >= 8
 
 
 def test_vault_sync_silent_without_bin(monkeypatch):

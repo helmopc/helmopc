@@ -92,7 +92,9 @@ def channels_token(body: dict):
     """bot token 只入 vault（password 位，list 默认脱敏）。空串=清除。"""
     tok = str(body.get("token") or "").strip()
     if tok:
-        vault.put(VAULT_KEY, password=tok)
+        # 备注门（v0.9.24）：写入必带 notes/category——通道 token 的用途在此写清
+        vault.put(VAULT_KEY, password=tok, category="运维",
+                  notes="Telegram bot token：通知 / 审批注码通道，由「通道」管理页写入（勿手改）")
     else:
         vault.delete(VAULT_KEY)
     return {"ok": True, "token_set": bool(tok)}

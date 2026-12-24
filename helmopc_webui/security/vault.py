@@ -39,6 +39,48 @@ FIELDS = ("username", "password", "recovery", "email", "phone", "twofa",
 SAFE_FIELDS = ("username", "email", "phone", "twofa", "status", "notes",
                "category")
 
+# 备注强制（2026-12-24，用户「凭据乱调」批）：生产 77 条里 24 条无 notes、54 条无分类，
+# 且 --list 根本不显示 notes/category——模型选凭据只能看名字（edgeone1–5 / csaw·csaw163
+# 分不清）。写入必填 + 读取可见两半缺一不可。
+NOTES_MIN = 8          # 字符（中文 8 字≈一个短语；「测试」「备用」糊弄不过）
+CATEGORIES = ("邮箱", "模型", "搜索", "云服务", "支付", "ssh", "运维", "infra",
+              "server", "mail", "appstore", "threat-intel")   # 建议集（含存量已用值），可自定义
+
+
+def validate_meta(entry: dict, *, prev: dict | None = None) -> None:
+    """写入前门：notes ≥ NOTES_MIN 字、category 非空；更新存量缺 meta 的条目时本次必须补齐。
+
+    entry=合并后的完整条目，prev=库中原条目（None=新建）。违反抛 ValueError（人话，
+    CLI 直出 stderr、API 转 400）。只看 notes/category，其它字段不在此校验。"""
+    notes = (entry.get("notes") or "").strip()
+    cat = (entry.get("category") or "").strip()
+    if len(notes) < NOTES_MIN:
+        if prev is None:
+            raise ValueError(
+                f"缺少备注：新条目必须 --set notes=…（≥{NOTES_MIN} 字，写清用途/归属/何时用，"
+                "例：团队共用 GLM 开放平台 Key，仅限 r search；个人号勿用）")
+        raise ValueError(
+            f"条目缺备注（存量 {len(notes)} 字）：本次写入必须一并 --set notes=… 补上"
+            f"（≥{NOTES_MIN} 字，写清用途/归属/何时用）")
+    if not cat:
+        if prev is None:
+            raise ValueError(
+                "缺少分类：新条目必须 --set category=…（建议：" + "/".join(CATEGORIES)
+                + "，可自定义）")
+        raise ValueError(
+            "条目缺分类：本次写入必须一并 --set category=… 补上（建议："
+            + "/".join(CATEGORIES) + "，可自定义）")
+
+
+def missing_meta(entry: dict) -> list[str]:
+    """条目缺哪些必填 meta（['notes','category'] / []）——清单 ⚠ 标记与 --audit 用。"""
+    out = []
+    if len((entry.get("notes") or "").strip()) < NOTES_MIN:
+        out.append("notes")
+    if not (entry.get("category") or "").strip():
+        out.append("category")
+    return out
+
 
 def vault_path() -> Path:
     return PATHS["var"] / "vault.enc"
@@ -294,8 +336,12 @@ def get(platform: str) -> dict | None:
     return load().get(norm_platform(platform))
 
 
-def put(platform: str, **fields) -> dict:
-    """写入/更新账号条目（白名单字段；platform 维度整体 merge）。"""
+def put(platform: str, *, require_meta: bool = True, **fields) -> dict:
+    """写入/更新账号条目（白名单字段；platform 维度整体 merge）。
+
+    默认过 validate_meta（notes/category 必填；存量缺 meta 的条目更新时必须补齐）。
+    require_meta=False 仅供迁移/恢复等非人写路径绕过——绕过必审计（谁写了没备注的条目）。
+    先校验再落盘：校验失败库不变。"""
     bad = set(fields) - set(FIELDS)
     if bad:
         raise ValueError(f"未知字段: {', '.join(sorted(bad))}（可用: {', '.join(FIELDS)}）")
@@ -303,8 +349,15 @@ def put(platform: str, **fields) -> dict:
     if not key:
         raise ValueError("platform 不能为空")
     data = load()
-    entry = dict(data.get(key) or {})
+    prev = data.get(key)
+    entry = dict(prev or {})
     entry.update({k: v for k, v in fields.items() if v is not None})
+    if key != RES_ENTRY:
+        if require_meta:
+            validate_meta(entry, prev=prev)
+        elif missing_meta(entry):
+            audit("vault", {"action": "write_without_meta", "platform": key,
+                            "missing": missing_meta(entry)})
     entry["updated_at"] = iso()
     data[key] = entry
     save(data)
@@ -332,9 +385,18 @@ def list_platforms() -> list[dict]:
             row[f] = e.get(f) or ""
         row["has_password"] = bool(e.get("password"))
         row["has_recovery"] = bool(e.get("recovery"))
+        row["missing_meta"] = missing_meta(e)
         row["updated_at"] = e.get("updated_at") or ""
         out.append(row)
     return out
+
+
+def audit_missing() -> list[dict]:
+    """缺 notes/category 的条目清单（r account --audit）：[{platform, missing, has_password}]。
+    只列不补——用途不能编，必须由人写。"""
+    return [{"platform": r["platform"], "missing": r["missing_meta"],
+             "has_password": r["has_password"]}
+            for r in list_platforms() if r["missing_meta"]]
 
 
 def view(platform: str, reveal: bool = False) -> dict | None:

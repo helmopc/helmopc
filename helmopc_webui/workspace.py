@@ -121,10 +121,11 @@ def _skills_unmounted_hint(mounted: list[str]) -> str:
 
 
 def render_claude_md(sid: str, title: str, prof: profile_mod.Profile,
-                     skills: list[str]) -> str:
+                     skills: list[str], ws: Path | None = None) -> str:
     from .config import behavior_file
     tmpl = behavior_file("prompts", "workspace.md.tmpl").read_text()
     fetch = _fetch_script_path()
+    session_mcp = _session_mcp(sid)
     repl = {
         "{{SESSION_ID}}": sid,
         "{{TITLE}}": title,
@@ -134,11 +135,144 @@ def render_claude_md(sid: str, title: str, prof: profile_mod.Profile,
         "{{SKILLS_UNMOUNTED}}": _skills_unmounted_hint(skills),
         "{{FETCH_PAGE}}": str(fetch) if fetch.exists() else "（未部署）",
         "{{EXEC_ENV}}": _exec_env_block(),
+        "{{MCP_CATALOG}}": _mcp_catalog_block(ws, sid, session_mcp),
+        "{{VAULT_CATALOG}}": _vault_catalog_block(),
     }
     out = tmpl
     for k, v in repl.items():
         out = out.replace(k, v)
     return out
+
+
+# ---------------------------------------------------------------- 资源清单注入宪法（2026-12-24「凭据/MCP 乱调」批）
+# 两类资源此前只有名字可见：保险库 --list 不显示 notes/category、MCP server 没有
+# server 级说明字段（工具级首句截 80 字不够分清 sandbox 与宿主）——模型只能按
+# 名字猜。真源：vault（notes/category 必填门见 security/vault.py）、
+# config.mcp.servers[*].{description,when_to_use,do_not_use}（mcp_admin 强制 description）。
+MCP_META_KEYS = ("description", "when_to_use", "do_not_use")
+# 平台注入的 server（write_mcp_json 按开关补）没有 config 条目——说明写死在这里
+PLATFORM_MCP_META: dict[str, dict[str, str]] = {
+    "browser": {"description": "浏览器 CUA（CDP 真浏览器）：导航 / 点击 / 截图 / 读页 / 表单",
+                "when_to_use": "JS 渲染、登录态、验证码等真浏览器场景（web-hands-on skill §2）",
+                "do_not_use": "读宿主机文件——浏览器容器与宿主是两个文件系统"},
+    "lsp": {"description": "LSP 诊断回注：编辑器语义诊断回到会话（mcp__lsp__diagnostics）",
+            "when_to_use": "改代码后看类型 / 语法诊断", "do_not_use": "当通用工具调"},
+    "codemode": {"description": "codemode 受限执行域（默认关；隔离档位跑代码片段）",
+                 "when_to_use": "隔离档位需要执行代码片段时", "do_not_use": "需要宿主文件 / 网络的场景"},
+}
+
+
+def _session_mcp(sid: str) -> dict:
+    """会话级 MCP 覆盖（sessions.mcp_json）；查不到按空。"""
+    try:
+        from . import db as db_mod
+        with db_mod.conn() as c:
+            row = c.execute("SELECT mcp_json FROM sessions WHERE id=?", (sid,)).fetchone()
+        d = json.loads(row["mcp_json"] or "{}") if row else {}
+        return d if isinstance(d, dict) else {}
+    except Exception:                                  # noqa: BLE001
+        return {}
+
+
+def strip_mcp_meta(spec) -> object:
+    """落 .mcp.json / 哈希锁前剥离说明三键（标准 mcpServers 格式不认）。"""
+    if not isinstance(spec, dict):
+        return spec
+    return {k: v for k, v in spec.items() if k not in MCP_META_KEYS}
+
+
+def merged_mcp_servers(ws: Path | None, sid: str, session_mcp: dict | None) -> dict:
+    """全局 config.mcp.servers + 会话级覆盖 + 平台注入 − 禁用哨兵 = 本会话真实 server 集
+    （**保留**说明三键，供宪法渲染；写盘用 strip_mcp_meta）。write_mcp_json 与宪法同源。"""
+    merged = dict(CONFIG.mcp.servers or {})
+    merged.update(session_mcp or {})
+    if CONFIG.security.codemode_enabled and "codemode" not in merged:
+        merged["codemode"] = {
+            "command": str(Path(sys.executable).parent / "loadn-web"),
+            "args": ["_codemode-mcp"],
+        }
+    if "browser" not in merged and CONFIG.resources.cdp_url:
+        merged["browser"] = {
+            "command": str(Path(sys.executable).parent / "loadn-web"),
+            "args": ["_browser-mcp"],
+            # P13 敏感冻结审批需要 sid。二轮修#5：项目子任务的 ws.name 是
+            # "01-slug" 不是 sid——查 DB 拿真 sid（create 后 session 行必有）
+            "env": {"HELMOPC_BROWSER_SID": _sid_of_ws(ws) if ws is not None else sid},
+        }
+    if CONFIG.security.lsp_enabled and "lsp" not in merged:
+        merged["lsp"] = {
+            "command": str(Path(sys.executable).parent / "loadn-web"),
+            "args": ["_lsp-mcp"],
+        }
+    # 会话级禁用哨兵：值 False = 本会话关掉这个全局 server（属性面板三态
+    # 切换）——从合并结果剔除。真实 server 配置恒为 truthy dict，不会误伤。
+    # 须在注入门**之后**跑：先剔除后注入会被注入门补回（M7 突变对赌实证
+    # 的真 bug——本会话关 codemode 无效）
+    for name in [k for k, v in merged.items() if v is False]:
+        del merged[name]
+    return merged
+
+
+def _mcp_catalog_block(ws: Path | None, sid: str, session_mcp: dict | None) -> str:
+    """宪法 MCP 段：每个 server 一行——是什么 / 何时用 / 不要用于（来自 config 说明
+    三键或 PLATFORM_MCP_META；都没有就标「无说明」并要求先问用户）。"""
+    merged = merged_mcp_servers(ws, sid, session_mcp)
+    if not merged:
+        return "- （本会话无 MCP server）"
+    lines = []
+    for name in sorted(merged):
+        spec = merged.get(name) if isinstance(merged.get(name), dict) else {}
+        meta = {**(PLATFORM_MCP_META.get(name) or {}),
+                **{k: str(spec.get(k)).strip() for k in MCP_META_KEYS if spec.get(k)}}
+        desc = meta.get("description") or "（**无说明**——让用户在 管理页 → 工具 → MCP 补 description；调用前先问）"
+        line = f"- `mcp__{name}__*`：{desc}"
+        if meta.get("when_to_use"):
+            line += f"；何时用：{meta['when_to_use']}"
+        if meta.get("do_not_use"):
+            line += f"；**不要用于**：{meta['do_not_use']}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _vault_catalog_block() -> str:
+    """宪法保险库段：按分类分组列 platform（用户名）+ 备注首句；⚠ 缺备注/分类的单独成组
+    （取用前先问用户）。>120 条只列分组与数量（宪法体积兜底）。不含密码/恢复码。"""
+    try:
+        from .security import vault as vault_mod
+        rows = vault_mod.list_platforms()
+    except Exception:                                  # noqa: BLE001
+        return "- （保险库不可读——需要凭据时让用户确认）"
+    if not rows:
+        return ("- （保险库为空——需要凭据时让用户先写入：`\"$HELMOPC_CLI\" r account --platform <名> "
+                "--set password=… --set notes=用途 --set category=分类`）")
+    if len(rows) > 120:
+        groups: dict[str, int] = {}
+        for r in rows:
+            g = r["category"].strip() or ("⚠缺分类" if "category" in r["missing_meta"] else "未分类")
+            groups[g] = groups.get(g, 0) + 1
+        return (f"- 条目较多（{len(rows)}），按分类："
+                + "、".join(f"{g}×{n}" for g, n in sorted(groups.items()))
+                + "；具体看 `r account --list --wide`")
+    by_cat: dict[str, list[str]] = {}
+    warn: list[str] = []
+    for r in rows:
+        notes = (r["notes"] or "").strip()
+        head = notes if len(notes) <= 28 else notes[:28] + "…"
+        who = f"（{r['username'][:30]}）" if r["username"] else ""
+        item = f"`{r['platform']}`{who}：{head}" if head else f"`{r['platform']}`{who}"
+        if r["missing_meta"]:
+            miss = "/".join(m for m in r["missing_meta"])
+            warn.append(f"`{r['platform']}`{who}（⚠缺{miss}）")
+            continue
+        by_cat.setdefault(r["category"].strip() or "未分类", []).append(item)
+    lines = []
+    for cat in sorted(by_cat):
+        lines.append(f"- {cat}：" + "；".join(by_cat[cat]))
+    if warn:
+        lines.append("- ⚠ 缺备注/分类（**分不清是哪条——取用前先问用户，不要按名字猜**）：" + "、".join(warn))
+    lines.append("- 取值：`\"$HELMOPC_CLI\" r account --platform <名> --field password --purpose \"要做什么\"`"
+                 "（stdout 单值供 `$(...)`；stderr 回显该条分类/备注——与你要做的事对不上就停下问用户）")
+    return "\n".join(lines)
 
 
 def _sid_of_ws(ws: Path) -> str:
@@ -159,37 +293,12 @@ def write_mcp_json(ws: Path, session_mcp: dict | None) -> None:
 
     W4/B3：stdio server 的 command+args 记哈希锁（.mcp-lock.json）——
     变更（rug pull）≠ 原哈希 → 审计 policy_change + 日志显著告警。
+    合并逻辑与宪法 MCP 段同源（merged_mcp_servers）；落盘前剥离说明三键
+    （description/when_to_use/do_not_use——标准 mcpServers 格式不认，引擎侧只认
+    command/args/env/url/headers）。
     """
     import hashlib
-    merged = dict(CONFIG.mcp.servers or {})
-    merged.update(session_mcp or {})
-    # P3-4：codemode 受限执行域（默认关；开启即注入 codemode.run）
-    if CONFIG.security.codemode_enabled and "codemode" not in merged:
-        merged["codemode"] = {
-            "command": str(Path(sys.executable).parent / "loadn-web"),
-            "args": ["_codemode-mcp"],
-        }
-    # P2-5：浏览器 CUA（平台侧 MCP server 注入——引擎零改动拿到 browser.*）
-    if "browser" not in merged and CONFIG.resources.cdp_url:
-        merged["browser"] = {
-            "command": str(Path(sys.executable).parent / "loadn-web"),
-            "args": ["_browser-mcp"],
-            # P13 敏感冻结审批需要 sid。二轮修#5：项目子任务的 ws.name 是
-            # "01-slug" 不是 sid——查 DB 拿真 sid（create 后 session 行必有）
-            "env": {"HELMOPC_BROWSER_SID": _sid_of_ws(ws)},
-        }
-    # P3-3：LSP 诊断回注（平台侧 MCP server——引擎拿到 mcp__lsp__diagnostics）
-    if CONFIG.security.lsp_enabled and "lsp" not in merged:
-        merged["lsp"] = {
-            "command": str(Path(sys.executable).parent / "loadn-web"),
-            "args": ["_lsp-mcp"],
-        }
-    # 会话级禁用哨兵：值 False = 本会话关掉这个全局 server（属性面板三态
-    # 切换）——从合并结果剔除。真实 server 配置恒为 truthy dict，不会误伤。
-    # 须在注入门**之后**跑：先剔除后注入会被注入门补回（M7 突变对赌实证
-    # 的真 bug——本会话关 codemode 无效）
-    for name in [k for k, v in merged.items() if v is False]:
-        del merged[name]
+    merged = {k: strip_mcp_meta(v) for k, v in merged_mcp_servers(ws, _sid_of_ws(ws), session_mcp).items()}
     p = ws / ".mcp.json"
     if merged:
         p.write_text(json.dumps({"mcpServers": merged}, ensure_ascii=False, indent=2))
@@ -469,7 +578,7 @@ def scaffold(sid: str, title: str, prof: profile_mod.Profile, skill_names: list[
     mounted = skills_mod.mount(ws, skill_names)
     write_mcp_json(ws, session_mcp)
     write_settings(ws, sid, prof, project=project)
-    write_constitution(ws, render_claude_md(sid, title, prof, mounted))
+    write_constitution(ws, render_claude_md(sid, title, prof, mounted, ws))
     _init_ledger_files(ws, sid, title, prof)
     _plant_canary(ws, sid)
     return ws
@@ -523,7 +632,7 @@ def rerender(sid: str, title: str | None = None, prof_name: str | None = None,
                         if p.is_dir() or p.is_symlink())
     mounted = skills_mod.mount(ws, skills)   # 禁用项会被剔除——宪法按实际挂载渲染
     write_settings(ws, sid, prof)   # settings 随 profile 变化一并刷新（env/禁用工具）
-    write_constitution(ws, render_claude_md(sid, title, prof, mounted))
+    write_constitution(ws, render_claude_md(sid, title, prof, mounted, ws))
 
 
 def render_project_constitution(pid: str, title: str, prof: profile_mod.Profile,
@@ -532,7 +641,7 @@ def render_project_constitution(pid: str, title: str, prof: profile_mod.Profile,
     ws = ws_path(pid)
     mounted = skills_mod.mount(ws, skill_names)
     write_settings(ws, pid, prof, project=True)
-    write_constitution(ws, render_claude_md(pid, title, prof, mounted))
+    write_constitution(ws, render_claude_md(pid, title, prof, mounted, ws))
 
 
 # ------------------------------------------------- 移动到项目（v0.9.22：任务换容器）
@@ -707,7 +816,7 @@ def refresh_task_dir(sid: str, *, title: str | None = None) -> None:
     write_settings(ws, sid, prof)
     if not row["project_id"] or (ws / "CLAUDE.md").exists():
         write_constitution(ws, render_claude_md(
-            sid, title or row["title"] or sid, prof, mounted))
+            sid, title or row["title"] or sid, prof, mounted, ws))
 
 
 def ws_path(sid: str) -> Path:
