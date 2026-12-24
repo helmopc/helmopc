@@ -696,11 +696,15 @@ def refresh_default_assets(new_root: Path) -> int:
     判定：数据根文件与**任一历史 release 的同名原版**逐字节相同 = 未
     定制的旧拷贝 → 用新版覆盖；全部不同 = 用户定制 → 保留不动。
     数据根**缺失**的默认文件直接拷入（新角色/新模板文件必须能落地）。
+    v0.9.24：与新版不同且判不出未定制的文件，升级日志**逐个点名**——旧 release 被
+    gc 后，「陈旧但未定制」的拷贝会被当成定制永久遮蔽新版（生产实证：数据根
+    workspace.md.tmpl 停在 11-02 版，11-23 起的规划纪律/开工盘点从未进过生产宪法）。
     """
     import filecmp
 
     from .config import PATHS
     n = 0
+    shadowing: list[str] = []
     for sub in ("prompts", "profiles"):
         data_dir = PATHS["root"] / sub
         new_dir = new_root / sub
@@ -722,8 +726,13 @@ def refresh_default_assets(new_root: Path) -> int:
             if pristine:
                 shutil.copy2(f, dst)
                 n += 1
+            elif not filecmp.cmp(dst, f, shallow=False):
+                shadowing.append(f"{sub}/{f.name}")
     if n:
         _log(f"refresh_default_assets: {n} 个未定制默认资产已跟随新版")
+    if shadowing:
+        _log("⚠ 数据根以下行为文件与新版不同（定制保留不动；若并非有意定制，删掉即跟随新版）："
+             + "、".join(shadowing))
     return n
 
 
