@@ -26,3 +26,4 @@ helmopc-web r fetch <url>   # 让平台代抓网页正文（agent 侧 curl 被�
 
 - 让 agent 把产物写到 `artifacts/` 目录并在回复里给路径——产物区按文件扫描，不写在约定目录的文件也能从「工作区」面板预览。
 - 大文件（数据集 / 模型）不要当产物分享；分享页会截断预览。
+- 分享链接也接受带文件名的美化形态 `/share/<id>/<文件名>.html`（文件名仅装饰，文件由 id 决定，下载时保留原名）。**自建反向代理时** `/share` 前缀要写成 `location ^~ /share`——nginx 的 regex location（如 `location ~* \.(html)$`）优先于普通前缀匹配，不带 `^~` 时带文件名的链接会被 `.html` 规则截走落到静态根 404（helmopc.com 2026-12-24 实证：`/share/<id>` 200 而 `/share/<id>/x.html` 404）。

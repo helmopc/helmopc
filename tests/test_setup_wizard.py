@@ -30,8 +30,12 @@ BASE = "https://api.example-llm.test/v1"
 
 def _pin_unconfigured(monkeypatch, tmp_path):
     """钉住「未配端点」前提：settings 层与自有 config.json 都空（与机器上 ccplan 无关）；
-    自有 config.json 落在临时引擎根（apply 写盘不碰真数据根）。"""
+    自有 config.json 落在临时引擎根（apply 写盘不碰真数据根）。
+    环境层一并钉死：CI 作业 env 带 HELMOPC_PROVIDER=fake（引擎侧免端点），不摘掉则
+    endpoint_missing→None、configured 翻 true（CI run 51512806714 本地 env -i 复现不出即此）。"""
     monkeypatch.setattr(model_picker, "_settings_layer", lambda: ("", ""))
+    for n in ("HELMOPC_PROVIDER", "HELMOPC_BASE_URL", "HELMOPC_API_KEY", "HELMOPC_MODEL"):
+        monkeypatch.delenv(n, raising=False)
     home = tmp_path / "helmopc_home"
     home.mkdir(exist_ok=True)
     # 自有 config.json 读临时引擎根的真实文件：初始不存在=未配；apply 写入后=已配（与生产解析同口径）
