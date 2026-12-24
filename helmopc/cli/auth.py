@@ -1,11 +1,11 @@
-"""loadn auth（P3-5b，pi auth-command 同构）：provider 凭据管理。
+"""helmopc auth（P3-5b，pi auth-command 同构；`loadn auth` 为旧名别名）：provider 凭据管理。
 
 子命令：
 - ``login <provider>``：getpass 收 token（不回显、不进 shell 历史）；
   ``--base-url`` 可选（订阅型/网关端点——token-plan 形态）
 - ``refresh <provider>``：与 login 同语义（重输即刷新；pi 的 refresh 不
   偷偷复用旧 token——交互重输是诚实的刷新）
-- ``logout <provider>``：删引擎侧条目；平台 vault 有 loadn-web 即同步删
+- ``logout <provider>``：删引擎侧条目；平台 vault 有 helmopc-web 即同步删
 - ``status``：已配置 provider 一览（token 打码）
 - ``check <provider> [--credentials]``：解析当前生效凭据（解析链同
   provider_config）；``--credentials`` 导出 JSON（脚本/CI——等价
@@ -16,9 +16,9 @@
   rename）。HOME 不进沙箱挂载面；信任级与 ~/.claude/settings.json 的
   env 段同级（直跑模式既定先例）——引擎保持 httpx 单依赖，无法用平台
   vault 的 AES-GCM，这是宪法的显式取舍
-- 平台 vault 同步（best-effort）：同 venv 装了 loadn-web 即 subprocess
-  ``loadn-web r account --platform llm-<provider> --set password=…``
-  落加密 vault（AES-256-GCM 真源）；没有 loadn-web 只提示不阻断
+- 平台 vault 同步（best-effort）：同 venv 装了 helmopc-web（或旧名别名 loadn-web）即 subprocess
+  ``helmopc-web r account --platform llm-<provider> --set password=… --set notes=… --set category=模型``
+  落加密 vault（AES-256-GCM 真源）；没有 helmopc-web 只提示不阻断
 
 解析优先级（provider_config 同链）：config.json > auth.json > env >
 ~/.claude/settings.json（config.json 是部署显式真源；auth login 是
@@ -71,11 +71,17 @@ def _mask(tok: str) -> str:
 
 # ---------------------------------------------------------------- vault 同步
 def _loadn_web_bin() -> str | None:
-    found = shutil.which("loadn-web")
-    if found:
-        return found
-    cand = Path(sys.executable).parent / "loadn-web"
-    return str(cand) if cand.is_file() else None
+    """平台 webui CLI 的路径：正式名 helmopc-web 优先，旧名别名 loadn-web 兜底（v1.0 移除）；
+    PATH 与当前解释器同目录都找（pip 装在同一 venv 时后者更可靠）。"""
+    exe_dir = Path(sys.executable).parent
+    for name in ("helmopc-web", "loadn-web"):
+        found = shutil.which(name)
+        if found:
+            return found
+        cand = exe_dir / name
+        if cand.is_file():
+            return str(cand)
+    return None
 
 
 def vault_key(provider: str) -> str:
@@ -141,7 +147,7 @@ def cmd_login(provider: str, base_url: str, *, refresh: bool = False) -> int:
     if sync_vault(provider, token):
         print(f"已同步平台 vault（{vault_key(provider)}，AES-256-GCM）")
     else:
-        print("（未同步平台 vault：无 loadn-web 或同步失败——凭据仅在"
+        print("（未同步平台 vault：无 helmopc-web 或同步失败——凭据仅在"
               "引擎侧 auth.json）")
     return 0
 

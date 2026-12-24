@@ -234,7 +234,7 @@ def cmd_init(data_root: str = "", *, force: bool = False,
                   "——引擎会原样复用 ANTHROPIC_BASE_URL/AUTH_TOKEN，可不填 engines.helmopc")
         else:
             print("  端点：未配置——编辑 config.yaml engines.helmopc 段填 LLM API key，"
-                  "或重跑 loadn-web init --force --base-url … --api-key …")
+                  "或重跑 helmopc-web init --force --base-url … --api-key …")
 
     # 3) server_token
     token_file = root / "var" / "server_token"

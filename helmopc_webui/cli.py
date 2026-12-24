@@ -27,7 +27,7 @@ def _build_schedule_parser(sub) -> None:
     p.add_argument("--prompt", required=True, help="到点投递给会话的指令")
     p.add_argument("--title", default="", help="new_session：新会话标题（默认用 label）")
     p.add_argument("--profile", default="", help="new_session：profile 名（默认 auto 匹配）")
-    p.add_argument("--engine", default="", help="new_session：引擎（claude/loadn/opencode；默认跟随配置）")
+    p.add_argument("--engine", default="", help="new_session：引擎（claude/helmopc/opencode；loadn 为旧名别名；默认跟随配置）")
 
     p = ssub.add_parser("list", help="列出定时任务")
     p.add_argument("--sid", default="", help="只看该会话")
@@ -1019,7 +1019,7 @@ def main(argv: list[str] | None = None) -> int:
             os_mod.chmod(tmp, 0o600)
             tmp.replace(p)
             print(f"已轮换 → {p}")
-            print("重启服务生效：sudo systemctl restart loadn")
+            print("重启服务生效：sudo systemctl restart helmopc")
         return 0
     if args.cmd == "vault":
         from .security import vault as vault_mod

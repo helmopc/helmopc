@@ -354,7 +354,7 @@ def cmd_backup_restore(date: str) -> int:
     wal = Path(str(_db_path(data_root)) + "-wal")
     if wal.exists() and wal.stat().st_size > 0:
         print("✗ 检测到数据库 WAL 非空——服务可能正在运行。"
-              "请先 systemctl stop loadn（或确认无进程持有 DB）后重试",
+              "请先 systemctl stop helmopc（或确认无进程持有 DB）后重试",
               file=sys.stderr)
         return 1
 

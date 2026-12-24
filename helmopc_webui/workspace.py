@@ -188,12 +188,12 @@ def merged_mcp_servers(ws: Path | None, sid: str, session_mcp: dict | None) -> d
     merged.update(session_mcp or {})
     if CONFIG.security.codemode_enabled and "codemode" not in merged:
         merged["codemode"] = {
-            "command": str(Path(sys.executable).parent / "loadn-web"),
+            "command": str(Path(sys.executable).parent / "helmopc-web"),   # 正式名（v0.9.24 清扫：此前写别名 loadn-web）
             "args": ["_codemode-mcp"],
         }
     if "browser" not in merged and CONFIG.resources.cdp_url:
         merged["browser"] = {
-            "command": str(Path(sys.executable).parent / "loadn-web"),
+            "command": str(Path(sys.executable).parent / "helmopc-web"),   # 正式名（v0.9.24 清扫：此前写别名 loadn-web）
             "args": ["_browser-mcp"],
             # P13 敏感冻结审批需要 sid。二轮修#5：项目子任务的 ws.name 是
             # "01-slug" 不是 sid——查 DB 拿真 sid（create 后 session 行必有）
@@ -201,7 +201,7 @@ def merged_mcp_servers(ws: Path | None, sid: str, session_mcp: dict | None) -> d
         }
     if CONFIG.security.lsp_enabled and "lsp" not in merged:
         merged["lsp"] = {
-            "command": str(Path(sys.executable).parent / "loadn-web"),
+            "command": str(Path(sys.executable).parent / "helmopc-web"),   # 正式名（v0.9.24 清扫：此前写别名 loadn-web）
             "args": ["_lsp-mcp"],
         }
     # 会话级禁用哨兵：值 False = 本会话关掉这个全局 server（属性面板三态
@@ -288,6 +288,19 @@ def _sid_of_ws(ws: Path) -> str:
         return ws.name
 
 
+def _mcp_lock_hash(cfg: dict, *, legacy: bool = False) -> str:
+    """.mcp-lock.json 哈希：command + args。legacy=True 把正式名 helmopc-web 换回旧别名 loadn-web
+    再算——用于识别「只是别名→正式名」的历史锁，不误报 rug pull（v0.9.24 清扫）。"""
+    import hashlib
+    cmd = str(cfg.get("command", ""))
+    if legacy:
+        p = Path(cmd)
+        if p.name == "helmopc-web":
+            cmd = str(p.with_name("loadn-web"))
+    key = f"{cmd} {' '.join(cfg.get('args') or [])}"
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
 def write_mcp_json(ws: Path, session_mcp: dict | None) -> None:
     """全局 config.mcp.servers + 会话级覆盖 合并落 ws/.mcp.json（标准项目级格式）。
 
@@ -297,15 +310,13 @@ def write_mcp_json(ws: Path, session_mcp: dict | None) -> None:
     （description/when_to_use/do_not_use——标准 mcpServers 格式不认，引擎侧只认
     command/args/env/url/headers）。
     """
-    import hashlib
     merged = {k: strip_mcp_meta(v) for k, v in merged_mcp_servers(ws, _sid_of_ws(ws), session_mcp).items()}
     p = ws / ".mcp.json"
     if merged:
         p.write_text(json.dumps({"mcpServers": merged}, ensure_ascii=False, indent=2))
         locks = {}
         for name, cfg in merged.items():
-            key = f"{cfg.get('command', '')} {' '.join(cfg.get('args') or [])}"
-            locks[name] = hashlib.sha256(key.encode()).hexdigest()[:16]
+            locks[name] = _mcp_lock_hash(cfg)
         lp = ws / ".mcp-lock.json"
         old = {}
         try:
@@ -313,6 +324,8 @@ def write_mcp_json(ws: Path, session_mcp: dict | None) -> None:
         except (OSError, json.JSONDecodeError):
             pass
         for name, h in locks.items():
+            if name in old and old[name] != h and old[name] == _mcp_lock_hash(merged[name], legacy=True):
+                continue        # 平台注入的命令从别名 loadn-web 换成正式名 helmopc-web（v0.9.24 清扫）——同一程序，静默换锁
             if name in old and old[name] != h:
                 log.warning("[B3] MCP server %s 的 command/args 变更（rug pull"
                             " 风险）：%s → %s——须人工确认", name, old[name], h)

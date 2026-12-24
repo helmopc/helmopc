@@ -363,7 +363,7 @@ def test_endpoint_missing_names_where_to_configure(monkeypatch, tmp_path):
         why = mp.endpoint_missing("loadn")
         assert why, "未配端点必须报缺"
         assert "未配置模型端点" in why
-        assert "engines.helmopc" in why and "loadn-web init --force" in why
+        assert "engines.helmopc" in why and "helmopc-web init --force" in why
         assert "config.yaml" in why
 
         # config.yaml 配了端点 → 不缺
@@ -408,7 +408,7 @@ async def test_message_fails_fast_when_endpoint_unconfigured(client, monkeypatch
         r = await client.post(f"/api/sessions/{sid}/messages", json={"text": "你好"})
         assert r.status_code == 400, r.text
         det = r.json()["detail"]
-        assert "未配置模型端点" in det and "loadn-web init --force" in det
+        assert "未配置模型端点" in det and "helmopc-web init --force" in det
         d = (await client.get(f"/api/sessions/{sid}")).json()
         assert d["turns"] == [] and d["messages"] == []
     finally:
@@ -439,7 +439,7 @@ def test_doctor_fails_when_endpoint_unconfigured(monkeypatch, tmp_path, capsys):
         mt.reset_cache()
     out = capsys.readouterr().out
     lines = [ln for ln in out.splitlines() if ln.startswith("endpoint:")]
-    assert lines and "未配置模型端点" in lines[0] and "loadn-web init --force" in lines[0], out
+    assert lines and "未配置模型端点" in lines[0] and "helmopc-web init --force" in lines[0], out
     assert "result: FAIL" in out and rc == 1
 
 

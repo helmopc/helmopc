@@ -148,10 +148,10 @@ _NO_ENDPOINT_MARKERS = ("no upstream credentials", "未配置模型端点")
 
 def endpoint_hint() -> str:
     from .config import ROOT
-    return ("未配置模型端点——loadn 引擎不知道该连哪个 LLM。修复：编辑 "
+    return ("未配置模型端点——helmopc 引擎不知道该连哪个 LLM。修复：编辑 "
             f"{ROOT / 'config.yaml'} 的 engines.helmopc 段（provider/model/base_url/api_key），"
-            "或运行 loadn-web init --force --base-url <端点> --api-key <密钥>；"
-            "改后重启 loadn-web serve")
+            "或运行 helmopc-web init --force --base-url <端点> --api-key <密钥>；"
+            "改后重启 helmopc-web serve")
 
 
 def endpoint_missing(engine: str) -> str | None:
@@ -244,7 +244,7 @@ async def _fetch(provider: str, ep: dict) -> list[dict]:
     import httpx
 
     base = ep["base_url"].rstrip("/")
-    headers = {"Accept": "application/json", "User-Agent": "loadn-model-picker/1"}
+    headers = {"Accept": "application/json", "User-Agent": "helmopc-model-picker/1"}
     kw = {"timeout": _TIMEOUT_S}
     if _transport is not None:
         kw["transport"] = _transport
@@ -384,7 +384,7 @@ def _engine_own_default(engine: str) -> tuple[str | None, str | None, str]:
         m = model_tiers.apply_alias(raw) if raw else None
         if m:
             return m, "helmopc", ""
-        return None, None, "loadn 未配置默认模型，由引擎按自身规则选"
+        return None, None, "helmopc 未配置默认模型，由引擎按自身规则选"
     um = model_tiers.claude_user_model().strip()
     m = model_tiers.claude_default_model().model
     if m:
