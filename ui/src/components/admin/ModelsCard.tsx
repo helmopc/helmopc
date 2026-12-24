@@ -93,7 +93,10 @@ export default function ModelsCard() {
 
   return (
     <div className="setting-card">
-      <h4>模型库 <span className="muted">（多模型登记：端点/密钥/模型 ID；设默认联动新会话，应用即刻切换引擎配置）</span></h4>
+      <h4>模型库 <span className="muted">（多模型登记：端点/密钥/模型 ID；设默认联动新会话，应用即刻切换引擎配置）</span>
+        {' '}<button className="btn sm ghost" title="内置常用端点预设 + 一键测试 + 保存即生效"
+          onClick={() => window.dispatchEvent(new Event('helmopc-open-setup'))}>初始化引导</button>
+      </h4>
       {editing !== null ? (
         <div className="new-skill-form">
           <label>名称</label>

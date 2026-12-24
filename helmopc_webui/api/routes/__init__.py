@@ -27,6 +27,7 @@ from . import (
     schedules,
     sessions,
     settings,
+    setup,
     skills,
     stats,
     target_policy_admin,
@@ -39,7 +40,7 @@ router = APIRouter()
 for _m in (skills, tools, settings, projects, sessions, turns, admin,
            approvals, schedules, files, artifacts, stats, hooks, memory, routines, home,
            confirmations,
-           activity, channels_admin, consolidate, target_policy_admin, org, models, team):
+           activity, channels_admin, consolidate, target_policy_admin, org, models, team, setup):
     router.include_router(_m.router)
 
 # 兼容面：历史 routes.py 模块级符号（测试/外部脚本仍可从本包寻址）

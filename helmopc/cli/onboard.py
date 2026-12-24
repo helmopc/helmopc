@@ -29,32 +29,11 @@ from helmopc import __version__, loadn_home
 
 MARKER_NAME = ".onsite_done"
 
-# 预设端点表（引导选单）：name 唯一键；provider 与 provider_config 契约对齐
-# （anthropic=原生 SSE 形态；openai_compat=chat-completions 三向转换）。
-PRESETS: list[dict] = [
-    {"key": "1", "name": "GLM 开放平台（智谱 BigModel）",
-     "provider": "openai_compat",
-     "base_url": "https://open.bigmodel.cn/api/paas/v4",
-     "model": "glm-4.6"},
-    {"key": "2", "name": "DeepSeek",
-     "provider": "openai_compat",
-     "base_url": "https://api.deepseek.com",
-     "model": "deepseek-chat"},
-    {"key": "3", "name": "Z.AI（GLM Coding Plan，Anthropic 形态）",
-     "provider": "anthropic",
-     "base_url": "https://api.z.ai/api/anthropic",
-     "model": "glm-4.6"},
-    {"key": "4", "name": "Anthropic 官方",
-     "provider": "anthropic",
-     "base_url": "https://api.anthropic.com",
-     "model": "claude-sonnet-4-5"},
-    {"key": "5", "name": "Kimi（Moonshot）",
-     "provider": "openai_compat",
-     "base_url": "https://api.moonshot.cn/v1",
-     "model": "kimi-k2-turbo-preview"},
-    {"key": "6", "name": "自定义 OpenAI 兼容端点（vLLM/OneAPI/其他）",
-     "provider": "openai_compat", "base_url": "", "model": ""},
-]
+# 预设端点表（引导选单）：单一真源在 helmopc/endpoint_presets.py（Web 初始化引导页
+# 共用同一张表；provider 与 provider_config 契约对齐——anthropic=原生 SSE 形态；
+# openai_compat=chat-completions 三向转换）。这里 re-export 保住既有引用名。
+from helmopc.endpoint_presets import PRESETS  # noqa: E402
+
 JUMP_KEY = "s"   # 跳过（保持现状，marker 照写——不再每次启动骚扰）
 
 

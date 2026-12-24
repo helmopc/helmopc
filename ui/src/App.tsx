@@ -14,6 +14,7 @@ import { useConfirmations } from './stores/confirmations';
 import Toasts from './components/Toasts';
 import ConfirmDialog from './components/ConfirmDialog';   // BD-2：全局确认框（askConfirm 驱动）
 import TokenGate from './components/TokenGate';
+import SetupWizard from './components/SetupWizard';
 import { Menu, Plus, Flask, Code, FileDoc, RotateCw } from './components/icons';
 import { toast } from './stores/toasts';
 
@@ -185,6 +186,8 @@ export default function App() {
   return (
     <div className={`app ${navOpen ? 'nav-open' : ''}`}>
       <TokenGate />
+      {/* 初始化引导（2026-12-23）：端点未配置时自动开；保存后刷 engines 状态 */}
+      <SetupWizard onNew={() => void quickNew()} onApplied={() => { void loadMeta(); }} />
       <Toasts />
       <ConfirmDialog />
       {stale && (

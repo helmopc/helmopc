@@ -196,10 +196,22 @@ def health():
     except OSError:
         pass
     # claude_bin/claude_version 顶层字段保留（前端兼容）；engines 为全引擎状态
+    # 初始化引导（2026-12-23）：端点是否已配（配置缺口单一判定 model_picker.endpoint_missing）——
+    # 前端据此挂首跑向导；**不含密钥**（key_masked 尾 4 只作「已填」提示）
+    from ...model_picker import endpoint_missing, engine_endpoint
     from ...security import sandbox as sandbox_mod
+    ep = engine_endpoint("helmopc")
+    _k = str(ep.get("api_key") or "")
+    endpoint = {
+        "helmopc": {"configured": endpoint_missing("helmopc") is None,
+                    "provider": ep.get("provider") or "", "base_url": ep.get("base_url") or "",
+                    "model": ep.get("model") or "",
+                    "key_masked": (f"***{_k[-4:]}" if len(_k) > 4 else "***") if _k else ""},
+    }
     return {"release": release,"claude_bin": engines.get("claude", {}).get("bin"),
             "claude_version": engines.get("claude", {}).get("version"),
             "engines": engines, "default_engine": engines_mod.default_engine(),
+            "endpoint": endpoint,
             "sandbox": sandbox_mod.tier_status(),
             "disk_free_gb": disk_free_gb, "time": iso()}
 

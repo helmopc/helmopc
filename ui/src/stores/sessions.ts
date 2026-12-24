@@ -4,6 +4,7 @@ import { api, apiUpload, connectSse, isUnauthorized, resetSseCursor } from '../a
 import { applyResult, applyTool, deriveAgents, type AgentInfo } from './agents';
 import { clearDraft, getDraft, setDraft } from './drafts';
 import { toast } from './toasts';
+import { askConfirm } from './confirm';
 
 /** 用户附件（消息 blocks_json 里的 attachment 条目） */
 export interface Attachment {
@@ -1005,7 +1006,16 @@ export const useStore = create<Store>((set, get) => ({
       set(s => (s.currentSid === sid
         ? { messages: s.messages.filter(m => m.id !== optimisticId) } : {}));
       if (!getDraft(sid)) setDraft(sid, text);
-      alert(`发送失败：${e instanceof Error ? e.message : e}\n消息未发出${attachments.length ? '，附件需重新添加' : ''}，已放回输入框`);
+      const msg = e instanceof Error ? e.message : String(e);
+      // v0.9.23 未配端点（服务端 400 + endpoint_hint）：不弹死文案，直接给「打开初始化引导」按钮
+      if (/未配置模型端点|no upstream credentials/.test(msg)) {
+        if (await askConfirm({ title: '还没有配置模型端点', okText: '打开初始化引导',
+          body: '这个任务不知道该连哪个 LLM。初始化引导内置了常用端点（GLM / DeepSeek / Z.AI / Anthropic / OpenAI / Kimi / Ollama），粘一个 API Key 即可。消息已放回输入框。' })) {
+          window.dispatchEvent(new Event('helmopc-open-setup'));
+        }
+        throw e;
+      }
+      alert(`发送失败：${msg}\n消息未发出${attachments.length ? '，附件需重新添加' : ''}，已放回输入框`);
       throw e;
     }
     void get().loadSessions();

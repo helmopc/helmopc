@@ -197,6 +197,11 @@
 | PUT | `/api/settings/share` | 管理面（admin） | Put Share |
 | PUT | `/api/settings/titlegen` | 管理面（admin） | Put Titlegen |
 | POST | `/api/settings/titlegen/test` | 管理面（admin） | Test Titlegen |
+| POST | `/api/setup/apply` | 普通面（登录即可；按属主隔离） | Setup Apply |
+| POST | `/api/setup/apply-claude` | 普通面（登录即可；按属主隔离） | Setup Apply Claude |
+| GET | `/api/setup/presets` | 普通面（登录即可；按属主隔离） | Setup Presets |
+| GET | `/api/setup/status` | 普通面（登录即可；按属主隔离） | Setup Status |
+| POST | `/api/setup/test` | 普通面（登录即可；按属主隔离） | Setup Test |
 | GET | `/api/skillhub/catalog` | 管理面（admin） | Skillhub Catalog |
 | GET | `/api/skillhub/search` | 管理面（admin） | Skillhub Search |
 | GET | `/api/skills` | 管理面（admin） | List Skills |

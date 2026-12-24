@@ -10,6 +10,9 @@
 
 ## [Unreleased]
 
+### Added
+- **初始化引导（Web 首跑向导）**（用户 12-23「新环境 LLM endpoint 填写非常不友好，在后台页配置了半天也没成功，希望有初始化引导页面、内置常用端点」）：端点未配置时首次打开界面自动弹出全屏向导——内置 GLM 开放平台 / DeepSeek / Z.AI Coding Plan / Anthropic 官方 / OpenAI 官方 / Kimi / Ollama 本地 七个预设 + 自定义（地址与模型名预填，附密钥获取直链），选一家 → 粘 API Key →「测试连接」（`POST /api/setup/test` 列模型零 token，可选「发一句测试」真发一次最小对话）→「保存并启用」（`POST /api/setup/apply`：模型库 upsert 默认行 + 复用模型库 apply 写 `config.json`，新任务自动走内置引擎）；可选第二步把 Claude Code 引擎也指向 Z.AI Coding Plan（`POST /api/setup/apply-claude`：写 `~/.claude/settings.json` env，原件备份、0600 原子写）。「稍后再说」记 localStorage；模型库页「初始化引导」按钮与发消息撞「未配端点」时的「打开初始化引导」按钮都能唤起（后者此前是死文案 alert）。预设表抽成单一真源 `helmopc/endpoint_presets.py`（CLI `loadn setup` 同表，选单前五项文案不变，新增 OpenAI 官方 / Ollama 两项）；`/api/health` 新增 `endpoint.helmopc.configured`（与 `model_picker.endpoint_missing` 同口径，不含密钥）。安全：密钥只进请求头与落盘，响应/日志无明文；写操作走模型库同一把 admin 门。对赌 `tests/test_setup_wizard.py`（5 例：状态/预设/测试三态人话/apply 落盘 0600 与模型库联动/apply-claude 备份与权限）+ e2e `tests/e2e_ui/test_browser_setup_wizard.py`（向导四步全流程 / 400 指路接向导）；契约快照 +5 路由；ATTACK_SURFACE #12 登记。
+
 ## [0.9.22] - 2026-12-22
 
 ### Added

@@ -199,6 +199,13 @@ helmopc-web init --force --base-url https://open.bigmodel.cn/api/anthropic --mod
 被当场拒绝并给出修法（界面提示「未配置模型端点…」；`helmopc-web doctor` 的 `endpoint:` 行是同
 一句话），不会再让 turn 空转。
 
+**不想碰命令行和配置文件？用 Web 引导。** `helmopc-web init` 后直接 `serve` 并打开界面：端点未配置时
+会自动弹出**初始化引导**——内置 GLM 开放平台 / DeepSeek / Z.AI Coding Plan / Anthropic / OpenAI / Kimi /
+Ollama 本地 七个预设（地址与模型名预填），选一家 → 粘 API Key →「测试连接」（列模型，零 token；可选
+「发一句测试」真验一次）→「保存并启用」。保存即写模型库默认行 + `config.json`，新任务立刻用上；
+可选把 Claude Code 引擎也指向 Z.AI Coding Plan。「稍后再说」后可从 管理页 → 设置 → 模型库 →
+「初始化引导」或发消息失败提示里的「打开初始化引导」再进来。
+
 **脚本调 API / 交互式文档**：建过账号之后 `/api/*` 都要凭证——请求头带
 `Authorization: Bearer $(cat ~/.helmopc-data/var/server_token)`（或 `X-Helmopc-Token` 头）。
 `/docs` 的交互式文档有 **Authorize** 按钮填同一个 token；先在首页登录再打开 `/docs`

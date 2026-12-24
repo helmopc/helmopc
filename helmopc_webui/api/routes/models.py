@@ -167,6 +167,29 @@ def delete_model(mid: int):
     return {"ok": True}
 
 
+def _write_config_json(row: sqlite3.Row) -> Path:
+    """把模型行的 provider/base_url/api_key/model 写进 $HELMOPC_HOME/config.json
+    （provider_config 解析序最高位——引擎默认端点即刻切换；config.json 其他键保留）。
+    初始化引导（routes/setup.py apply）与模型库 apply 共用；0600 原子写，密钥只落盘不记日志。"""
+    from helmopc import loadn_home
+    cfg_path = Path(loadn_home()) / "config.json"
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8")) \
+            if cfg_path.exists() else {}
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except (OSError, json.JSONDecodeError):
+        cfg = {}
+    cfg.update({"provider": row["provider"], "base_url": row["base_url"],
+                "api_key": row["api_key"], "model": row["model"]})
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cfg_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(cfg_path)
+    return cfg_path
+
+
 @router.post("/models/{mid}/apply")
 def apply_model(mid: int):
     """把该模型写进 $HELMOPC_HOME/config.json（provider_config 最高优先级）——
@@ -176,18 +199,7 @@ def apply_model(mid: int):
         row = _get_or_404(c, mid)
     if not row["enabled"]:
         raise HTTPException(400, "模型已停用，先启用再应用")
-    from helmopc import loadn_home
-    cfg_path = Path(loadn_home()) / "config.json"
-    try:
-        cfg = json.loads(cfg_path.read_text(encoding="utf-8")) \
-            if cfg_path.exists() else {}
-    except (OSError, json.JSONDecodeError):
-        cfg = {}
-    cfg.update({"provider": row["provider"], "base_url": row["base_url"],
-                "api_key": row["api_key"], "model": row["model"]})
-    cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2),
-                        encoding="utf-8")
+    _write_config_json(row)
     log.info("模型库 apply：config.json ← %s (provider=%s model=%s)",
              row["name"], row["provider"], row["model"])
     return {"ok": True, "applied": row["name"], "model": row["model"]}

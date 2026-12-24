@@ -214,6 +214,15 @@ old token need the new one; to change only the endpoint, edit `engines.helmopc` 
 rejected on the spot with the exact fix (the UI shows *未配置模型端点…*; `helmopc-web doctor`
 prints the same line as `endpoint:`) instead of letting the turn spin.
 
+**Prefer not to touch the CLI or config files? Use the web setup wizard.** Run `helmopc-web init`,
+then `serve` and open the UI: when no endpoint is configured the **setup wizard** opens by itself —
+seven built-in presets (GLM BigModel / DeepSeek / Z.AI Coding Plan / Anthropic / OpenAI / Kimi /
+local Ollama) with address and model pre-filled. Pick one, paste the API key, **Test connection**
+(lists models, zero tokens; optional *send one probe message*), then **Save & enable**. Saving writes
+the default row in the model library plus `config.json`, so new tasks use it immediately; optionally
+point the Claude Code engine at Z.AI Coding Plan too. After *Later*, reopen it from Admin → Settings →
+Model library → *Setup wizard*, or from the "打开初始化引导" button in the failed-send prompt.
+
 **Calling the API from scripts / interactive docs**: once the first account exists,
 `/api/*` requires credentials — send `Authorization: Bearer $(cat ~/.helmopc-data/var/server_token)`
 (or the `X-Helmopc-Token` header). The interactive docs at `/docs` have an **Authorize**

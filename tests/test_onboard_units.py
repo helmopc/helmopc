@@ -38,14 +38,27 @@ def test_needs_onboarding_matrix():
 
 
 def test_presets_contract():
-    """预设表可引导性：键唯一、provider 合法、除自定义外端点模型齐。"""
+    """预设表可引导性：键唯一连续、provider 合法、除自定义（custom=True）外端点模型齐；
+    单一真源在 helmopc/endpoint_presets.py（onboard 只是 re-export）。"""
+    from helmopc import endpoint_presets
+    assert onboard.PRESETS is endpoint_presets.PRESETS
     keys = [p["key"] for p in onboard.PRESETS]
     assert keys == [str(i) for i in range(1, len(onboard.PRESETS) + 1)]
+    ids = [p["id"] for p in onboard.PRESETS]
+    assert len(set(ids)) == len(ids), "Web/API 引用的 id 必须唯一"
     for p in onboard.PRESETS:
         assert p["provider"] in ("anthropic", "openai_compat")
-        if p["key"] != "6":   # 自定义=手填，允许空
-            assert p["base_url"].startswith("https://")
+        assert p["name"] and p["desc"] and "key_url" in p
+        if not p.get("custom"):   # 自定义=手填，允许空
+            assert p["base_url"].startswith(("https://", "http://127.0.0.1"))   # Ollama 本地是 http
             assert p["model"]
+    assert endpoint_presets.by_id("glm")["provider"] == "openai_compat"
+    assert endpoint_presets.by_id("nope") is None
+    assert "key" not in endpoint_presets.to_api(endpoint_presets.by_id("glm"))
+    # 既有 CLI 选单文案不变（老用户肌肉记忆）：前五项逐字相同
+    assert [p["name"] for p in onboard.PRESETS[:5]] == [
+        "GLM 开放平台（智谱 BigModel）", "DeepSeek", "Z.AI（GLM Coding Plan，Anthropic 形态）",
+        "Anthropic 官方", "Kimi（Moonshot）"]
 
 
 # ---------------- merge_write_config ----------------
