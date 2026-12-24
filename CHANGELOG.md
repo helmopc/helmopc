@@ -10,9 +10,18 @@
 
 ## [Unreleased]
 
+## [0.9.23] - 2026-12-24
+
 ### Added
 - **初始化引导（Web 首跑向导）**（用户 12-23「新环境 LLM endpoint 填写非常不友好，在后台页配置了半天也没成功，希望有初始化引导页面、内置常用端点」）：端点未配置时首次打开界面自动弹出全屏向导——内置 GLM 开放平台 / DeepSeek / Z.AI Coding Plan / Anthropic 官方 / OpenAI 官方 / Kimi / Ollama 本地 七个预设 + 自定义（地址与模型名预填，附密钥获取直链），选一家 → 粘 API Key →「测试连接」（`POST /api/setup/test` 列模型零 token，可选「发一句测试」真发一次最小对话）→「保存并启用」（`POST /api/setup/apply`：模型库 upsert 默认行 + 复用模型库 apply 写 `config.json`，新任务自动走内置引擎）；可选第二步把 Claude Code 引擎也指向 Z.AI Coding Plan（`POST /api/setup/apply-claude`：写 `~/.claude/settings.json` env，原件备份、0600 原子写）。「稍后再说」记 localStorage；模型库页「初始化引导」按钮与发消息撞「未配端点」时的「打开初始化引导」按钮都能唤起（后者此前是死文案 alert）。预设表抽成单一真源 `helmopc/endpoint_presets.py`（CLI `loadn setup` 同表，选单前五项文案不变，新增 OpenAI 官方 / Ollama 两项）；`/api/health` 新增 `endpoint.helmopc.configured`（与 `model_picker.endpoint_missing` 同口径，不含密钥）。安全：密钥只进请求头与落盘，响应/日志无明文；写操作走模型库同一把 admin 门。对赌 `tests/test_setup_wizard.py`（5 例：状态/预设/测试三态人话/apply 落盘 0600 与模型库联动/apply-claude 备份与权限）+ e2e `tests/e2e_ui/test_browser_setup_wizard.py`（向导四步全流程 / 400 指路接向导）；契约快照 +5 路由；ATTACK_SURFACE #12 登记。
 - **侧栏关注点标记（待审批 / 待裁决 / 规划待确认）**（用户 12-23「会话多了经常忽略其它会话状态——待审批的没及时看审批码就失效了，待裁决、规划卡待确认也一样，希望左侧任务列表 tag 式标记」）：`/api/sessions` 每行附 `attention{approvals, approvals_expires_in_s, confirmations, plan}`——待审批=独立审批库里**未过期**的 pending（`approve.pending_counts_by_sid`，复用 `_expired` 口径，带最近一张的剩余秒）、待裁决=首页「待确认」记账 pending 数、规划=kv `plan:<sid>` 在场；批量取数（主库 GROUP BY + 前缀各一条、审批库一次），PERF-1 热路径不退化。侧栏 `SessionRow` 渲染三色胶囊（审批红·带「M′」剩余分钟 / 裁决琥珀 / 规划靛，title 写明处置入口），项目组头汇总子任务（折叠也能看到组里有事待办），点胶囊=打开会话；≤600px 只留图标+数。10s 列表轮询即在线巡检，不另起巡检进程。事件 hook（可选推到手机）：审批卡创建 / 待裁决入账（每 turn 一条汇总）/ 规划卡落地 → `notify.fire(event=on_approval|on_confirm|on_plan)`；按用户裁决**三个事件默认全关**（只做侧栏标记），设置页「通知 → 事件」与 `config.yaml notify.events` 可逐项打开。只打标不改排序（遵守 12-21「按最近动作倒序、定时任务不置顶」）。对赌 `tests/test_attention.py`（3 例：三类计数生命周期含过期不计/聚合函数/hook 事件名与默认关门）+ e2e `tests/e2e_ui/test_browser_attention_tags.py`（审批→批准消失 / 裁决→回复消失 / 规划→decide 消失 / 组头汇总 data-n / 390px 折叠零溢出）。
+
+### Fixed
+- **带文件名的分享链接在反向代理 `.html` regex 下 404**（用户 12-24 报障 `/share/<id>/<文件名>.html` 打不开）：应用侧 `/share/{token}/{fname:path}` 自 v0.9.0 支持（文件名仅装饰），但官网 nginx 的 `location ~* \.(html)$` 优先于普通前缀 `location /share`，带 `.html` 的分享链接被截走落到静态根（`/share/<id>`、`.txt` 文件名均正常，404 页为 nginx 默认页而非应用响应）。官网已改 `location ^~ /share`（HEAD/GET 均通、不存在的 id 仍 404、首页 `no-cache` 不变）；`docs/guides/artifacts-sharing.md` 补自建反代指引。本条无产品代码变更。
+- **CI 夹具钉死环境层**：`test_setup_wizard` 的「未配端点」前提只钉了 settings 层与自有 `config.json`，CI 作业 env 的 `HELMOPC_PROVIDER=fake` 让它失效（`configured` 翻 true，test 3.11/3.12 与 coverage 三作业同红，本地 `env -i` 全量复现不出）→ `_pin_unconfigured` 一并 `delenv HELMOPC_{PROVIDER,BASE_URL,API_KEY,MODEL}`。
+
+### Security
+- `es-toolkit` 升 1.54.0（GHSA-mc5p-3gj7-h877，high：`compat` / `template` 把攻击者可控选项编译进可执行源，三处注入点）——`npm audit --audit-level=high` 安全门在发版前一提交抓出，与功能代码无关。
 
 ## [0.9.22] - 2026-12-22
 
