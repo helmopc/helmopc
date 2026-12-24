@@ -10,6 +10,9 @@
 
 ## [Unreleased]
 
+### Added
+- **对话里的工作区文件一键打开**（用户 12-25「出现在对话中的产物……可以加个超链接，点击后自动打开这个文件，不必再去工作区翻来翻去」）：助手消息正文里的裸路径（约定目录 `artifacts/` `work/` `notes/` `logs/` `inputs/` 下的文件与根目录 `PROGRESS.md` / `state.json` / `CLAUDE.md` / `AGENTS.md`）自动渲染为链接；markdown 写法 `[文字](artifacts/…)` 同样生效；行内代码是路径（`` `logs/x.out` ``）也可点。点击 = 主区打开该文件的预览 tab（同文件去重复用、关 × 回聊天），不再把相对路径交给 SPA 路由（此前点相对链接会跳到 404 路由）。不碰围栏代码块、非工作区路径（`package.json`）、已是链接目标的路径不二次包裹；不做存在性探测（不存在的由预览 tab 如实报 not_found）。顺带修 `logs/*.out`、`.err`、`.tsx`、`.ini`、`.service` 等纯文本扩展被当「二进制不支持预览」的死路（`TEXT_EXTS` 补齐）。实现：`ui/src/lib/wsLinks.ts`（linkify，跳过代码段/既有链接）+ `lib/fileOpener.ts`（SessionView 注册 opener；规范化拒 `..`/绝对路径）+ `mdComponents.a`（工作区相对 href → opener）+ 行内代码可点；真浏览器对赌 `tests/e2e_ui/test_browser_ws_links.py`（三类成链与 href / 文字保留 / 不链项 / 点开 md 进 iframe 正文 / `.out` 走 pre / 地址不被带跑）+ `test_artifacts_units` 补 `.out/.err` 按文本。
+
 ## [0.9.24] - 2026-12-25
 
 ### Added

@@ -316,3 +316,16 @@ async def test_pin_route(client, ws_root):
     assert r.json()["artifact"]["pinned"] == 0
     r = await client.get(f"/api/sessions/{sid}/artifacts")
     assert r.json()["artifacts"][0]["id"] != last["id"] or len(r.json()["artifacts"]) == 1
+
+
+def test_read_file_treats_log_like_exts_as_text(tmp_path):
+    """v0.9.25：logs/*.out、stderr .err、tsx/ini/service 等纯文本扩展按 text 预览——此前 .out 被判
+    「二进制文件不支持预览」，对话里的日志链接点开是死路（真实浏览器 e2e 实证）。"""
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "x.out").write_text("line1\nline2\n", encoding="utf-8")
+    d = art.read_file(tmp_path, "logs/x.out")
+    assert d["cat"] == "text" and d["text"] == "line1\nline2\n"
+    (tmp_path / "a.err").write_text("boom\n", encoding="utf-8")
+    assert art.read_file(tmp_path, "a.err")["cat"] == "text"
+    (tmp_path / "bin.dat").write_bytes(b"\x00\x01\x02")
+    assert art.read_file(tmp_path, "bin.dat")["cat"] == "binary"      # 未知扩展仍按二进制

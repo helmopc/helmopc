@@ -16,8 +16,11 @@ from .workspace import ws_of
 log = get_logger(__name__)
 
 # 文件分类（承袭前身 webapp.py 的扩展名口径）
+# v0.9.25：补常见纯文本扩展（此前 logs/*.out 被当「二进制不支持预览」——对话里的日志链接点开是死路）
 TEXT_EXTS = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".csv", ".tsv",
-             ".py", ".js", ".ts", ".sh", ".html", ".css", ".xml", ".log", ".bib", ".rst"}
+             ".py", ".js", ".ts", ".tsx", ".jsx", ".sh", ".html", ".css", ".xml", ".log", ".bib", ".rst",
+             ".out", ".err", ".ini", ".cfg", ".conf", ".service", ".lock", ".properties",
+             ".go", ".rs", ".c", ".h", ".cpp", ".hpp", ".java", ".kt", ".swift", ".sql", ".lua", ".rb"}
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 MAX_FILE_BYTES = 2 * 1024 * 1024
 

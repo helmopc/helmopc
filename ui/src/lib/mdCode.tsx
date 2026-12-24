@@ -1,5 +1,7 @@
 import type { ComponentPropsWithoutRef } from 'react';
 import Mermaid from '../components/Mermaid';
+import { openWorkspaceFile } from './fileOpener';
+import { isWorkspaceRef } from './wsLinks';
 
 /**
  * react-markdown 的 code 自定义渲染（v0.7.60）：
@@ -21,7 +23,29 @@ export function mdCode(props: CodeProps) {
       return <Mermaid code={text} />;
     }
   }
+  // 行内代码是工作区路径（`logs/x.out`、`artifacts/a.md`）→ 可点：打开预览 tab（v0.9.25）
+  if (!className) {
+    const text = Array.isArray(children) ? children.join('') : String(children ?? '');
+    const ws = isWorkspaceRef(text.trim());
+    if (ws) {
+      return <code className="ws-code" title={`点击在工作区打开 ${ws}`}
+                   onClick={() => openWorkspaceFile(ws)}>{children}</code>;
+    }
+  }
   return <code className={className} {...rest}>{children}</code>;
+}
+
+/** markdown 链接：工作区相对路径（artifacts/…、PROGRESS.md）→ 主区预览 tab，不走 SPA 路由导航；
+ *  http(s)/mailto/# 等照旧直出（v0.9.25）。 */
+export function mdA({ href, children, node: _node, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown }) {
+  const ws = isWorkspaceRef(href);
+  if (ws) {
+    return (
+      <a href={href} className="ws-link" title={`在工作区打开 ${ws}`}
+         onClick={e => { e.preventDefault(); openWorkspaceFile(ws); }}>{children}</a>
+    );
+  }
+  return <a href={href} {...rest}>{children}</a>;
 }
 
 /** pre 直通：块级 code 渲染成 <Mermaid/> 时去掉 <pre> 包裹（防代码块样式套图上）。 */
@@ -33,4 +57,4 @@ export function mdPre({ children }: ComponentPropsWithoutRef<'pre'>) {
 }
 
 /** 挂到 ReactMarkdown 的 components 片段（code 与 pre 内联块双形态兼容）。 */
-export const mdComponents = { code: mdCode, pre: mdPre };
+export const mdComponents = { code: mdCode, pre: mdPre, a: mdA };

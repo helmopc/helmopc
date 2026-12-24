@@ -10,6 +10,7 @@ import ChatStream from './ChatStream';
 import Composer from './Composer';
 import RightPanel from './RightPanel';
 import FilePreview from './FilePreview';
+import { setFileOpener } from '../lib/fileOpener';
 import SubtaskTab from './SubtaskTab';
 import AgentTab from './AgentTab';
 import { AgentAvatar } from './SubtaskTab';
@@ -50,6 +51,18 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
   }, [subtasks, active]);
   // v0.9.13：本会话待确认条数（数字选择器，引用稳定）——会话头徽标，点开账本按会话过滤
   const confirmPending = useConfirmations(st => (currentSid ? st.pending.filter(x => x.session_id === currentSid).length : 0));
+  // 主区开文件预览 tab（同文件去重复用）
+  const openFile = (path: string) => {
+    const key = `f:${path}`;
+    setTabs(ts => ts.some(t => t.key === key) ? ts : [...ts, { key, path }]);
+    setActive(key);
+  };
+  // v0.9.25：markdown 面里的工作区路径链接（mdComponents.a / 行内代码）→ 统一走本 opener 开预览 tab
+  useEffect(() => {
+    setFileOpener(openFile);
+    return () => setFileOpener(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (!currentSid || !s) return null;
 
   const wake = s.next_wake;
@@ -63,12 +76,6 @@ export default function SessionView({ onMenu }: { onMenu: () => void }) {
     } catch { return wake.due_at; }
   })() : '';
 
-  // 主区开文件预览 tab（同文件去重复用）
-  const openFile = (path: string) => {
-    const key = `f:${path}`;
-    setTabs(ts => ts.some(t => t.key === key) ? ts : [...ts, { key, path }]);
-    setActive(key);
-  };
   const closeTab = (key: string) => {
     const i = tabs.findIndex(t => t.key === key);
     const next = tabs.filter(t => t.key !== key);

@@ -389,6 +389,11 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .md th, .md-preview th { background: color-mix(in srgb, var(--text) 6%, transparent); font-weight: 600; }
 .md a, .md-preview a { color: var(--accent2); text-decoration: none; }
 .md a:hover, .md-preview a:hover { text-decoration: underline; }
+/* v0.9.25 工作区路径链接：正文裸路径自动成链（.ws-link）、行内代码是路径时可点（.ws-code） */
+.md a.ws-link, .md-preview a.ws-link { text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.md a.ws-link::before, .md-preview a.ws-link::before { content: "📄 "; font-size: 0.85em; }
+.md code.ws-code, .md-preview code.ws-code { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.md code.ws-code:hover, .md a.ws-link:hover { color: var(--accent); }
 .md blockquote, .md-preview blockquote { margin: .75em 0; padding: .65em .9em;
   background: var(--bg2); border-left: 3px solid var(--accent2);
   border-radius: 0 8px 8px 0; color: var(--text-dim); font-size: .95em; }
