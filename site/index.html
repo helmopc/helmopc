@@ -304,7 +304,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <header id="top">
   <div class="bg-grid"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
   <div class="wrap">
-    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.9.22 · 2026-12-22 发布 · Apache-2.0 · Python 3.11+</span></div>
+    <div class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.9.23 · 2026-12-24 发布 · Apache-2.0 · Python 3.11+</span></div>
     <h1 data-i18n-html="h1">一个人，<br><span class="grad">一支 AI 团队。</span></h1>
     <p class="hero-sub" data-i18n-html="hero_sub">HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。</p>
     <p class="hero-formerly" data-i18n-html="formerly">曾用名 <b>loadn</b>——仓库与旧域名均已重定向。</p>
@@ -637,11 +637,19 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     <div class="sec-head reveal">
       <span class="kicker">Releases</span>
       <h2 data-i18n="cl_h">更新日志</h2>
-      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.9.22（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
+      <p data-i18n="cl_p">以下条目均对应已发布的 git 标签；当前最新版 v0.9.23（PyPI 同步）。完整历史见仓库 CHANGELOG。</p>
     </div>
     <div class="rel reveal">
       <div class="rel-row latest">
-        <div class="rel-meta"><span class="rel-tag">v0.9.22</span><span class="rel-date">2026-12-22</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <div class="rel-meta"><span class="rel-tag">v0.9.23</span><span class="rel-date">2026-12-24</span><span class="rel-badge" data-i18n="rel_latest">最新</span></div>
+        <ul class="rel-items">
+          <li data-i18n-html="r0923a">{r0923a}</li>
+          <li data-i18n-html="r0923b">{r0923b}</li>
+          <li data-i18n-html="r0923c">{r0923c}</li>
+        </ul>
+      </div>
+      <div class="rel-row">
+        <div class="rel-meta"><span class="rel-tag">v0.9.22</span><span class="rel-date">2026-12-22</span></div>
         <ul class="rel-items">
           <li data-i18n-html="r0922a">{r0922a}</li>
           <li data-i18n-html="r0922b">{r0922b}</li>
@@ -997,7 +1005,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
     </div>
     <div class="foot-base">
       <span>© 2026 HelmOPC · Apache-2.0</span>
-      <span>v0.9.22 · 2026-12-22</span>
+      <span>v0.9.23 · 2026-12-24</span>
     </div>
   </div>
 </footer>
@@ -1005,7 +1013,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 38px;background:rgba(10,1
 <script>
 const I18N = {
 zh: {
-  badge:"v0.9.22 · 2026-12-22 发布 · Apache-2.0 · Python 3.11+",
+  badge:"v0.9.23 · 2026-12-24 发布 · Apache-2.0 · Python 3.11+",
   h1:'一个人，<br><span class="grad">一支 AI 团队。</span>',
   hero_sub:'HelmOPC 是一人公司的 AI 团队平台：自托管的数字员工——工程师、分析师、设计师、运营——先出计划再执行、用真实工具干活、自我评审后汇报，舵柄始终在你手里。一次 <b>pip install</b>，接入任选的 Anthropic 形态或 OpenAI 兼容端点，不依赖任何外部服务。',
   motto:"一人公司 · 一支 AI 团队",
@@ -1067,7 +1075,7 @@ zh: {
   cta_h:"开始自托管部署", cta_p:"数据不出你的机器；任选端点与模型。一条命令起步。", cta_btn:"前往 GitHub",
   foot_d:"一人公司的 AI 团队平台：自托管的数字员工，先出计划再执行，每一步可审计。",
   fc1:"产品", fc1a:"HelmOPC 引擎", fc1b:"helmopc-web 平台", fc1c:"更新日志", fc2:"文档", fc2a:"配置参考", fc3:"项目",
-  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.9.22（PyPI 同步）。完整历史见仓库 CHANGELOG。",
+  cl_h:"更新日志", cl_p:"以下条目均对应已发布的 git 标签；当前最新版 v0.9.23（PyPI 同步）。完整历史见仓库 CHANGELOG。",
   rel_latest:"最新", rel_batch:"稳定性止血批", rel_more:"完整更新日志（仓库 CHANGELOG）",
   r84a:"<b>审批批准即注码</b>：在 Web 上批准后，一次性确认码由平台自动送进会话（插进正在运行的轮次或排到下一轮）；打开或回到会话时自动补拉待处理审批。",
   r84b:"<b>规划模式升级</b>：新会话默认「自动」档——复杂任务先出结构化计划卡；规划轮只读由平台强制；计划卡可「打回修改」，修订后再执行。",
@@ -1108,6 +1116,9 @@ zh: {
   r0920a:"<b>桌面版 mac 在 Apple M4 / macOS 27.2.1 上壳拿不到执行域界面——五处根因修复</b>：vfkit vsock 缺省方向相反、壳没有控制台、bookworm 6.1 内核在这代机器上不引导（arm64 换 backports 6.12 通用内核）、退出直接杀进程等于给 VM 拔电（改为 REST 优雅关机，guest 走完整关机流程）、中继不传半关闭；真机 18 秒出界面。",
   r0921a:"<b>按文档逐项验证后的修复批</b>：全新安装岗位目录只有 5 人（现自带 24 岗）、计费类 429「余额不足」不再重试 80 秒、doctor 对未安装的可选引擎不再报 Errno、pip 安装的 <code>/api/health</code> 带版本号、「教导提炼」不再把平台注入的计划批准当成你的教导、备份 / 恢复不再依赖 rsync 且默认落数据根（可用 <code>HELMOPC_BACKUP_ROOT</code> 指到异盘）。",
   r0922a:"<b>任务移动到已有项目</b>：行菜单「移动到…」新增「项目」分组——移入已有项目 / 项目间迁移 / 移出为独立任务 / 新建项目并移入；任务目录整体搬迁、任务级 settings 与宪法重渲染、附件并入项目共享输入，claude 转录与项目域记忆跟迁；活跃回合与首任务等守卫齐全",
+  r0923a:"<b>初始化引导（Web 首跑向导）</b>：端点未配置时首次打开界面自动弹出全屏向导——内置 GLM 开放平台 / DeepSeek / Z.AI Coding Plan / Anthropic / OpenAI / Kimi / Ollama 本地七个预设 + 自定义（地址与模型名预填、附密钥获取直链）→ 粘 API Key →「测试连接」（列模型零 token，可选真发一句）→「保存并启用」写模型库默认行与 config.json，新任务立刻用上；可选把 Claude Code 引擎一并指向 Z.AI；「稍后再说」后可从模型库页或发消息撞「未配端点」时的按钮再进来；预设表与 CLI setup 共用单一真源",
+  r0923b:"<b>侧栏关注点标记</b>：每个任务行打三色 tag——待审批（红，带最近一张剩余分钟）/ 待裁决（琥珀）/ 规划待确认（靛），项目组头汇总子任务、折叠也能看到；审批只算未过期的，处置后下一轮 10s 刷新自动消失；列表轮询即巡检，不另起进程；三个推送事件 hook 可选、默认全关；只打标不改排序",
+  r0923c:"<b>随版修复</b>：带文件名的分享链接在反向代理 .html regex 规则下 404（官网 nginx 已改 ^~ /share 前缀，文档补自建反代指引）；CI 夹具钉死 HELMOPC_* 环境层；es-toolkit 升 1.54.0（GHSA-mc5p-3gj7-h877）",
   r0922b:"<b>行菜单子菜单悬停展开 + 两处缺陷修复</b>：「移动到…」悬停即展开（延时开合、越界左翻、键盘 →/←、触屏点按）；修掉子菜单第二次悬停不重开、菜单点击冒泡到行（点菜单项误开会话）",
   r0922c:"<b>侧栏「最近」按最近动作倒序</b>：项目组随子任务最新动作落位、收尾后不再回落；定时唤醒轮不顶起父项目（与「定时任务不置顶」同尺）；任务页工具栏折行 CLS 根治（CI 偶发红的真因）；定时突变门首跑真扫描印证",
   r0921b:"<b><code>helmopc-web seed</code> 示例数据 + 桌面资产版本号</b>：一条命令写入 2 个分类 / 1 个项目 / 3 个示例任务（含置顶产物、收藏、暂停态定时任务），全新安装一打开就有东西可看；dmg / msi 文件名与 MSI 版本号随 tag（此前恒为 0.1.0）。文档按净室验证修订并嵌入截图 / 录屏。",
@@ -1173,7 +1184,7 @@ zh: {
   title:"HelmOPC — 一人公司的 AI 团队平台"
 },
 en: {
-  badge:"v0.9.22 · released 2026-12-22 · Apache-2.0 · Python 3.11+",
+  badge:"v0.9.23 · released 2026-12-24 · Apache-2.0 · Python 3.11+",
   h1:'One person.<br><span class="grad">A full crew.</span>',
   hero_sub:'HelmOPC is the AI workforce platform for one-person companies: a self-hosted crew of digital employees — engineers, analysts, designers, operators — that plans before it acts, executes with real tools, reviews its own work and reports back, while you hold the helm. One <b>pip install</b>, any Anthropic-form or OpenAI-compatible endpoint, zero external services.',
   motto:"One person. A full crew.",
@@ -1236,7 +1247,7 @@ en: {
   cta_btn:"GitHub", 
   foot_d:"The AI workforce platform for one-person companies: self-hosted digital employees that plan before they act, with every step auditable.",
   fc1:"Product", fc1a:"HelmOPC engine", fc1b:"helmopc-web platform", fc1c:"Changelog", fc2:"Docs", fc2a:"Configuration reference", fc3:"Project",
-  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.9.22 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
+  cl_h:"Changelog", cl_p:"Every entry below maps to a published git tag; v0.9.23 is current (mirrored on PyPI). Full history lives in the repository CHANGELOG.",
   rel_latest:"Latest", rel_batch:"Stability batch", rel_more:"Full changelog (repository CHANGELOG)",
   r84a:"<b>Approvals inject the code for you</b>: approving on the Web delivers the one-time confirm code into the session automatically (steered into the running turn or queued next); pending approvals are re-pulled when you open or return to a session.",
   r84b:"<b>Plan mode upgraded</b>: new sessions default to “auto” — complex tasks produce a structured plan card first; the plan turn is read-only by platform enforcement; send a plan back with notes before it runs.",
@@ -1277,6 +1288,9 @@ en: {
   r0920a:"<b>Desktop for mac never showed the execution-domain UI on Apple M4 / macOS 27.2.1 — five root causes fixed</b>: vfkit's vsock default direction was reversed, the shell had no console, the bookworm 6.1 kernel does not boot on this generation (arm64 now ships the backports 6.12 generic kernel), quitting killed the VM process (now a graceful REST shutdown — the guest runs its full shutdown sequence), and the relay did not propagate half-close; the UI now appears in 18s on real hardware.",
   r0921a:"<b>Fix batch from doc-by-doc clean-room verification</b>: a fresh install now ships the full 24-role roster (was 5), billing-type 429s (insufficient balance) fail immediately instead of retrying for 80s, doctor no longer shows an Errno for optional engines that are simply not installed, pip installs report a version in <code>/api/health</code>, lesson extraction no longer mistakes the platform's plan-approval banner for your teaching, and backup/restore no longer needs rsync and defaults to the data root (point it at another disk with <code>HELMOPC_BACKUP_ROOT</code>).",
   r0922a:"<b>Move tasks into an existing project</b>: the row menu's Move to… gains a Projects group — move into an existing project, between projects, out as a standalone task, or create a project and move in one step; the task directory is relocated, task-level settings and the constitution are re-rendered, attachments merge into the project's shared inputs, and Claude transcripts plus project-domain memory follow; guards for active turns and first tasks included",
+  r0923a:"<b>Setup wizard (first run in the web UI)</b>: when no model endpoint is configured, the first visit opens a full-screen wizard — seven built-in presets (GLM open platform / DeepSeek / Z.AI Coding Plan / Anthropic / OpenAI / Kimi / local Ollama) plus custom, with base URL and model pre-filled and a link to get a key → paste the API key → Test connection (lists models, zero tokens; optionally sends one real message) → Save & enable writes the model-store default row and config.json so new tasks use it immediately; optional second step points the Claude Code engine at Z.AI too; after Not now, reopen from the Models page or the button shown when a message hits the no-endpoint error; presets share one source of truth with the CLI setup",
+  r0923b:"<b>Sidebar attention tags</b>: every task row gets colored chips — pending approvals (red, with minutes left on the latest one) / decisions awaited (amber) / plan awaiting confirmation (indigo); project group headers summarize subtasks even when collapsed; only unexpired approvals count and chips vanish on the next 10s refresh after handling; the list poll doubles as the watcher, no extra process; three optional push events, all off by default; tags never reorder the list",
+  r0923c:"<b>Bundled fixes</b>: share links carrying a file name returned 404 behind a reverse proxy with an .html regex location (helmopc.com nginx switched to a ^~ /share prefix; self-hosting guidance added to the docs); CI fixtures now pin the HELMOPC_* env layer; es-toolkit bumped to 1.54.0 (GHSA-mc5p-3gj7-h877)",
   r0922b:"<b>Hover-open submenus + two menu fixes</b>: Move to… opens on hover (delayed open/close, flips left at the edge, keyboard →/←, tap on touch); fixed the submenu not re-opening on a second hover and menu clicks bubbling into the row (a menu click used to open the session)",
   r0922c:"<b>Sidebar Recent now strictly orders by latest activity</b>: project groups follow their subtask's latest action and no longer fall back after a turn ends; scheduled wake-ups no longer bump the parent project (same rule as do-not-pin); tasks-page toolbar wrap CLS fixed (the real cause of a flaky CI job); first real scheduled mutation-gate scan confirmed",
   r0921b:"<b><code>helmopc-web seed</code> demo data + desktop asset versions</b>: one command writes 2 categories / 1 project / 3 sample tasks (with a pinned artifact, a favourite and a paused schedule) so a fresh install is no longer empty; dmg / msi file names and the MSI product version now follow the tag (previously stuck at 0.1.0). Docs revised from the clean-room run with screenshots and recordings.",
