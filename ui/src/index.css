@@ -154,6 +154,17 @@ button:focus-visible, .tab:focus-visible, .chip:focus-visible {
 .row-cat:hover { color: var(--text); background: var(--border); }
 .row-cat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-row.current .row-cat { background: var(--accent-soft); color: var(--accent2); }
+/* 关注点胶囊（v0.9.23）：待审批红（带剩余分钟）/ 待裁决琥珀 / 规划待确认靛；≤600px 只留图标+数 */
+.row-attn { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 5px;
+  border-radius: 999px; font-size: var(--fs-xs); line-height: 16px; font-weight: 600; user-select: none;
+  border: 1px solid transparent; white-space: nowrap; }
+.row-attn.appr { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.row-attn.confirm { color: var(--warn, #b8860b); background: color-mix(in srgb, var(--warn, #b8860b) 12%, transparent);
+  border-color: color-mix(in srgb, var(--warn, #b8860b) 35%, transparent); }
+.row-attn.plan { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.row-attn-exp { font-weight: 500; opacity: .8; }
+@media (max-width: 600px) { .row-attn-name { display: none; } .row-attn { padding: 1px 5px; } }
 .row-edit { flex: 1; min-width: 0; background: var(--bg2); border: 1px solid var(--accent);
   border-radius: var(--radius-xs); color: var(--text); font-size: var(--fs-lg); padding: 3px 8px; outline: none; }
 .session-row.editing { background: var(--bg3); }

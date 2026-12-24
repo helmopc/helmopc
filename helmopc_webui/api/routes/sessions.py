@@ -140,6 +140,18 @@ def list_sessions(limit: int = 0, offset: int = 0, include_archived: bool = True
         act = db_mod.active_turns_latest(c)
         pa = db_mod.kv_get_prefix(c, "profile_auto:")
         jobs = db_mod.list_jobs(c, active_only=True)   # active 全局小表
+        # v0.9.23 关注点（侧栏红标，批量不 N+1）：待裁决 = confirmations pending 按会话一条
+        # GROUP BY；规划待确认 = kv plan:<sid> 在场（decide 即删）；待审批在独立库，单独一次聚合
+        conf_n = {r["session_id"]: r["n"] for r in c.execute(
+            "SELECT session_id, COUNT(*) AS n FROM confirmations WHERE status='pending' GROUP BY session_id")}
+        plan_sids = {k[len("plan:"):] for k in db_mod.kv_get_prefix(c, "plan:")}
+    from ...security import approve as _approve
+    appr = _approve.pending_counts_by_sid()
+    for r in rows:
+        r["attention"] = {"approvals": appr.get(r["id"], {}).get("n", 0),
+                          "approvals_expires_in_s": appr.get(r["id"], {}).get("expires_in_s"),
+                          "confirmations": conf_n.get(r["id"], 0),
+                          "plan": 1 if r["id"] in plan_sids else 0}
     wake: dict[str, dict] = {}
     for j in jobs:    # ORDER BY due_at → 每会话首见即最近一次
         sid = j["session_id"]

@@ -24,6 +24,9 @@ export interface SessionInfo {
   params_json?: string | null; workspace?: string;
   cost_usd: number;
   profile_auto?: boolean;
+  /** v0.9.23 关注点（侧栏红标数据源，10s 轮询即巡检）：待审批 n（含最近到期秒）/ 待裁决 n / 规划待确认 */
+  attention?: { approvals: number; approvals_expires_in_s?: number | null;
+    confirmations: number; plan: number };
   engine?: string | null;
   engine_override?: string | null;
   usage?: { in: number; out: number; total: number; cost_usd: number;

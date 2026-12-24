@@ -631,11 +631,12 @@ export default function SettingsTab() {
         </div>}
         <div className="setting-row">
           <span className="setting-k">事件</span>
-          {([['on_error', '任务报错'], ['on_scheduled', '调度唤醒'], ['on_turn_done', '任务完成']] as [string, string][]).map(([k, label]) => (
+          {([['on_error', '任务报错'], ['on_scheduled', '调度唤醒'], ['on_turn_done', '任务完成'],
+              ['on_approval', '待审批'], ['on_confirm', '待裁决'], ['on_plan', '规划待确认']] as [string, string][]).map(([k, label]) => (
             <button key={k} className={`chip ${nf.events[k] ? 'on' : ''}`}
               onClick={() => setNf({ ...nf, events: { ...nf.events, [k]: !nf.events[k] } })}>{label}</button>
           ))}
-          <span className="muted">任务完成默认关（防刷屏）</span>
+          <span className="muted">任务完成默认关（防刷屏）；待审批/待裁决/规划默认关——侧栏红标之外再推到手机时再开</span>
         </div>
         <div className="setting-row">
           <button className="btn primary sm" onClick={() => void saveNotify()}>保存</button>

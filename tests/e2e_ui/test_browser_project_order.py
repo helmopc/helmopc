@@ -94,6 +94,10 @@ async def test_browser_project_group_follows_subtask_activity(server_url, logged
     r = await client.post("/api/sessions", json={"title": solo_title})
     assert r.status_code == 200, r.text
     solo = r.json()["session"]["id"]
+    # 秒粒度第二刀：子任务的收尾 bump 也必须落在独立任务创建的**下一秒之后**——假引擎 0.1s 就
+    # 跑完，快机上「建独立任务 → 发消息 → 收尾」全在同一秒，max(kid.updated_at) 与独立任务
+    # 并列、稳定排序保持原序（全量序下实证：两者都 04:36:19）。这里等过这一秒再起浏览器。
+    await asyncio.sleep(1.1)
 
     pw = await async_playwright().start()
     browser = await pw.chromium.launch()

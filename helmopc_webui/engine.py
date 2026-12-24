@@ -680,6 +680,14 @@ class Engine:
             self.publish(sid, "plan", {"turn_id": tid, "plan": plan}, tid)
         except Exception:                                  # noqa: BLE001
             log.exception("plan SSE 发布失败（计划已落 kv）")
+        # v0.9.23 关注点事件 hook（推送默认关，设置页可开）：规划卡落地即提醒
+        try:
+            from .integrations import notify as _notify
+            _notify.fire(f"规划卡待确认 · {str(plan.get('goal') or pq.get('task') or sid)[:60]}",
+                         f"{len(plan.get('steps') or [])} 步 · {len(plan.get('questions') or [])} 个问题待答复，会话内批准/打回",
+                         event="on_plan")
+        except Exception:                                  # noqa: BLE001 — 通知永不拖垮收割
+            log.debug("规划提醒推送失败", exc_info=True)
 
     def _todos_persist(self, at: ActiveTurn, sid: str, tid: int) -> None:
         """todos 变更落快照块进 blocks 时间线 + SSE todos（quiet 收口同 _emit）。
@@ -1912,6 +1920,10 @@ class Engine:
                 n_new = record_from_reply(sid, tid, content)
                 if n_new:
                     log.info("待确认入账 %d 条（sid=%s tid=%s）", n_new, sid, tid)
+                    # v0.9.23 关注点事件 hook（推送默认关，设置页可开）：每 turn 一条汇总防刷屏
+                    from .integrations import notify as _notify
+                    _notify.fire(f"待裁决 {n_new} 项 · {str(sess['title'] if 'title' in sess.keys() else sid)[:40]}",
+                                 "任务完成后在等你的决定（首页「待确认」或会话内回复）", event="on_confirm")
             except Exception:                          # noqa: BLE001 — 不炸收尾
                 log.exception("待确认记账异常")
 

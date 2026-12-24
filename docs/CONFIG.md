@@ -17,7 +17,7 @@
 | `mcp` | 全局 MCP servers | `servers`（.mcp.json 的 mcpServers 格式） |
 | `titlegen` | 轻量模型通道（自动标题/自动续跑判定/子任务打标/技能简介/经验固化精判/产物摘要） | `enabled`（默认 true）/`api_base`/`api_key`/`model`/`protocol`。`model` 填**具体模型名**=用 `api_base`+`api_key`（默认火山方舟，`api_key` 空=未配置静默跳过）；填 **Claude Code 档位别名**（`haiku` 等）=模型+端点+密钥都跟该档（见「模型档位」节）。手动改名不被覆盖；`resources.vlm_*` 留空时继承此处的 `api_base`/`api_key` |
 | `resources` | 外部资源接入 | OCR/沙箱/CDP/代理/搜索/邮箱等端点与**非密**配置；密钥走保险库（内建资源键与自定义服务 `svc:<name>`，不落 yaml——启动时明文一次性迁入 vault 并清空 yaml 字段） |
-| `notify` | 运维通知 | bark/serverchan/telegram + 事件开关（`events.on_error`/`on_scheduled`/`on_turn_done`） |
+| `notify` | 运维通知 | bark/serverchan/telegram + 事件开关（`events.on_error`/`on_scheduled`/`on_turn_done` + v0.9.23 关注点 `events.on_approval`/`on_confirm`/`on_plan`，默认全关） |
 | `share` | 产物分享 | `base_url`（空=未启用） |
 | `channels` | Telegram 双向对话渠道 | `telegram_enabled`/`telegram_allow`（chat_id 白名单，fail-closed：非白名单忽略+审计）；bot token 只进保险库。经管理面 `PUT /api/admin/channels` 写入并热生效（启停即起/停轮询线程） |
 | `pricing` | 成本页价目 | `api`/`plan_credits`（覆盖即整表替换）、`usd_cny`（0=内置 7.1） |

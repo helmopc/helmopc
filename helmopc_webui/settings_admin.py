@@ -516,6 +516,10 @@ _NOTIFY_PROVIDERS = ("", "bark", "serverchan", "telegram")
 _NOTIFY_SECRET_FIELDS = ("serverchan_key", "telegram_bot_token")
 
 
+_NOTIFY_EVENTS = ("on_error", "on_scheduled", "on_turn_done",
+                  "on_approval", "on_confirm", "on_plan")   # v0.9.23 关注点事件（默认全关，可逐项开）
+
+
 def put_notify(body: dict) -> dict:
     """notify 段写入（provider/bark_url/chat_id/事件开关；密钥留空=不变）。"""
     updates: dict = {}
@@ -534,9 +538,8 @@ def put_notify(body: dict) -> dict:
     if "events" in body:
         ev = body["events"]
         if not isinstance(ev, dict):
-            raise ValueError("events 须为对象 {on_error,on_scheduled,on_turn_done}")
-        updates["events"] = {k: bool(v) for k, v in ev.items()
-                             if k in ("on_error", "on_scheduled", "on_turn_done")}
+            raise ValueError(f"events 须为对象 {{{','.join(_NOTIFY_EVENTS)}}}")
+        updates["events"] = {k: bool(v) for k, v in ev.items() if k in _NOTIFY_EVENTS}
         updates["events"] = {**dict(CONFIG.notify.events or {}), **updates["events"]}
     for k in _NOTIFY_SECRET_FIELDS:
         v = str(body.get(k) or "").strip()

@@ -18,7 +18,10 @@ log = get_logger(__name__)
 
 # 事件默认开关（config notify.events 未覆盖部分按此；on_scheduled 默认开——
 # 调度唤醒是用户显式设的等待，理应被告知；turn_done 默认关防刷屏）
-_EVENT_DEFAULTS = {"on_error": True, "on_scheduled": True, "on_turn_done": False}
+# v0.9.23 关注点事件 on_approval / on_confirm / on_plan（审批卡创建、待裁决入账、规划卡落地）：
+# 用户裁决「全部默认关，只做侧栏标记」——设置页可逐项打开；hook 在 approve.create / engine 收尾。
+_EVENT_DEFAULTS = {"on_error": True, "on_scheduled": True, "on_turn_done": False,
+                   "on_approval": False, "on_confirm": False, "on_plan": False}
 
 
 def event_enabled(name: str) -> bool:

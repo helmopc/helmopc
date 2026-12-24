@@ -14,6 +14,10 @@ notify:
     on_error: true
     on_scheduled: true
     on_turn_done: false
+    # v0.9.23 关注点事件（默认全关；侧栏红标之外要推到手机时在设置页或这里打开）
+    on_approval: false
+    on_confirm: false
+    on_plan: false
 # 引擎参数（可选：不存在的键用代码默认值，升级不破坏配置）
 claude:
   effort: high            # 无头会话推理力度

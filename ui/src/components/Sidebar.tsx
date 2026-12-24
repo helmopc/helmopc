@@ -8,7 +8,7 @@ import type { MenuEntry } from './Menu';
 import {
   Flask, Code, Chat, Bot, Plus, Star, Pencil, Undo, Trash,
   Folder, ChevronDown, ChevronRight, Box, MoreVertical, Pin, Archive, Clock,
-  ArrowRight, Settings,
+  ArrowRight, Settings, Shield, MessageSquare, Sparkles,
 } from './icons';
 import CategoryIcon from './CategoryIcon';
 import { askConfirm } from '../stores/confirm';
@@ -27,6 +27,48 @@ const PAGE = 40;
 type RowBucket = 'pinned' | 'starred' | 'recent' | number;
 const bucketOf = (x: { pinned?: number; starred?: number; category_id?: number | null }): RowBucket =>
   x.pinned ? 'pinned' : x.starred ? 'starred' : (x.category_id ?? 'recent');
+
+type Attn = { approvals: number; approvals_expires_in_s?: number | null; confirmations: number; plan: number };
+
+/** 关注点胶囊（v0.9.23，用户：「会话多了经常忽略其它会话——待审批的没及时看审批码就失效了」）：
+ *  待审批（带最近到期分钟）/ 待裁决 / 规划待确认；数据源 = /api/sessions 的 attention（10s 轮询即巡检）。
+ *  多行汇总（项目组头）传 title；点击胶囊=打开会话（不阻止冒泡，行本身可点）。 */
+function AttnChips({ a, title }: { a?: Attn | null; title?: string }) {
+  if (!a) return null;
+  const mins = a.approvals_expires_in_s != null ? Math.max(0, Math.round(a.approvals_expires_in_s / 60)) : null;
+  const base = title ? `${title}：` : '';
+  return (
+    <>
+      {a.approvals > 0 && (
+        <span className="row-attn appr" data-kind="approvals" data-n={a.approvals}
+          title={`${base}待审批 ${a.approvals} 张${mins != null ? `，最近一张约 ${mins} 分钟后失效` : ''}——点开处理`}>
+          <Shield size={11} /><span className="row-attn-name">审批</span>{a.approvals}{mins != null && <span className="row-attn-exp"> {mins}′</span>}
+        </span>)}
+      {a.confirmations > 0 && (
+        <span className="row-attn confirm" data-kind="confirmations" data-n={a.confirmations}
+          title={`${base}待裁决 ${a.confirmations} 项——点开处理`}>
+          <MessageSquare size={11} /><span className="row-attn-name">裁决</span>{a.confirmations}
+        </span>)}
+      {a.plan > 0 && (
+        <span className="row-attn plan" data-kind="plan" title={`${base}规划卡待确认——点开批准/打回`}>
+          <Sparkles size={11} /><span className="row-attn-name">规划</span>
+        </span>)}
+    </>
+  );
+}
+
+/** 项目组头汇总：子任务关注点求和（折叠时也能看到组里有事待办） */
+function sumAttn(kids: { attention?: Attn }[]): Attn | null {
+  let approvals = 0, confirmations = 0, plan = 0, exp: number | null = null;
+  for (const k of kids) {
+    const a = k.attention;
+    if (!a) continue;
+    approvals += a.approvals; confirmations += a.confirmations; plan += a.plan ? 1 : 0;
+    if (a.approvals && a.approvals_expires_in_s != null) exp = exp == null ? a.approvals_expires_in_s : Math.min(exp, a.approvals_expires_in_s);
+  }
+  if (!approvals && !confirmations && !plan) return null;
+  return { approvals, approvals_expires_in_s: exp, confirmations, plan };
+}
 
 type TopRow =
   | { kind: 'session'; s: { id: string; updated_at: string;
@@ -539,6 +581,7 @@ function ProjectGroup({ project, kids, collapsed: collapsedProp, onToggle, onOpe
               <Code size={11} />
             </span> : null}
         {!editing && <span className="proj-count">{kids.length}</span>}
+        {!editing && <AttnChips a={sumAttn(kids)} title="项目内任务" />}
         {!editing && (
           <span className="row-ops">
             <button className="row-op" title="更多操作"
@@ -693,6 +736,7 @@ function SessionRow({ sid, onClick, current, archived = false, hideCatId }: {
           <span className="row-cat-name">{catChip.name}</span>
         </span>
       )}
+      {!editing && !archived && <AttnChips a={s.attention} />}
       {!editing && !archived && s.pinned ? <Pin size={11} className="row-flag pin" /> : null}
       {!editing && !archived && s.starred ? <Star size={11} filled className="row-flag star" /> : null}
       {running && !editing && <span className="row-status run" title={s.active_turn!.status} />}

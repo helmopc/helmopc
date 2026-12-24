@@ -182,6 +182,13 @@ def create(sid: str, action_type: str, params: dict, note: str = "",
             aid, sid, _render_summary(action_type, params))
     except Exception:                                  # noqa: BLE001
         pass
+    try:                                   # v0.9.23 关注点事件 hook：运维推送（默认关，设置页可开）
+        from ..integrations import notify as _notify
+        m = max(1, round(int(ttl_s or DEFAULT_TTL_S) / 60))
+        _notify.fire(f"待审批 #{aid} · {_render_summary(action_type, params)[:80]}",
+                     f"会话 {sid[:40]} 申请 {action_type}，{m} 分钟后失效——到平台审批卡处理", event="on_approval")
+    except Exception:                                  # noqa: BLE001 — 通知永不拖垮审批
+        pass
     return {"id": aid, "summary": _render_summary(action_type, params),
             "ttl_s": ttl_s}
 
@@ -324,6 +331,29 @@ def _expired(row) -> bool:
     except ValueError:
         return True
     return time.time() - created > (row["ttl_s"] or DEFAULT_TTL_S)
+
+
+def pending_counts_by_sid() -> dict[str, dict]:
+    """侧栏关注点（v0.9.23）：各会话**未过期** pending 审批的数量与最近到期时刻——
+    一条 GROUP BY（审批表在独立库，与主库 list_sessions 分开取；过期口径复用 _expired，
+    避免「已过期仍显示红标」）。返回 {sid: {"n": int, "expires_in_s": int}}。"""
+    with _conn() as c:
+        _ensure(c)
+        rows = [dict(r) for r in c.execute(
+            "SELECT sid, created_at, ttl_s FROM approvals WHERE status='pending' ORDER BY id")]
+    now = time.time()
+    out: dict[str, dict] = {}
+    for r in rows:
+        if _expired(r):
+            continue
+        try:
+            left = int((r["ttl_s"] or DEFAULT_TTL_S) - (now - datetime.fromisoformat(r["created_at"]).timestamp()))
+        except ValueError:
+            continue
+        d = out.setdefault(r["sid"], {"n": 0, "expires_in_s": left})
+        d["n"] += 1
+        d["expires_in_s"] = min(d["expires_in_s"], left)
+    return out
 
 
 def sweep_expired() -> int:
