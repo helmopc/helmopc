@@ -10,6 +10,8 @@
 
 ## [Unreleased]
 
+## [0.9.26] - 2026-12-26
+
 ### Fixed
 - **上下文按字节膨胀把会话卡死**（用户 12-26 定时任务「修复会话 20261213_1032-c254 遇到的问题，系统底层也加约束」）：该会话 transcript 67.7MB，其中 **46 条 `Read` 读 PNG 截图原样 base64 进上下文（单张 2–5.6MB，合计 65.4MB）**，resume 每轮整包重发 → 网关 64MB 请求体上限 **HTTP 413**，用户两次「继续」三连败；而轮换只在 turn **done** 时按 `input_tokens` 判（42 万 < 档案阈值 50 万），token 尺度看不见图片字节膨胀。三层约束：① **Read 图片进上下文上限**——`>1MB` 的图片自动缩放（长边 ≤1568）+ JPEG 重编码到 ≤1MB，说明 text block 先于 image block（Pillow 不可用/损坏时如实说明、不静默塞巨型 block）；② **溢出即轮换**——turn 以 413 / body too large / prompt too long 等溢出文案报错时，不再留给用户重试：换新引擎会话 + 交接 anchor（目标契约 + 旧会话尾部摘要）**立即重跑本轮**，同轮只换一次（防 anchor 本身超限的死循环），SSE `session_rotated{reason: request_too_large}`；先于秒拒判定（413 常在引擎启动数秒后才发生，不满足秒拒条件——c254 三连败即此漏网）；③ **done 时按字节轮换**——transcript 超过 32MB（网关上限一半）同样轮换，不等下一轮 413；引擎错误分类 `classify_error` 补 413/body too large 模式（有压缩器的配置走压缩自救）。对赌：`test_tools_files` +2（大图压缩到目标/损坏图不吞）、`test_rotation_anchor` +2（溢出轮换一次并带 anchor、fresh 再溢出如实报错、撤旋钮后可继续；字节阈值轮换与判定函数正反例）、`test_loop` 分类表 +1；假 claude CLI 加 `toolarge` 旋钮。
 
