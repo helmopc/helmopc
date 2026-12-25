@@ -404,3 +404,60 @@ class _FakeEngine:
 
     def publish(self, *a, **k):
         return 0
+
+
+# ---------------------------------------------------------------- 上下文溢出（c254，2026-12-26）
+async def test_request_too_large_rotates_once_with_anchor(client, ws_root, fake_calls):
+    """resume 撞网关 413（transcript 67.7MB 整包重发）→ 换新会话 + anchor 立即重跑本轮；同轮只换一次
+    （fresh 再 413 则不再换、如实 error）；撤掉旋钮后下一条在 fresh 会话正常跑完。"""
+    r = await client.post("/api/sessions", json={"title": "溢出轮换", "profile": "researcher"})
+    sid = r.json()["session"]["id"]
+    t1 = (await client.post(f"/api/sessions/{sid}/messages", json={"text": "先跑通"})).json()["turn"]
+    await wait_turn(client, sid, t1["id"])
+    with db_mod.conn() as c:
+        s0 = db_mod.get_session(c, sid)
+    old = s0["claude_session_id"]
+    assert s0["session_fresh"] == 0                         # 已进入 resume 态
+    n0 = len(fake_calls())
+    ctrl = ws_root / sid / ".fake"
+    ctrl.mkdir(parents=True, exist_ok=True)
+    (ctrl / "toolarge").touch()
+    t2 = (await client.post(f"/api/sessions/{sid}/messages", json={"text": "继续"})).json()["turn"]
+    t2 = await wait_turn(client, sid, t2["id"], timeout_s=40)
+    calls = fake_calls()[n0:]
+    assert len(calls) == 2, (len(calls), dict(t2))                      # 旧会话 413 + 轮换 fresh 重跑（fresh 再 413 不再换）
+    p2 = calls[1]["prompt"]
+    assert "已轮换" in p2 and "request_too_large" in p2 and "继续" in p2 and "PROGRESS.md" in p2
+    with db_mod.conn() as c:
+        s1 = db_mod.get_session(c, sid)
+    assert s1["claude_session_id"] != old and s1["session_fresh"] == 1
+    assert t2["status"] == "error" and "413" in (t2.get("error") or "")
+    (ctrl / "toolarge").unlink()
+    t3 = (await client.post(f"/api/sessions/{sid}/messages", json={"text": "再来"})).json()["turn"]
+    t3 = await wait_turn(client, sid, t3["id"])
+    assert t3["status"] == "done"                           # 轮换后的 fresh 会话可继续工作
+
+
+async def test_transcript_bytes_trigger_rotation_at_done(client, monkeypatch):
+    """done 时按字节轮换：token 阈值看不见图片膨胀（42 万 token 但 67.7MB）——transcript 超过
+    ROTATE_TRANSCRIPT_BYTES 同样轮换（anchor 同 context_inflation 链）；溢出判定函数正反例。"""
+    from helmopc_webui import engine as eng
+    assert eng._is_context_overflow("provider error: HTTPStatusError: HTTP 413: Request body too large. "
+                                    "Maximum size is 67108864 bytes")
+    assert eng._is_context_overflow("prompt is too long: 250000 tokens > 200000 maximum")
+    assert not eng._is_context_overflow("Session not found") and not eng._is_context_overflow(None)
+    r = await client.post("/api/sessions", json={"title": "字节轮换", "profile": "researcher"})
+    sid = r.json()["session"]["id"]
+    monkeypatch.setattr(eng, "_transcript_bytes",
+                        lambda spec, session_id: eng.ROTATE_TRANSCRIPT_BYTES + 1)
+    t1 = (await client.post(f"/api/sessions/{sid}/messages", json={"text": "跑"})).json()["turn"]
+    await wait_turn(client, sid, t1["id"])
+    with db_mod.conn() as c:
+        s = db_mod.get_session(c, sid)
+    assert s["session_fresh"] == 1 and s["pending_anchor"] and "context_inflation" in s["pending_anchor"]
+    # 未超阈值：不轮换
+    monkeypatch.setattr(eng, "_transcript_bytes", lambda spec, session_id: 1024)
+    t2 = (await client.post(f"/api/sessions/{sid}/messages", json={"text": "再跑"})).json()["turn"]
+    await wait_turn(client, sid, t2["id"])
+    with db_mod.conn() as c:
+        assert db_mod.get_session(c, sid)["session_fresh"] == 0

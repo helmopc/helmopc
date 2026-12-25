@@ -116,6 +116,10 @@ _OVERFLOW_PATTERNS = (
     "context_length_exceeded", "maximum context", "input length",
     "context window", "too many tokens", "input tokens exceed",
     "exceeds the maximum", "请求过长", "上下文长度",
+    # 字节维度溢出（2026-12-26 c254：transcript 67.7MB 整包重发撞网关 64MB 请求体上限）——
+    # token 阈值看不见的膨胀；压缩自救同样适用（压缩后体积必降）
+    "http 413", "request entity too large", "request body too large", "body too large",
+    "payload too large",
 )
 
 

@@ -450,3 +450,41 @@ def test_fuzzy_replace_last_line_no_eol():
     out = _fuzzy_replace("aaa\ncontent-line  \ntail", "content-line", "CHANGED")
     assert out == "aaa\nCHANGED\ntail"
     assert not out.endswith("\n")
+
+
+async def test_read_big_image_shrunk_to_target(ctx: ToolContext, tmp_path: Path):
+    """c254（2026-12-26）：46 张 2–5.6MB 截图原样进 transcript 共 65MB → 网关 413。
+    Read 对 >IMAGE_TARGET_BYTES 的图片缩放（长边 ≤ IMAGE_MAX_EDGE）+ JPEG 重编码到 ≤1MB，
+    说明 text block 先于 image block；细节让模型裁剪后再读。"""
+    import io
+
+    from PIL import Image
+
+    from helmopc.constants import IMAGE_MAX_EDGE, IMAGE_TARGET_BYTES
+    img = tmp_path / "shot.png"
+    buf = io.BytesIO()
+    Image.effect_noise((2400, 1600), 80).convert("RGB").save(buf, format="PNG")
+    img.write_bytes(buf.getvalue())
+    assert img.stat().st_size > IMAGE_TARGET_BYTES
+    blocks = await ReadTool().execute({"file_path": str(img)}, ctx)
+    assert [b["type"] for b in blocks] == ["text", "image"]
+    assert "已压缩" in blocks[0]["text"] and "2400×1600" in blocks[0]["text"]
+    src = blocks[1]["source"]
+    assert src["media_type"] == "image/jpeg"
+    out = base64.b64decode(src["data"])
+    assert len(out) <= IMAGE_TARGET_BYTES
+    w, h = Image.open(io.BytesIO(out)).size
+    assert max(w, h) <= IMAGE_MAX_EDGE
+
+
+async def test_read_corrupt_big_image_not_swallowed(ctx: ToolContext, tmp_path: Path):
+    """损坏/非真图的「大图」：压缩失败要如实说明并原样读入（不静默塞、不炸）。"""
+    from helmopc.constants import IMAGE_TARGET_BYTES
+    img = tmp_path / "fake-big.png"
+    data = b"\x89PNG\r\n\x1a\n" + b"\x00" * (IMAGE_TARGET_BYTES + 10)
+    img.write_bytes(data)
+    blocks = await ReadTool().execute({"file_path": str(img)}, ctx)
+    assert [b["type"] for b in blocks] == ["text", "image"]
+    assert "压缩失败" in blocks[0]["text"] and "原样读入" in blocks[0]["text"]
+    assert blocks[1]["source"]["media_type"] == "image/png"
+    assert base64.b64decode(blocks[1]["source"]["data"]) == data

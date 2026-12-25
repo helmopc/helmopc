@@ -144,6 +144,10 @@ class HelmopcSpec(EngineSpec):
         except OSError:
             return None
 
+    def transcript_path(self, session_id: str):
+        """引擎 transcript 路径（engine._transcript_bytes 按字节判轮换用；不存在由调用方判）。"""
+        return loadn_home() / "sessions" / session_id / "transcript.jsonl"
+
     def session_tail(self, session_id: str, *, max_chars: int = 1800) -> str:
         # 缺文件 → ''（summarize 内 OSError 兜底）
         return summarize_transcript_tail(

@@ -95,6 +95,14 @@ class FakeProvider:
             yield Chunk(kind="error", error="fake internal failure",
                         retriable=False)
             return
+        if has("toolarge"):
+            # 上下文溢出（网关 64MB 请求体上限）文案与生产 413 一致——驱动 engine 的
+            # 「溢出→轮换新会话重跑本轮」分支（test_rotation_anchor::test_request_too_large…）
+            yield Chunk(kind="error",
+                        error="provider error: HTTPStatusError: HTTP 413: Request body too large. "
+                              "Maximum size is 67108864 bytes",
+                        retriable=False)
+            return
         if has("hang"):
             await patchable_sleep(300)   # 上层 stall/stop 逻辑的靶子（测试单点替换，不动全局 sleep）
             yield Chunk(kind="text_delta", text="(fake done)")

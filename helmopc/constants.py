@@ -18,6 +18,10 @@ BASH_KILL_GRACE_S = 3.0           # SIGTERM → SIGKILL 宽限
 READ_LINES_DEFAULT = 2000         # Read 默认行数
 READ_LINE_CHARS_MAX = 2000        # Read 单行超限截断
 READ_FILE_MAX_BYTES = 25 * 1024 * 1024   # >25MB 拒读
+# Read 图片进上下文的上限（2026-12-26 c254 实证：46 张截图原样 base64 进 transcript 共 65MB，
+# resume 每轮整包重发 → 网关 64MB 请求体上限 413，会话卡死三连败；token 阈值看不见字节膨胀）
+IMAGE_TARGET_BYTES = 1_000_000   # 超过即缩放/重编码到 ≤1MB（视觉模型长边 1568 已足够）
+IMAGE_MAX_EDGE = 1568            # 缩放后长边上限
 EDIT_DIFF_MAX_LINES = 500         # 单次 diff 上限
 WRITE_MAX_BYTES = 1024 * 1024     # Write 上限 1MB
 GREP_MAX_HITS = 200               # 命中上限，超出提示收窄

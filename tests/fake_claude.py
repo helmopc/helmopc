@@ -75,6 +75,14 @@ def main() -> int:
                "model": "fake", "tools": [], "mcp_servers": []})
         sys.stderr.write("fake internal failure\n")
         return 1
+    if has("toolarge"):
+        # 上下文溢出（网关 64MB 请求体上限，c254 实证）——与生产 413 文案一致，驱动 engine 的
+        # 「溢出→换新会话 + anchor 重跑本轮」分支；duration ≈0 但不是秒拒形态（有 result init）
+        _emit({"type": "system", "subtype": "init", "session_id": session_id,
+               "model": "fake", "tools": [], "mcp_servers": []})
+        sys.stderr.write("provider error: HTTPStatusError: HTTP 413: Request body too large. "
+                         "Maximum size is 67108864 bytes\n")
+        return 1
     if has("hang"):
         _emit({"type": "system", "subtype": "init", "session_id": session_id,
                "model": "fake", "tools": [], "mcp_servers": []})

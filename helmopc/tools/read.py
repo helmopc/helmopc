@@ -5,18 +5,68 @@
 守卫的数据源：成功读文本后记 path→mtime，Edit/Write 据此判定「本会话
 读过、期间无外部变更」。
 """
+
 from __future__ import annotations
 
 import base64
 from pathlib import Path
 
-from helmopc.constants import READ_FILE_MAX_BYTES, READ_LINE_CHARS_MAX, READ_LINES_DEFAULT
+from helmopc.constants import (
+    IMAGE_MAX_EDGE,
+    IMAGE_TARGET_BYTES,
+    READ_FILE_MAX_BYTES,
+    READ_LINE_CHARS_MAX,
+    READ_LINES_DEFAULT,
+)
 from helmopc.tools.base import Tool, ToolContext, ToolError
 from helmopc.tools.truncate import Truncator
 
 # 按扩展名识别图片（读 bytes 直接 base64 成 vision block，不走行号格式）
-_IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-               ".gif": "image/gif", ".webp": "image/webp"}
+_IMAGE_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+
+
+def _shrink_image(raw: bytes, mime: str) -> tuple[bytes, str, str]:
+    """图片超过 IMAGE_TARGET_BYTES → 长边 ≤ IMAGE_MAX_EDGE、JPEG 重编码，必要时降质/再缩，
+    直到 ≤ 目标（视觉模型对 1568 长边已足够；细节要看的让模型裁剪后再读）。
+    返回 (bytes, mime, 说明)；说明作为 text block 先于 image block 给模型。
+    Pillow 不可用时：原样返回并在说明里如实告知（不静默塞巨型 block）。"""
+    orig_kb = len(raw) / 1024
+    try:
+        import io
+
+        from PIL import Image
+    except ImportError:  # pragma: no cover - 依赖缺失属部署问题
+        return raw, mime, f"（图片 {orig_kb:.0f}KB 偏大且 Pillow 不可用，未压缩——细节请裁剪后再读）"
+    try:
+        img = Image.open(io.BytesIO(raw))
+        w0, h0 = img.size
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        for edge, quality in ((IMAGE_MAX_EDGE, 85), (IMAGE_MAX_EDGE, 70), (1024, 70)):
+            img2 = img.copy()
+            img2.thumbnail((edge, edge))  # 只缩不放
+            buf = io.BytesIO()
+            img2.save(buf, format="JPEG", quality=quality, optimize=True)
+            if buf.tell() <= IMAGE_TARGET_BYTES or (edge, quality) == (1024, 70):
+                return (
+                    buf.getvalue(),
+                    "image/jpeg",
+                    f"（图片已压缩：原 {orig_kb:.0f}KB {w0}×{h0} → {buf.tell() / 1024:.0f}KB "
+                    f"{img2.size[0]}×{img2.size[1]} JPEG q{quality}；要看细节请裁剪后再读）",
+                )
+    except Exception as e:  # noqa: BLE001 — 损坏/非常规格式：不吞原图
+        return (
+            raw,
+            mime,
+            f"（图片 {orig_kb:.0f}KB 偏大，压缩失败（{type(e).__name__}）——原样读入；细节请裁剪后再读）",
+        )
+    return raw, mime, ""
 
 
 def file_key(file_path: str | Path) -> str:
@@ -39,8 +89,7 @@ class ReadTool(Tool):
         "properties": {
             "file_path": {"type": "string", "description": "文件路径（绝对或相对 cwd）"},
             "offset": {"type": "integer", "description": "起始行号（1-based）"},
-            "limit": {"type": "integer",
-                      "description": f"读取行数（默认 {READ_LINES_DEFAULT}）"},
+            "limit": {"type": "integer", "description": f"读取行数（默认 {READ_LINES_DEFAULT}）"},
         },
         "required": ["file_path"],
     }
@@ -62,13 +111,26 @@ class ReadTool(Tool):
             raise ToolError(
                 f"文件过大（{st.st_size / 1024 / 1024:.1f}MB > "
                 f"{READ_FILE_MAX_BYTES // 1024 // 1024}MB 上限）拒读；"
-                "请用 Grep 定位或 Bash head/tail 分段读")
+                "请用 Grep 定位或 Bash head/tail 分段读"
+            )
         mime = _IMAGE_MIME.get(path.suffix.lower())
         if mime is not None:
-            b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-            return [{"type": "image",
-                     "source": {"type": "base64", "media_type": mime,
-                                "data": b64}}]
+            raw = path.read_bytes()
+            note = ""
+            if len(raw) > IMAGE_TARGET_BYTES:
+                raw, mime, note = _shrink_image(raw, mime)
+            blocks = [{"type": "text", "text": note}] if note else []
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": mime,
+                        "data": base64.b64encode(raw).decode("ascii"),
+                    },
+                }
+            )
+            return blocks
         try:
             offset = int(args.get("offset") or 1)
             limit = int(args.get("limit") or READ_LINES_DEFAULT)
@@ -80,25 +142,26 @@ class ReadTool(Tool):
             raise ToolError(f"limit 需为正整数（收到 {limit}）")
         lines = path.read_bytes().decode("utf-8", errors="replace").splitlines()
         start = offset - 1
-        selected = lines[start:start + limit]
+        selected = lines[start : start + limit]
         if not selected:
             raise ToolError(f"文件共 {len(lines)} 行，offset={offset} 超出范围")
         out, clipped_lines = [], []
         for i, line in enumerate(selected):
             if len(line) > READ_LINE_CHARS_MAX:
                 clipped_lines.append(start + i + 1)
-            out.append(f"{start + i + 1:6}\t"
-                       f"{Truncator.clip_head(line, READ_LINE_CHARS_MAX)}")
+            out.append(f"{start + i + 1:6}\t{Truncator.clip_head(line, READ_LINE_CHARS_MAX)}")
         # 截断即行动（pi 纪律）：有更多行给续读 offset；被裁单行给 sed 取整行命令
         foot: list[str] = []
         if start + len(selected) < len(lines):
-            foot.append(f"[文件共 {len(lines)} 行，已显示 "
-                        f"{start + 1}-{start + len(selected)}；"
-                        f"继续读用 offset={start + len(selected) + 1}]")
+            foot.append(
+                f"[文件共 {len(lines)} 行，已显示 "
+                f"{start + 1}-{start + len(selected)}；"
+                f"继续读用 offset={start + len(selected) + 1}]"
+            )
         if clipped_lines:
             hints = "; ".join(
-                f"sed -n '{n}p' {path.resolve()} | head -c 4000"
-                for n in clipped_lines[:5])
+                f"sed -n '{n}p' {path.resolve()} | head -c 4000" for n in clipped_lines[:5]
+            )
             foot.append(f"[有 {len(clipped_lines)} 行超长被截断，取整行：{hints}]")
         # 读后写守卫数据源：文本读成功才登记（图片不参与 Edit 守卫）
         ctx.files_touched[file_key(raw)] = st.st_mtime
@@ -116,4 +179,4 @@ class ReadTool(Tool):
         return f"文件不存在：{path}。同目录相邻文件：{', '.join(siblings)}"
 
 
-tool = ReadTool()             # ToolRegistry.default() 收集的模块级实例
+tool = ReadTool()  # ToolRegistry.default() 收集的模块级实例

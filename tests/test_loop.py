@@ -462,6 +462,9 @@ def test_classify_error_table():
     assert classify_error("Rate limit exceeded")["retry"] is True
     assert classify_error("overloaded_error")["retry"] is True
     assert classify_error("some unknown failure")["reason"] == "unknown"
+    # 字节维度溢出（c254：transcript 67.7MB 撞网关 64MB 请求体上限）也走压缩自救
+    assert classify_error("provider error: HTTPStatusError: HTTP 413: Request body too large. "
+                          "Maximum size is 67108864 bytes")["compress"] is True
 
 
 async def test_overflow_triggers_compact_and_resend(tmp_path, monkeypatch):

@@ -113,6 +113,32 @@ def _is_fast_fail(res) -> bool:
             and (res.exit_code == 1 or (res.subtype or "").startswith("error")))
 
 
+# 上下文溢出（2026-12-26 c254 实证）：transcript 67.7MB（46 张截图 Read 原样 base64 65MB）→ resume 整包
+# 重发撞网关 64MB 请求体上限 → HTTP 413；用户「继续」三连败——轮换只在 done 时按 token 判，input 42 万
+# < 档案阈值 50 万，token 尺度看不见字节膨胀。两类信号都按「换新会话 + 交接 anchor 立即重跑本轮」处置。
+_CONTEXT_OVERFLOW_RE = re.compile(
+    r"HTTP 413|Request Entity Too Large|Request body too large|body too large|Payload Too Large"
+    r"|prompt is too long|context.?length.?exceed|maximum context length|input length and .max_tokens",
+    re.I)
+ROTATE_TRANSCRIPT_BYTES = 32 * 1024 * 1024    # 网关上限 64MB 的一半：done 时 transcript 超过即轮换（请求体≈transcript）
+
+
+def _is_context_overflow(err: str | None) -> bool:
+    return bool(err) and bool(_CONTEXT_OVERFLOW_RE.search(err))
+
+
+def _transcript_bytes(spec, session_id: str | None) -> int | None:
+    """引擎 transcript 字节数（helmopc：~/.helmopc/sessions/<id>/transcript.jsonl）；无该概念的引擎 None。"""
+    fn = getattr(spec, "transcript_path", None)
+    if not fn or not session_id:
+        return None
+    try:
+        p = fn(session_id)
+        return p.stat().st_size if p is not None and p.exists() else None
+    except OSError:
+        return None
+
+
 _BASH_EXIT_FAIL_RE = re.compile(r"(?:^|\n)\s*Exit code ([1-9]\d*)")
 _RESULT_FAIL_MARKS = ("Traceback (most recent call last):", "钩子阻止：",
                       "错误: 抓取失败")
@@ -1781,6 +1807,29 @@ class Engine:
         was_resume = bool(sess["session_fresh"] == 0)
         engine_name = sess["engine"] or "claude"
         spec = engines_mod.resolve(engine_name)
+        # ---- 上下文溢出（413 / body too large / prompt too long）：resume 原样重试必再败——
+        # 换新引擎会话 + 交接 anchor 立即重跑本轮（fresh 上下文必小）；同一轮只换一次
+        # （at.too_large_rotated），防 anchor+prompt 本身超限时的死循环。先于 fast-fail 判：
+        # 413 常在引擎启动数秒后才发生，不满足秒拒条件（c254 三连败即此漏网）。
+        if (status == "error" and was_resume and _is_context_overflow(res.error)
+                and not getattr(at, "too_large_rotated", False)):
+            at.too_large_rotated = True
+            old_sid = sess["claude_session_id"] or ""
+            nbytes = _transcript_bytes(spec, old_sid)
+            log.warning("turn %s 上下文溢出（%s）——轮换新 %s 会话重跑本轮（旧 transcript %s 字节）",
+                        tid, (res.error or "")[:80].replace("\n", " "), spec.name, nbytes)
+            with db_mod.conn() as c:
+                db_mod.update_session(c, sid, claude_session_id=spec.new_session_id(),
+                                      session_fresh=1, resume_failures=0)
+                db_mod.update_turn(c, tid, status="queued", error=res.error)
+            self.publish(sid, "session_rotated",
+                         {"turn_id": tid, "reason": "request_too_large",
+                          "transcript_bytes": nbytes}, tid)
+            await asyncio.sleep(1)
+            await self._run_turn(
+                sid, tid,
+                _anchor=self._rotation_anchor(spec, sid, old_sid, "request_too_large"))
+            return
         if status == "error" and _is_fast_fail(res):
             if was_resume:
                 fails = (sess["resume_failures"] or 0) + 1
@@ -1952,7 +2001,13 @@ class Engine:
             from . import profile as profile_mod
             prof = profile_mod.get(sess["profile"])
             thr = prof.rotate_input_tokens
-            if thr and (usage.get("input_tokens") or 0) > thr:
+            nbytes = _transcript_bytes(spec, sess["claude_session_id"] or None)
+            # 字节尺度：图片/大 tool_result 让 transcript 远超 token 阈值对应的体积（c254：42 万 token
+            # 但 67.7MB）——超过 ROTATE_TRANSCRIPT_BYTES 同样轮换，别等下一轮 413
+            over_bytes = nbytes is not None and nbytes > ROTATE_TRANSCRIPT_BYTES
+            if (thr and (usage.get("input_tokens") or 0) > thr) or over_bytes:
+                if over_bytes and not (thr and (usage.get("input_tokens") or 0) > thr):
+                    log.info("会话 %s transcript %s 字节 > %s，按字节阈值轮换", sid, nbytes, ROTATE_TRANSCRIPT_BYTES)
                 # 轮换不再纯冷启动：旧会话 transcript 尾部摘要暂存 pending_anchor
                 # （turn 已收尾，transcript 完整），下一 turn 注入 prompt 后即清
                 old_sid = res.session_id or sess["claude_session_id"] or ""
