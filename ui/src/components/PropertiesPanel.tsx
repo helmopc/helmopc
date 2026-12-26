@@ -20,7 +20,7 @@ const PARAM_ROWS: { key: keyof ParamsMap | string; label: string;
   { key: 'timeout_s', label: '超时（秒）', kind: 'num' },
   { key: 'stall_timeout_s', label: '静默超时（秒）', kind: 'num' },
   { key: 'task_timeout_s', label: '子代理超时（秒）', kind: 'num',
-    hint: '单个 Task 子代理最长运行；到点被掐、成果不回传。留空跟随 profile（profile 也未设 = 引擎缺省）' },
+    hint: '单个 Task 子代理最长运行（秒）；配了上限到点被掐、成果不回传，留空/0 = 不限（缺省；非正常结束自动续跑）。留空跟随 profile（profile 也未设 = 引擎缺省）' },
   { key: 'rotate_input_tokens', label: '轮换阈值（input tokens）', kind: 'num', hint: '0=禁用轮换' },
 ];
 

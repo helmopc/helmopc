@@ -679,12 +679,12 @@ export default function SettingsTab() {
                 onChange={e => updConv(r.name, {
                   max_turns: e.target.value === '' ? null : Number(e.target.value) })}  autoComplete="off"/></td>
               <td><input type="number" min={1} max={1440} value={r.task_timeout_s ? Math.round(r.task_timeout_s / 60) : ''}
-                placeholder={`引擎缺省 ${Math.round(taskDef / 60)} 分`}
-                title="单个 Task 子代理最长运行；被掐=成果不回传。留空跟随引擎缺省（或环境变量 HELMOPC_TASK_TIMEOUT_S）"
+                placeholder={taskDef ? `引擎缺省 ${Math.round(taskDef / 60)} 分` : '不限（引擎缺省）'}
+                title="单个 Task 子代理最长运行；配了上限到点被掐=成果不回传。留空跟随引擎缺省（或环境变量 HELMOPC_TASK_TIMEOUT_S；缺省不限——非正常结束自动续跑）"
                 onChange={e => updConv(r.name, {
                   task_timeout_s: e.target.value === '' ? null : Math.max(1, Math.round(Number(e.target.value)) || 1) * 60 })}  autoComplete="off"/></td>
               <td><button className="mini-btn"
-                title={`弹掉该角色的收敛四键，回默认（${Math.round(convDef.timeout_s / 60)} 分 / ${Math.round(convDef.stall_timeout_s / 60)} 分 / ${convDef.max_turns ?? '不限'} / 子代理超时 引擎缺省 ${Math.round(taskDef / 60)} 分）`}
+                title={`弹掉该角色的收敛四键，回默认（${Math.round(convDef.timeout_s / 60)} 分 / ${Math.round(convDef.stall_timeout_s / 60)} 分 / ${convDef.max_turns ?? '不限'} / 子代理超时 ${taskDef ? `引擎缺省 ${Math.round(taskDef / 60)} 分` : '不限（引擎缺省）'}）`}
                 onClick={() => void resetConv(r.name)}>恢复默认</button></td>
             </tr>
           ))}

@@ -11,15 +11,23 @@ planner（core/plan.py）仍只产内建三类型——自定义类型不经并�
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from helmopc import loadn_home
 from helmopc.constants import (
     AGENT_NAME_POOL,
     SUBAGENT_CONCURRENCY,
+    SUBAGENT_HEAL_429_BACKOFF_S,
+    SUBAGENT_HEAL_BACKOFF_S,
+    SUBAGENT_HEAL_MAX,
+    SUBAGENT_HEAL_MAX_ENV,
+    SUBAGENT_IDLE_GUARD_S,
+    SUBAGENT_IDLE_POLL_S,
     SUBAGENT_MAX_TURNS_CAP,
     TASK_OUTPUT_MAX_CHARS,
     TASK_TIMEOUT_ENV,
@@ -51,7 +59,8 @@ SUB_THINK_BLOCK_CAP = 8000      # 单块截断上限（cum 仍按全量计）
 SUB_TEXT_BLOCK_CAP = 8000       # 单块截断上限
 
 # ---- 执行面（2026-12-16 团队功能复查 A2–A5/B1–B3/C4）----
-DEFAULT_MAX_TURNS = 50           # 内建类型缺省轮次上限（员工 def max_turns 可覆盖）
+DEFAULT_MAX_TURNS = 100          # 内建类型缺省轮次上限（员工 def max_turns 可覆盖，0=不限）；
+                                 # 12-26 调研会话 7 次派单死在 50 轮——配合自愈续跑（撞上限即接着跑）
 TASK_TYPE_HELP_ENV = "HELMOPC_TASK_TYPE_HELP"   # full|compact（宿主按任务类型下发；非 team 会话精简）
 TEAM_BUDGET_ENV = "HELMOPC_TEAM_BUDGET"         # JSON：团队预算熔断（宿主按 agent_runs 汇总下发）
 SOFT_BUDGET_RATIO = 0.85         # 软停：预算用到此比例即注入「收束并交付」提示
@@ -101,27 +110,30 @@ SUBAGENT_TYPES = {
 }
 
 
-def check_task_timeout(value, src: str) -> float:
-    """取值校验：正数且 ≤ TASK_TIMEOUT_MAX_S；坏值抛 ValueError（带来源名）。"""
+def check_task_timeout(value, src: str) -> float | None:
+    """取值校验：**0 = 不限（返回 None）**；其余正数且 ≤ TASK_TIMEOUT_MAX_S；坏值抛 ValueError（带来源名）。"""
     if isinstance(value, bool):
         raise ValueError(f"{src} 需为数字（收到 {value!r}）")
     try:
         v = float(value)
     except (TypeError, ValueError):
         raise ValueError(f"{src} 需为数字（收到 {value!r}）") from None
+    if v == 0:
+        return None
     if not 0 < v <= TASK_TIMEOUT_MAX_S:
-        raise ValueError(f"{src} 需在 0-{TASK_TIMEOUT_MAX_S} 秒（收到 {value!r}）")
+        raise ValueError(f"{src} 需在 0-{TASK_TIMEOUT_MAX_S} 秒（0=不限；收到 {value!r}）")
     return v
 
 
-def resolve_task_timeout(explicit: float | None = None) -> float:
-    """Task 子代理单次超时（秒）的生效值——全部配置面的单一解析点。
+def resolve_task_timeout(explicit: float | None = None) -> float | None:
+    """Task 子代理单次超时（秒）的生效值——全部配置面的单一解析点；**None = 不限**。
 
     优先级高→低：explicit（`--task-timeout` / 档案 task_timeout_s——调用方
     写错该当场知道，抛 ValueError）> 环境变量 HELMOPC_TASK_TIMEOUT_S（进程级
     缺省；坏值告警后回常量——环境变量写错不该让所有会话起不来）>
     常量 TASK_TIMEOUT_S。返回值既是缺省预算也是单次调用（Task 入参
-    timeout_s）的封顶。
+    timeout_s）的封顶；0 在任何一层都表示不限（2026-12-26：子任务以全面完成
+    为主，活性由首响超时 / STALL 判死 / 轮次上限×自愈次数 / 团队预算兜底）。
     """
     if explicit is not None:
         return check_task_timeout(explicit, "task_timeout_s")
@@ -131,7 +143,114 @@ def resolve_task_timeout(explicit: float | None = None) -> float:
             return check_task_timeout(raw.strip(), TASK_TIMEOUT_ENV)
         except ValueError as e:
             log.warning("%s 忽略（%s）——回缺省 %ss", TASK_TIMEOUT_ENV, e, TASK_TIMEOUT_S)
-    return float(TASK_TIMEOUT_S)
+    return check_task_timeout(TASK_TIMEOUT_S, "TASK_TIMEOUT_S")
+
+
+def resolve_heal_max(explicit: int | None = None) -> int:
+    """自愈续跑次数上限：explicit > 环境变量 SUBAGENT_HEAL_MAX_ENV > 常量 SUBAGENT_HEAL_MAX。
+    取整后夹到 0–10（0 = 关闭自愈；坏值告警回缺省）。"""
+    if explicit is not None:
+        return max(0, min(int(explicit), 10))
+    raw = os.environ.get(SUBAGENT_HEAL_MAX_ENV)
+    if raw not in (None, ""):
+        try:
+            return max(0, min(int(str(raw).strip()), 10))
+        except ValueError:
+            log.warning("%s 忽略（%r）——回缺省 %d", SUBAGENT_HEAL_MAX_ENV, raw, SUBAGENT_HEAL_MAX)
+    return SUBAGENT_HEAL_MAX
+
+
+# ---- 自愈续跑（2026-12-26）：子代理非正常结束不再把错误原样抛回 lead 等人工重派——
+# 同一子会话接着跑（transcript 保留，不从头重做），最多 heal_max 次。可自愈的只有
+# 「再来一次可能就好了」的终态：轮次上限、限流 429、网关 5xx、首响超时、断流；
+# 用户 stop / 配置了预算的超时 / 计费类 429 / 上下文溢出（走压缩自救）/ internal
+# error 一律不自愈（再来也是同样结果，或会违背用户明确意图）。
+@dataclass
+class HealVerdict:
+    reason: str
+    delay_s: float
+
+
+_BILLING_MARKS = ("余额不足", "无可用资源包", "充值", "欠费", "insufficient_quota",
+                  "insufficient quota", "exceeded your current quota", "billing")
+_TRANSIENT_MARKS = ("timeouterror", "首响超时", "timed out", "connection",
+                    "connectionreset", "remotedisconnected", "readtimeout", "挂死判死")
+
+
+class _IdleKill(Exception):
+    """不限时模式的看门狗：子代理零输出超过 SUBAGENT_IDLE_GUARD_S。"""
+
+
+async def _await_alive(run, last_ev: list[float], idle_s: float,
+                       poll_s: float | None = None):
+    """await run，期间每 poll_s 看一眼 last_ev[0]：零输出超过 idle_s → 取消 run 并抛 _IdleKill。
+    外部取消（用户 stop）原样传播并连带取消 run。poll_s 缺省在调用时取常量（可被测试改写）。"""
+    if poll_s is None:
+        poll_s = SUBAGENT_IDLE_POLL_S
+    task = asyncio.ensure_future(run)
+    try:
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=poll_s)
+            if task in done:
+                return task.result()
+            if idle_s and time.monotonic() - last_ev[0] > idle_s:
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):   # noqa: BLE001 — 清理取消痕迹
+                    pass
+                raise _IdleKill(f"网关挂死判死（子代理零输出 >{idle_s:.0f}s）") from None
+    except asyncio.CancelledError:
+        task.cancel()
+        raise
+
+
+def heal_verdict(summary, heal_max: int, attempt: int):
+    """非正常结束 → HealVerdict（续跑）或 None（不续）。
+
+    12-26 竞品调研会话 34 次派单 18 次非正常结束：轮次上限 7 / 429 限流 9 /
+    首响超时 2——全部是「再跑一次就能继续」的终态，此前却只能由 lead 手工重派。"""
+    if summary.subtype == "success" or getattr(summary, "stopped", False):
+        return None
+    if attempt >= heal_max:
+        return None
+    err = str(summary.error or "")
+    if summary.subtype == "error_max_turns":
+        return HealVerdict("轮次上限", 0.0)
+    if summary.subtype != "error_during_execution":
+        return None
+    if err.startswith("stream interrupted"):
+        return HealVerdict("断流", SUBAGENT_HEAL_BACKOFF_S)
+    if not err.startswith("provider error") or "压缩自救失败" in err:
+        return None
+    body = err.split("provider error:", 1)[1]
+    low = body.lower()
+    if any(m in low for m in _BILLING_MARKS):
+        return None                      # 没余额：续跑只是空转
+    from helmopc.providers.retry import classify_error
+    if classify_error(body).get("reason") == "context_overflow":
+        return None                      # 溢出走压缩自救/轮换，不是自愈的事
+    if re.search(r"http 429\b", low):
+        return HealVerdict("限流 429", SUBAGENT_HEAL_429_BACKOFF_S * (2 ** attempt))
+    if re.search(r"http 5\d\d\b", low) or "overloaded" in low:
+        return HealVerdict("网关 5xx", SUBAGENT_HEAL_BACKOFF_S)
+    if any(m in low for m in _TRANSIENT_MARKS):
+        return HealVerdict("网关超时/断连", SUBAGENT_HEAL_BACKOFF_S)
+    return None
+
+
+def heal_prompt(reason: str, hmode: str) -> str:
+    tail = ("完成后严格按五节交接契约回传完整最终结果"
+            if hmode == "five_section" else "完成后回传完整最终结果")
+    return (f"【系统·自愈续跑】上一轮因「{reason}」中断（非你之过）。请基于本会话已有的"
+            f"进展继续完成原任务：不要从头重做，已取到的材料与已写的内容直接沿用；{tail}。"
+            "若原任务确已完成，直接回传完整最终结果即可。")
+
+
+def _merge_usage(dst: dict, src: dict) -> None:
+    for k, v in (src or {}).items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            dst[k] = dst.get(k, 0) + v
 
 
 def _type_help_mode() -> str:
@@ -220,6 +339,7 @@ class SubagentManager:
                  extra_types: dict | None = None,
                  model_provider_factory=None,
                  task_timeout_s: float | None = None,
+                 heal_max: int | None = None,
                  parent_permission_mode: str = "bypassPermissions",
                  parent_deny: list | None = None,
                  hooks=None) -> None:
@@ -228,7 +348,8 @@ class SubagentManager:
         # extra_types：自定义类型（.claude/agents/*.md，项目级覆盖同名内建）
         # model_provider_factory：(model: str) -> Provider（frontmatter 带
         #   model 的自定义类型用；None = 回落 provider_factory）
-        # task_timeout_s：Task 单次超时（秒）；None = 按环境变量 / 常量解析
+        # task_timeout_s：Task 单次超时（秒）；None = 按环境变量 / 常量解析；0 = 不限
+        # heal_max：子代理非正常结束自动续跑次数上限；None = 按环境变量 / 常量
         # parent_permission_mode / parent_deny：父会话权限模式与 disallow
         #   （子代理继承——此前子代理固定 bypass 且不吃 profile disallow）
         # hooks：父 HookRunner（共享扩展 handler；None = 子代理自建）
@@ -237,7 +358,8 @@ class SubagentManager:
         self.cwd = Path(cwd)
         self.session_id = session_id
         self.home = home
-        self.task_timeout_s = resolve_task_timeout(task_timeout_s)
+        self.task_timeout_s: float | None = resolve_task_timeout(task_timeout_s)
+        self.heal_max = resolve_heal_max(heal_max)
         self.types = {**SUBAGENT_TYPES, **(extra_types or {})}
         # 自定义类型键集（org 数字员工 def 等）：点名派发时人卡合一的判据
         self.custom_types = set(extra_types or {})
@@ -307,11 +429,15 @@ class SubagentManager:
             return parent
         return want
 
-    def _effective_max_turns(self, conf: dict, explicit: int | None) -> int:
-        """轮次上限：入参（只能调小）< def max_turns < DEFAULT_MAX_TURNS；封顶 CAP。"""
-        mt = _int_or_none(conf.get("max_turns")) or DEFAULT_MAX_TURNS
+    def _effective_max_turns(self, conf: dict, explicit: int | None) -> int | None:
+        """轮次上限：入参（只能调小）< def max_turns < DEFAULT_MAX_TURNS；封顶 CAP；
+        def max_turns=0 → 不限（None，入参给了就按入参）。"""
+        raw = _int_or_none(conf.get("max_turns"))
+        mt = DEFAULT_MAX_TURNS if raw is None else raw
         if explicit is not None:
-            mt = min(mt, max(1, explicit))
+            mt = min(mt, max(1, explicit)) if mt else max(1, explicit)
+        if not mt:
+            return None
         return max(1, min(mt, SUBAGENT_MAX_TURNS_CAP))
 
     def _pick_name(self, forced: str | None = None) -> str:
@@ -496,8 +622,11 @@ class SubagentManager:
         conf = self.types[stype]
         from helmopc.core.session import SessionManager
 
-        budget = self.task_timeout_s if timeout_s is None \
-            else min(float(timeout_s), self.task_timeout_s)
+        # 预算（秒）：None = 不限（缺省，2026-12-26）。入参 timeout_s 只能调小；
+        # 配了上限时它是整次派发（含自愈续跑）的总预算——续跑不翻倍。
+        budget = self.task_timeout_s
+        if timeout_s is not None:
+            budget = float(timeout_s) if budget is None else min(float(timeout_s), budget)
         hmode = str(handoff or conf.get("handoff") or "free").strip()
         if hmode not in ("five_section", "free"):
             hmode = "free"
@@ -655,16 +784,70 @@ class SubagentManager:
                             "name": f"{tag}·{ev.get('name') or '?'}"})
 
             timed_out = False
-            run = core.run_turn(prompt, emit=fwd_emit, stream_events=False)
-            try:
-                summary = await asyncio.wait_for(run, timeout=budget)
-            except TimeoutError:
-                timed_out = True
-                from helmopc.core.loop import TurnSummary
-                summary = TurnSummary(
-                    subtype="timeout", text="",
-                    error=f"子代理超时（>{budget:g}s）",
-                    duration_s=time.time() - t0, num_turns=summary_n(core))
+            heal_attempt = 0             # 已续跑次数
+            heal_trail: list[str] = []   # 每次续跑的原因（回传/派发账可见）
+            total_turns = 0
+            total_dur = 0.0
+            total_usage: dict = {}
+            deadline = (t0 + budget) if budget else None   # 配了上限：含续跑的总预算
+            prompt_now = prompt
+            from helmopc.core.loop import TurnSummary
+            while True:
+                if deadline is not None and time.time() >= deadline:
+                    timed_out = True
+                    summary = TurnSummary(
+                        subtype="timeout", text="",
+                        error=f"子代理超时（>{budget:g}s）",
+                        duration_s=total_dur, num_turns=total_turns)
+                    break
+                last_ev = [time.monotonic()]      # 活动探针：任何转发事件都刷新
+
+                async def _watch_emit(ev, _fwd=fwd_emit, _last=last_ev):
+                    _last[0] = time.monotonic()
+                    if _fwd is not None:
+                        await _fwd(ev)
+                run = core.run_turn(prompt_now, emit=_watch_emit, stream_events=False)
+                try:
+                    if deadline is None:        # 不限时：只有零输出看门狗能掐
+                        summary = await _await_alive(run, last_ev, SUBAGENT_IDLE_GUARD_S)
+                    else:
+                        summary = await asyncio.wait_for(run, timeout=max(0.001, deadline - time.time()))
+                except _IdleKill as e:           # 零输出判死 → 瞬时故障，进自愈判定
+                    summary = TurnSummary(
+                        subtype="error_during_execution", text="",
+                        error=f"provider error: {e}", duration_s=0.0, num_turns=0)
+                except TimeoutError:
+                    timed_out = True
+                    summary = TurnSummary(
+                        subtype="timeout", text="",
+                        error=f"子代理超时（>{budget:g}s）",
+                        duration_s=time.time() - t0, num_turns=summary_n(core))
+                total_turns += int(summary.num_turns or 0)
+                total_dur += float(summary.duration_s or 0.0)
+                _merge_usage(total_usage, summary.usage)
+                if timed_out:
+                    break
+                verdict = heal_verdict(summary, self.heal_max, heal_attempt)
+                if verdict is None:
+                    break
+                # ---- 自愈续跑：同一子会话接着跑（transcript 保留，不从头重做）
+                heal_attempt += 1
+                heal_trail.append(verdict.reason)
+                log.warning("子代理 %s 非正常结束（%s）→ 第 %d/%d 次续跑（等待 %.0fs）",
+                            agent_name, summary.error, heal_attempt, self.heal_max,
+                            verdict.delay_s)
+                if fwd_emit is not None:
+                    await _flush_think()   # 中断轮的思考尾巴先冲掉，再挂自愈提示
+                if emit is not None:
+                    await _fire_event(emit, {
+                        "type": "subagent_text", "n": self._n,
+                        "text": (f"【自愈续跑 {heal_attempt}/{self.heal_max}】上一轮因"
+                                 f"「{verdict.reason}」中断，"
+                                 + (f"等待 {verdict.delay_s:.0f}s 后" if verdict.delay_s else "")
+                                 + "基于已有进展继续…")})
+                if verdict.delay_s > 0:
+                    await asyncio.sleep(verdict.delay_s)
+                prompt_now = heal_prompt(verdict.reason, hmode)
             if fwd_emit is not None:
                 await _flush_think()   # 收尾冲刷：残留尾巴不丢
             try:
@@ -680,11 +863,11 @@ class SubagentManager:
                 err = f"｜{summary.error}" if summary.error else ""
                 text = (f"（子代理未正常结束：{summary.subtype}{err}）\n"
                         + (text or partial))
-        self.budget.record(summary.duration_s or (time.time() - t0),
-                           summary.usage or {})
+        self.budget.record(total_dur or (time.time() - t0), total_usage)
         self.dispatch_log.append({
             "type": stype, "name": agent_name, "t": started_iso,
             "status": "timeout" if timed_out else summary.subtype,
+            "heal": heal_attempt,
             "duration_ms": int((time.time() - t0) * 1000)})
         run_status = "timeout" if timed_out else summary.subtype
         # ---- 五节交接契约确定性校验（B1）
@@ -704,6 +887,11 @@ class SubagentManager:
             text = self.budget.note() + "（已达 80%，请收束）\n" + text
         if len(text) > TASK_OUTPUT_MAX_CHARS:
             text = text[:TASK_OUTPUT_MAX_CHARS] + "…[截断]"
+        if heal_attempt:
+            trail = "；".join(heal_trail)
+            text += (f"\n\n（自愈：中断 {heal_attempt} 次后续跑完成——{trail}）"
+                     if summary.subtype == "success" and not timed_out
+                     else f"\n\n（已自动续跑 {heal_attempt} 次仍失败——{trail}）")
         if team_task:
             try:                                   # 任务单联动：按结果自动落状态
                 from helmopc.constants import TEAM_REVIEWER_TYPES
@@ -724,8 +912,10 @@ class SubagentManager:
             "status": run_status,
             "usage": summary.usage or {}, "num_turns": summary.num_turns,
             "duration_ms": int((time.time() - t0) * 1000),
-            "error": summary.error if (summary.subtype != "success"
-                                       and not timed_out) else summary.error,
+            "error": summary.error or (
+                f"自愈续跑 {heal_attempt} 次后成功（{'；'.join(heal_trail)}）"
+                if (heal_attempt and summary.subtype == "success" and not timed_out) else None),
+            "heal_attempts": heal_attempt, "heal_trail": list(heal_trail),
             "handoff_ok": (None if hres is None else bool(hres.ok)),
             "handoff_missing": (hres.missing_text if (hres is not None
                                                       and not hres.ok) else None),
@@ -803,18 +993,23 @@ class TaskTool(Tool):
         # 两层都用它：loop 层保险丝（类级 timeout_s 语义）+ 单次入参的封顶。
         # 此前是写死的类属性常量——先吃 loop 通用保险丝 300s（单次长思考即被
         # 掐、成果不回传），改成 3600 后仍是常量：部署没法按角色/任务调。
-        budget = manager.task_timeout_s
+        budget = manager.task_timeout_s          # None = 不限（缺省）
         self.timeout_s = budget
         self.description = (
             "派子代理独立完成子任务（独立上下文，只回传最终结果）。"
             "搜索/调研/方案设计优先用它，避免污染主上下文。"
-            f"单个子代理最多跑 {budget:g}s（超时即被掐、成果不回传）；"
-            "预计更久的子任务要拆小，或让子代理把长步骤落成后台脚本再轮询。")
+            + (f"单个子代理最多跑 {budget:g}s（超时即被掐、成果不回传）；"
+               "预计更久的子任务要拆小，或让子代理把长步骤落成后台脚本再轮询。"
+               if budget is not None else
+               "单个子代理不设时间上限（以全面完成任务为主；撞轮次上限/限流/网关故障"
+               "会自动续跑，不从头重做）；可用 timeout_s 入参按需给本次设上限。"))
         # DW-11：schema 动态化——enum 不再装配时快照，每次访问按指纹
         # 脏检查热刷新（新增 org 员工对存量会话下一轮即枚举可见）。
 
     def timeout_for(self, args: dict) -> float:
-        """本次调用的上限：入参 timeout_s 只能调小（封顶 = 配置预算）。
+        """本次调用的上限：入参 timeout_s 只能调小（封顶 = 配置预算）；预算不限
+        （None）时返回 math.inf——loop 层保险丝对 None 会回落 300s 通用值，
+        「不限」必须是显式的 inf。入参在不限预算下可以是任意正数（给本次设上限）。
 
         调大直接拒（ToolError 回填）而不是悄悄夹到预算——模型以为还有
         7200s 实际 3600s 就被掐，比当场被告知上限更糟。
@@ -822,19 +1017,21 @@ class TaskTool(Tool):
         budget = self.manager.task_timeout_s
         raw = (args or {}).get("timeout_s")
         if raw is None or raw == "":
-            return budget
+            return math.inf if budget is None else budget
         if isinstance(raw, bool):
             raise ToolError(f"timeout_s 需为数字（收到 {raw!r}）")
         try:
             per = float(raw)
         except (TypeError, ValueError):
             raise ToolError(f"timeout_s 需为数字（收到 {raw!r}）") from None
-        if not 0 < per <= budget:
+        if per <= 0:
+            raise ToolError(f"timeout_s 需为正数秒（收到 {raw!r}）")
+        if budget is not None and per > budget:
             raise ToolError(
                 f"timeout_s 需在 0-{budget:g} 秒（收到 {raw!r}）。{budget:g}s 是本次"
                 "部署给单个子代理的上限，入参只能调小——要更长请把子任务拆小，"
                 "或由运维调高（helmopc --task-timeout / 档案 task_timeout_s / "
-                f"{TASK_TIMEOUT_ENV}）")
+                f"{TASK_TIMEOUT_ENV}；0 = 不限）")
         return per
 
     @property
@@ -852,13 +1049,16 @@ class TaskTool(Tool):
                 "description": {"type": "string", "description": "3-5 词用途标签"},
                 "timeout_s": {
                     "type": "number",
-                    "description": ("本次子代理的超时秒数，只能比上限小（缺省用满"
-                                    f"上限 {self.manager.task_timeout_s:g}s）；"
-                                    "短任务显式写小可早点拿到超时回填去改道")},
+                    "description": (
+                        ("本次子代理的超时秒数，只能比上限小（缺省用满"
+                         f"上限 {self.manager.task_timeout_s:g}s）；"
+                         if self.manager.task_timeout_s is not None else
+                         "本次子代理的超时秒数（缺省不限时；写了就按写的小时数掐）；")
+                        + "短任务显式写小可早点拿到超时回填去改道")},
                 "max_turns": {
                     "type": "integer",
                     "description": ("本次子代理的工具轮次上限，只能比该类型缺省小"
-                                    "（员工可在组织架构页设 max_turns）")},
+                                    "（员工可在组织架构页设 max_turns；撞上限引擎会自动续跑）")},
                 "team_task": {
                     "type": "string",
                     "description": ("关联的团队任务单 id（TeamTask 登记的 T1/T2…）：派单即把该任务置 doing，"

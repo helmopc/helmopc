@@ -28,15 +28,25 @@ GREP_MAX_HITS = 200               # 命中上限，超出提示收窄
 GLOB_MAX_HITS = 100
 TASK_OUTPUT_MAX_CHARS = 30_000    # 子代理 final text 回传上限
 TOOL_TIMEOUT_DEFAULT_S = 300      # loop 层工具保险丝（tool.timeout_s 未声明时的回落）
-TASK_TIMEOUT_S = 3600             # Task（子代理派发）单次超时的**缺省值**（秒），
-                                  # 不是写死的上限：max_turns=50 的合理封顶、STALL
-                                  # 判死兜底（1800s）的两倍。可配，优先级高→低：
-                                  # Task 调用的 timeout_s 入参（只能调小）>
+TASK_TIMEOUT_S = 0                # Task（子代理派发）单次超时的**缺省值**（秒）：**0 = 不限**
+                                  # （2026-12-26 用户决策：子任务以全面完成为主，不再设
+                                  # 时间上限——12-26 竞品调研会话 34 次派单 18 次非正常
+                                  # 结束；活性由首响超时 240s / STALL 判死 1800s /
+                                  # 轮次上限 × 自愈续跑次数 / 团队预算兜底，不靠总时长）。
+                                  # 仍可配：Task 调用的 timeout_s 入参（只能调小）>
                                   # --task-timeout / 档案 task_timeout_s >
-                                  # 环境变量 HELMOPC_TASK_TIMEOUT_S > 本缺省。
+                                  # 环境变量 HELMOPC_TASK_TIMEOUT_S > 本缺省；0 一律=不限。
                                   # 解析单点：core.subagent.resolve_task_timeout
 TASK_TIMEOUT_ENV = "HELMOPC_TASK_TIMEOUT_S"   # 进程级缺省（控制面环境白名单 HELMOPC_ 前缀放行）
-TASK_TIMEOUT_MAX_S = 86_400       # 配置取值上限（秒）：与平台收敛键取值域一致
+TASK_TIMEOUT_MAX_S = 86_400       # 配置取值上限（秒）：与平台收敛键取值域一致（0 = 不限）
+SUBAGENT_HEAL_MAX = 3             # 子代理非正常结束（轮次上限 / 429 / 5xx / 首响超时 / 断流）
+                                  # 自动续跑次数上限（同一子会话接着跑，不从头重做；0 = 关）
+SUBAGENT_HEAL_MAX_ENV = "HELMOPC_SUBAGENT_HEAL_MAX"
+SUBAGENT_HEAL_BACKOFF_S = 10.0    # 瞬时故障（超时/断流/5xx）续跑前等待
+SUBAGENT_HEAL_429_BACKOFF_S = 60.0   # 限流 429：指数退避 60→120→240s
+SUBAGENT_IDLE_GUARD_S = 1800.0  # 不限时模式的活性兜底：子代理这么久零输出（思考/文字/工具结果都没转发）
+                                 # 即判死（provider 首片后 read=None 无限等，没有总时长就得有这个）→ 按瞬时故障自愈
+SUBAGENT_IDLE_POLL_S = 30.0     # 看门狗轮询间隔
 TASK_TIMEOUT_HINT = ("把子任务拆小（自包含、明确轮次预算），或让子代理把长步骤落成"
                      "后台脚本再轮询；子代理 transcript 里有已做的部分可按路径捡回")
 WEBFETCH_MAX_CHARS = 50_000       # 正文提取上限

@@ -76,7 +76,7 @@ def test_profile_reads_task_timeout_and_defaults_to_none(tmp_path):
 def test_settings_expose_fourth_key_and_engine_default(sa):
     s = sa.get_settings()
     assert s["convergence_defaults"]["task_timeout_s"] is None
-    assert s["task_timeout_engine_default_s"] >= 1800
+    assert s["task_timeout_engine_default_s"] == 0    # 引擎缺省不限（0）
     row = {p["name"]: p for p in s["convergence"]}["researcher"]
     assert "task_timeout_s" in row and row["task_timeout_s"] is None
 
@@ -135,7 +135,7 @@ async def test_convergence_api_carries_task_timeout(client):
         assert profile_mod.get("researcher").task_timeout_s == 5400
         s = (await client.get("/api/settings")).json()
         assert {x["name"]: x for x in s["convergence"]}["researcher"]["task_timeout_s"] == 5400
-        assert s["task_timeout_engine_default_s"] >= 1800
+        assert s["task_timeout_engine_default_s"] == 0    # 引擎缺省不限（0）
         # 越界 → 400
         r = await client.put("/api/settings/convergence",
                              json={"profiles": {"researcher": {"task_timeout_s": 10}}})
@@ -152,8 +152,9 @@ def test_params_validate_task_timeout():
     assert "task_timeout_s" in params_mod.ALLOWED
     out = json.loads(params_mod.validate({"task_timeout_s": 1800}))
     assert out == {"task_timeout_s": 1800}
+    assert json.loads(params_mod.validate({"task_timeout_s": 0})) == {"task_timeout_s": 0}   # 0 = 不限
     for v in (29, 86401, "600", True, 600.5):
-        with pytest.raises(ValueError, match="task_timeout_s 需为 30-86400"):
+        with pytest.raises(ValueError, match="task_timeout_s 需为 0 或 30-86400"):
             params_mod.validate({"task_timeout_s": v})
     # null = 清除覆盖（跟随 profile）
     assert params_mod.validate({"task_timeout_s": None}) is None

@@ -201,7 +201,7 @@ def test_get_settings_new_sections(sa):
     assert s["convergence_defaults"] == {"timeout_s": 3600,
                                          "stall_timeout_s": 1800, "max_turns": None,
                                          "task_timeout_s": None}   # 第四键：留空=跟随引擎缺省
-    assert s["task_timeout_engine_default_s"] >= 1800
+    assert s["task_timeout_engine_default_s"] == 0    # 引擎缺省不限（0）
     assert "glm-5.3" in s["pricing"]["builtin"]["api"]
     assert "cache_input" in s["pricing"]["builtin"]["plan_credits"]["glm-5.3"]
     assert s["pricing"]["api"] == {}                  # 默认覆盖缺席（内置兜底态）

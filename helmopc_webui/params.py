@@ -70,9 +70,10 @@ def validate(body_value) -> str | None:
             out[k] = v
         elif k == "task_timeout_s":
             # 与管理面 put_convergence / 引擎 resolve_task_timeout 取值域对齐；
-            # null = 跟随 profile（profile 也未设 = 引擎缺省）
-            if not isinstance(v, int) or isinstance(v, bool) or not 30 <= v <= 86400:
-                raise ValueError("task_timeout_s 需为 30-86400 的整数（秒）")
+            # null = 跟随 profile（profile 也未设 = 引擎缺省）；0 = 不限；其余与
+            # put_convergence 同量级（30-86400）
+            if not isinstance(v, int) or isinstance(v, bool) or not (v == 0 or 30 <= v <= 86400):
+                raise ValueError("task_timeout_s 需为 0 或 30-86400 的整数（秒；0=不限）")
             out[k] = v
         else:                            # rotate_input_tokens
             # 0 = 禁用轮换（生效 None）

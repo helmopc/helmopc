@@ -77,9 +77,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--budget-minutes", type=float, default=None,
                     help="任务总预算（分钟），死磕模式用于剩余时间告知")
     ap.add_argument("--task-timeout", type=float, default=None, metavar="SECONDS",
-                    help="Task 子代理单次超时（秒；缺省 3600，环境变量 "
-                         "HELMOPC_TASK_TIMEOUT_S 同义，本旗标优先）。单次调用可用 "
-                         "Task 的 timeout_s 入参调小；要更长在这里调高")
+                    help="Task 子代理单次超时（秒；0 = 不限，也是缺省——非正常结束"
+                         "自动续跑；环境变量 HELMOPC_TASK_TIMEOUT_S 同义，本旗标优先）。"
+                         "单次调用可用 Task 的 timeout_s 入参调小；要更长在这里调高")
     ap.add_argument("--no-plan", action="store_true",
                     help="禁用并行拆分调度（接到任务不评估拆分，直跑）")
     ap.add_argument("--protocol", default="v1", choices=["v1", "v2"],
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg["model"] = _model
     if args.effort:
         cfg.setdefault("extra", {})["effort"] = args.effort
-    # --task-timeout 取值当场校验（正数且 ≤ 上限）：坏值在起会话前说清，
+    # --task-timeout 取值当场校验（0 = 不限；其余正数且 ≤ 上限）：坏值在起会话前说清，
     # 不带病进 SubagentManager 的 ValueError 炸法
     task_timeout = args.task_timeout
     if task_timeout is not None:

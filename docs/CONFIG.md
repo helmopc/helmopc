@@ -149,7 +149,8 @@ github.com / arxiv.org / 2captcha.com / opencode.ai / llm-gw.internal 等
 | `HELMOPC_HOME` | 引擎数据根（sessions/transcript/memory） |
 | `HELMOPC_SKILLS_EXTRA` | skill overlay 目录（私有 skill） |
 | `HELMOPC_PROVIDER` | 引擎侧 provider 选择（`fake`=零 token 测试） |
-| `HELMOPC_TASK_TIMEOUT_S` | Task 子代理单次超时的进程级缺省（秒；控制面经 `engines.helmopc.task_timeout_s` 注入，或部署环境自带）——优先级低于档案 / 会话参数的 `--task-timeout`，坏值告警后回引擎缺省 |
+| `HELMOPC_TASK_TIMEOUT_S` | Task 子代理单次超时的进程级缺省（秒；**0 = 不限**，也是引擎缺省——2026-12-26 起子任务以全面完成为主，非正常结束由引擎自愈续跑；控制面经 `engines.helmopc.task_timeout_s` 注入，或部署环境自带）——优先级低于档案 / 会话参数的 `--task-timeout`，坏值告警后回引擎缺省 |
+| `HELMOPC_SUBAGENT_HEAL_MAX` | 子代理非正常结束（轮次上限 / 429 / 5xx / 首响超时 / 断流）自动续跑次数上限（缺省 3；0 = 关）。续跑在同一子会话接着跑，不从头重做；用户 stop / 配了预算的超时 / 计费类 429 / 上下文溢出 / internal error 不自愈 |
 | `HELMOPC_CLAUDE_BIN` | claude CLI 路径覆盖 |
 | `HELMOPC_STEER_FILE` | 运行中插话队列文件（宿主写入，引擎轮询） |
 | `HELMOPC_API_BASE` | `helmopc-web` CLI 访问本机 API 的基址（缺省 `http://127.0.0.1:<server.port>`；CLI 侧审批/kill-all 等命令用） |
@@ -178,13 +179,13 @@ task_timeout_s / rotate_input_tokens / egress / sandbox，缺省或 null=跟随
 profile/全局），优先级高于 `config.yaml` 全局值——用于单任务放开/收紧而不动
 全局；下一轮生效，进行中 turn 不受影响。
 
-`task_timeout_s`（Task 子代理单次超时，秒，30-86400）的整条取值链，高→低：
+`task_timeout_s`（Task 子代理单次超时，秒，30-86400；**0 / 留空 = 不限**）的整条取值链，高→低：
 Task 调用的 `timeout_s` 入参（只能调小）> 会话 `params.task_timeout_s` >
 档案 `task_timeout_s`（管理面「收敛度」第四键）> 环境变量
 `HELMOPC_TASK_TIMEOUT_S`（进程级缺省；控制面环境白名单放行 `HELMOPC_` 前缀）
-> 引擎缺省 3600。写死的 300s 把长审稿/调研类子代理掐掉且成果不回传——
-这是把它做成可配的那一处（引擎真源 `helmopc/core/subagent.py`
-`resolve_task_timeout`）。
+> 引擎缺省 0（不限；2026-12-26 起）。写死的 300s 曾把长审稿/调研类子代理掐掉且成果
+不回传——这是把它做成可配的那一处（引擎真源 `helmopc/core/subagent.py`
+`resolve_task_timeout`）。配了上限时它是整次派发（含自愈续跑）的总预算，续跑不翻倍；不限时模式的活性兜底是**零输出看门狗**（1800s 无任何思考/文字/工具结果转发即判死，按瞬时故障自愈，常量 `SUBAGENT_IDLE_GUARD_S`）。
 
 **团队预算熔断**（`profiles.<角色>.team_budget`，缺省只有 `team` 角色有；引擎 `TeamBudget`）：
 `max_dispatch / max_tokens / max_hours` 三维度，**任一用尽即拒绝新的 Task 派发**，用到 80% 起回传头带

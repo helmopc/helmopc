@@ -297,7 +297,7 @@ TEAM_PROFILE_ENTRY = """  team:
     effort: high
     timeout_s: 86400
     stall_timeout_s: 86400
-    task_timeout_s: 7200
+    task_timeout_s: 0
     task_type_help: full
     completion_gate: team
 """ + team_budget_yaml() + """    rotate:
@@ -307,9 +307,11 @@ TEAM_PROFILE_ENTRY = """  team:
     - WebFetch
 """
 
-# 已有 team 条目可能缺的控制面键（v0.7.97 追加的旧条目）→ 文本级加性补齐
+# 已有 team 条目可能缺的控制面键（v0.7.97 追加的旧条目）→ 文本级加性补齐。
+# task_timeout_s 0 = 不限（2026-12-26：子任务以全面完成为主，非正常结束靠引擎自愈续跑；
+# 此前 7200 只是补缺省，不会覆盖用户已写的值）
 TEAM_PROFILE_PATCH = {
-    "task_timeout_s": "    task_timeout_s: 7200\n",
+    "task_timeout_s": "    task_timeout_s: 0\n",
     "task_type_help": "    task_type_help: full\n",
     "completion_gate": "    completion_gate: team\n",
     "team_budget": team_budget_yaml(),

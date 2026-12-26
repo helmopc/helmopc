@@ -16,6 +16,7 @@ timeout_s 只能调小 > --task-timeout / 档案 > HELMOPC_TASK_TIMEOUT_S > 缺�
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import signal
 import time
@@ -42,22 +43,24 @@ class _Registry:
         return self._tools.get(name)
 
 
-def _manager(tmp_path: Path, rounds, tools=None) -> SubagentManager:
+def _manager(tmp_path: Path, rounds, tools=None, **kw) -> SubagentManager:
     session = SessionManager.create(tmp_path, home=tmp_path)
     return SubagentManager(
         registry=_Registry(tools or {}),
         provider_factory=lambda: H.ScriptedProvider(rounds),
-        cwd=tmp_path, session_id=session.session_id, home=tmp_path)
+        cwd=tmp_path, session_id=session.session_id, home=tmp_path, **kw)
 
 
 # ---------------------------------------------------------------- 专属预算
 
 def test_task_tool_declares_own_budget(tmp_path):
-    """Task 不再吃通用 300s 保险丝；预算 ≥ 1800s（子代理 STALL 判死的两倍）。"""
+    """Task 不再吃通用 300s 保险丝：2026-12-26 起缺省不限时（TASK_TIMEOUT_S=0 → None），
+    loop 保险丝走 timeout_for → inf；配了预算时仍 ≥ 1800s（子代理 STALL 判死的两倍）。"""
     tool = TaskTool(_manager(tmp_path, []))
-    assert tool.timeout_s == TASK_TIMEOUT_S
-    assert TASK_TIMEOUT_S >= 1800
-    assert TASK_TIMEOUT_S > TOOL_TIMEOUT_DEFAULT_S
+    assert TASK_TIMEOUT_S == 0 and tool.timeout_s is None
+    assert tool.timeout_for({"prompt": "x"}) == math.inf > TOOL_TIMEOUT_DEFAULT_S
+    capped = TaskTool(_manager(tmp_path, [], task_timeout_s=1800))
+    assert capped.timeout_for({"prompt": "x"}) == 1800 > TOOL_TIMEOUT_DEFAULT_S
 
 
 class _SlowTask(Tool):

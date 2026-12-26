@@ -137,8 +137,9 @@ def get_settings() -> dict:
 
 # Task 子代理超时留空时的引擎缺省（秒）= loadn.constants.TASK_TIMEOUT_S。
 # 平台不 import 引擎内部（架构铁律）——数值在此复写，
-# tests/test_task_timeout_config_webui.py 对赌两边相等。
-TASK_TIMEOUT_ENGINE_DEFAULT_S = 3600
+# tests/test_task_timeout_config_webui.py 对赌两边相等。2026-12-26 起引擎缺省
+# 0 = 不限（子任务以全面完成为主；非正常结束由引擎自愈续跑）。
+TASK_TIMEOUT_ENGINE_DEFAULT_S = 0
 # 收敛度写回时随 reset 一起弹掉的键（回 PROFILE_DEFAULTS）
 CONVERGE_RESET_KEYS = ("timeout_s", "stall_timeout_s", "max_turns", "task_timeout_s")
 
@@ -217,8 +218,8 @@ def put_convergence(body: dict) -> dict:
             else:
                 entry["max_turns"] = n
         if "task_timeout_s" in spec:
-            # 空/null/0 = 跟随引擎缺省（键移除）；与引擎取值域对齐
-            # （resolve_task_timeout：0 < v ≤ 86400）
+            # 空/null/0 = 跟随引擎缺省（键移除；引擎缺省 0 = 不限）；与引擎取值域对齐
+            # （resolve_task_timeout：0 = 不限，其余 0 < v ≤ 86400）
             v = spec["task_timeout_s"]
             n = int(v) if v not in (None, "") else 0
             if n != 0 and not 30 <= n <= 86400:

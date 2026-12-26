@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 
 import pytest
 
@@ -59,7 +60,8 @@ def _manager(tmp_path, rounds=None, tools=None, **kw) -> SubagentManager:
 # ---------------------------------------------------------------- 解析链
 
 def test_default_is_constant_when_nothing_configured():
-    assert resolve_task_timeout() == float(TASK_TIMEOUT_S)
+    # 2026-12-26 起缺省 0 = 不限（None）：子任务以全面完成为主，非正常结束靠自愈续跑
+    assert TASK_TIMEOUT_S == 0 and resolve_task_timeout() is None
 
 
 def test_env_overrides_default(monkeypatch):
@@ -80,19 +82,28 @@ def test_env_accepts_boundary_and_whitespace(raw, monkeypatch):
 
 def test_env_empty_means_default(monkeypatch):
     monkeypatch.setenv(TASK_TIMEOUT_ENV, "")
-    assert resolve_task_timeout() == float(TASK_TIMEOUT_S)
+    assert resolve_task_timeout() is None
 
 
-@pytest.mark.parametrize("raw", ["abc", "0", "-5", "nan", str(TASK_TIMEOUT_MAX_S + 1)])
+@pytest.mark.parametrize("raw", ["0", " 0 ", "0.0"])
+def test_env_zero_means_unlimited(raw, monkeypatch, caplog):
+    """0 在任何配置面都 = 不限（None），不是坏值：不告警、不抛。"""
+    monkeypatch.setenv(TASK_TIMEOUT_ENV, raw)
+    with caplog.at_level("WARNING", logger="helmopc.core.subagent"):
+        assert resolve_task_timeout() is None
+    assert TASK_TIMEOUT_ENV not in caplog.text
+
+
+@pytest.mark.parametrize("raw", ["abc", "-5", "nan", str(TASK_TIMEOUT_MAX_S + 1)])
 def test_env_bad_value_falls_back_with_warning(raw, monkeypatch, caplog):
     """环境变量写坏不该让所有会话起不来：告警 + 回缺省（不是静默，也不是炸）。"""
     monkeypatch.setenv(TASK_TIMEOUT_ENV, raw)
     with caplog.at_level("WARNING", logger="helmopc.core.subagent"):
-        assert resolve_task_timeout() == float(TASK_TIMEOUT_S)
+        assert resolve_task_timeout() is None
     assert TASK_TIMEOUT_ENV in caplog.text and raw.strip() in caplog.text
 
 
-@pytest.mark.parametrize("bad", [0, -1, "abc", "nan", TASK_TIMEOUT_MAX_S + 1, True])
+@pytest.mark.parametrize("bad", [-1, "abc", "nan", TASK_TIMEOUT_MAX_S + 1, True])
 def test_explicit_bad_value_raises(bad, monkeypatch):
     """显式值（旗标/档案）写错该当场知道——抛 ValueError，不悄悄回缺省。"""
     monkeypatch.setenv(TASK_TIMEOUT_ENV, "1800")
@@ -101,12 +112,35 @@ def test_explicit_bad_value_raises(bad, monkeypatch):
     assert "task_timeout_s" in str(ei.value)
 
 
+def test_explicit_zero_means_unlimited(monkeypatch):
+    """显式 0（旗标 / 档案 / 会话参数）= 不限，且优先于环境变量。"""
+    monkeypatch.setenv(TASK_TIMEOUT_ENV, "1800")
+    assert resolve_task_timeout(0) is None
+    assert resolve_task_timeout("0") is None
+
+
 # ---------------------------------------------------------------- 预算落到工具
 
 def test_manager_and_tool_default_budget(tmp_path):
+    """缺省不限：manager/TaskTool.timeout_s 为 None；loop 层保险丝走 timeout_for → inf
+    （loop 对 None 会回落 300s 通用保险丝，「不限」必须是显式 inf）。"""
     mgr = _manager(tmp_path)
-    assert mgr.task_timeout_s == float(TASK_TIMEOUT_S)
-    assert TaskTool(mgr).timeout_s == float(TASK_TIMEOUT_S)
+    assert mgr.task_timeout_s is None
+    tool = TaskTool(mgr)
+    assert tool.timeout_s is None
+    assert tool.timeout_for({}) == math.inf and tool.timeout_for({"timeout_s": ""}) == math.inf
+    assert "不设时间上限" in tool.description and "自动续跑" in tool.description
+    assert "不限" in tool.input_schema["properties"]["timeout_s"]["description"]
+
+
+def test_unlimited_budget_accepts_any_positive_per_call(tmp_path):
+    """不限预算下入参 timeout_s 是「给本次设上限」：任意正数都行，非正数拒。"""
+    tool = TaskTool(_manager(tmp_path))
+    assert tool.timeout_for({"timeout_s": 0.5}) == 0.5
+    assert tool.timeout_for({"timeout_s": 999999}) == 999999
+    for bad in (0, -3):
+        with pytest.raises(ToolError, match="正数"):
+            tool.timeout_for({"timeout_s": bad})
 
 
 def test_manager_env_budget(tmp_path, monkeypatch):
@@ -124,8 +158,10 @@ def test_manager_explicit_budget_beats_env(tmp_path, monkeypatch):
 
 
 def test_manager_rejects_bad_explicit_budget(tmp_path):
-    with pytest.raises(ValueError):
-        _manager(tmp_path, task_timeout_s=0)
+    for bad in (-1, "abc", TASK_TIMEOUT_MAX_S + 1):
+        with pytest.raises(ValueError):
+            _manager(tmp_path, task_timeout_s=bad)
+    assert _manager(tmp_path, task_timeout_s=0).task_timeout_s is None   # 0 = 不限
 
 
 def test_tool_tells_model_the_budget(tmp_path):
@@ -285,7 +321,7 @@ async def test_real_task_cut_at_configured_budget(tmp_path):
 
 
 async def test_real_task_per_call_smaller_than_budget(tmp_path):
-    """缺省预算 3600 没动：单次入参写小照样生效（短任务早超时早改道）。"""
+    """缺省不限时：单次入参写小照样生效（短任务早超时早改道）。"""
     sub = _manager(tmp_path)
     sub.provider_factory = lambda: _SleepyProvider()
     tr = await _run_main(tmp_path, {"Task": TaskTool(sub)},
@@ -346,7 +382,7 @@ def _cli(tmp_path, monkeypatch):
     return tmp_path
 
 
-@pytest.mark.parametrize("bad", ["0", "-1", str(TASK_TIMEOUT_MAX_S + 1)])
+@pytest.mark.parametrize("bad", ["-1", str(TASK_TIMEOUT_MAX_S + 1)])
 def test_cli_rejects_bad_task_timeout_before_session(_cli, bad, capsys):
     from helmopc.cli.main import main
     assert main(["-p", "--output-format", "stream-json", "--task-timeout", bad, "x"]) == 2

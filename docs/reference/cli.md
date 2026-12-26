@@ -52,8 +52,9 @@ options:
   --budget-minutes BUDGET_MINUTES
                         任务总预算（分钟），死磕模式用于剩余时间告知
   --task-timeout SECONDS
-                        Task 子代理单次超时（秒；缺省 3600，环境变量 HELMOPC_TASK_TIMEOUT_S
-                        同义，本旗标优先）。单次调用可用 Task 的 timeout_s 入参调小；要更长在这里调高
+                        Task 子代理单次超时（秒；0 = 不限，也是缺省——非正常结束自动续跑；环境变量
+                        HELMOPC_TASK_TIMEOUT_S 同义，本旗标优先）。单次调用可用 Task 的
+                        timeout_s 入参调小；要更长在这里调高
   --no-plan             禁用并行拆分调度（接到任务不评估拆分，直跑）
   --protocol {v1,v2}    事件流协议版本（P2-3：v2=增量事件+双发桥；默认 v1 旧宿主零感知）
   --version             show program's version number and exit

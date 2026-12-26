@@ -114,7 +114,8 @@ def test_protocol_task_timeout_contract(tmp_path):
     assert ok.returncode == 0, ok.stderr
     assert any(json.loads(l).get("type") == "system"
                for l in ok.stdout.splitlines() if l.strip())
-    bad = _sp.run(argv[:7] + ["--task-timeout", "0"] + argv[9:],
+    # 坏值 exit 2 且不带病起会话（2026-12-26 起 0 = 不限，是合法值——webui 侧把 0 当未设不传）
+    bad = _sp.run(argv[:7] + ["--task-timeout", "-1"] + argv[9:],
                   capture_output=True, text=True, timeout=60, env=env, cwd=str(tmp_path))
     assert bad.returncode == 2 and "--task-timeout" in bad.stderr
 

@@ -281,7 +281,7 @@ def test_ensure_team_profile_patches_legacy_team_entry(tmp_path, monkeypatch):
     (data_root / "profiles").mkdir(parents=True)
     code_reg = (cfg.CODE_ROOT / "profiles" / "registry.yaml").read_text(encoding="utf-8")
     legacy_team = ob.TEAM_PROFILE_ENTRY
-    for key in ("    task_timeout_s: 7200\n", "    task_type_help: full\n",
+    for key in ("    task_timeout_s: 0\n", "    task_type_help: full\n",
                 "    completion_gate: team\n", profile_mod.team_budget_yaml()):
         legacy_team = legacy_team.replace(key, "")     # 预算块由 team_budget_yaml() 生成，别写死数值
     legacy = "profiles:\n  assistant:\n    description: 用户定制助手\n" + legacy_team

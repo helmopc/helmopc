@@ -40,7 +40,7 @@ helmopc -p --verbose --output-format stream-json \
 - `--no-compact`：双重压缩协调——webui 侧外层轮换（profile
   `rotate_input_tokens`）已设时传，禁引擎内压；`engines.no_compact` 显式
   覆盖两头。**HelmOPC 特有**，claude CLI 无此旗标。
-- `--task-timeout SECONDS`（可选，v1 纯增量，2026-12-15）：Task 子代理单次超时。
+- `--task-timeout SECONDS`（可选，v1 纯增量，2026-12-15）：Task 子代理单次超时（**0 = 不限**，2026-12-26 起为引擎缺省）。
   webui 侧真源 `TurnCall.task_timeout_s`（档案 `task_timeout_s` / 会话
   `params.task_timeout_s` 合流）；**未配置不传**——缺省路径零漂移，控制面经
   `engines.helmopc.bin` / `HELMOPC_ENGINE_BIN` 指到不认该旗标的旧引擎也不受影响。

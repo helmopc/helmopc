@@ -333,9 +333,10 @@ async def test_task_timeout_returns_partial_and_max_turns(tmp_path: Path, monkey
     # def max_turns=2：无限调 Echo 的脚本在 2 轮后以 error_max_turns 结束并带部分成果
     loop_rounds = [H.tool_round(f"t{i}", "Echo", {"msg": "x"}) for i in range(10)]
     prov2 = H.ScriptedProvider(loop_rounds)
+    # heal_max=0：这里只验纯轮次闸（撞上限即自愈续跑的路径见 tests/test_subagent_heal.py）
     mgr2 = SubagentManager(registry=_Registry({"Echo": H.EchoTool()}),
                            provider_factory=lambda: prov2, cwd=tmp_path,
-                           session_id="sess", home=tmp_path, extra_types=extra)
+                           session_id="sess", home=tmp_path, extra_types=extra, heal_max=0)
     out2 = await mgr2.task("一直调", subagent_type="慢郎中")
     assert "error_max_turns" in out2 and "部分成果" not in out2 or "写过" not in out2
     assert len(prov2.calls) == 3, f"max_turns=2 应两轮即停（+1 次 grace 收尾），实为 {len(prov2.calls)}"
