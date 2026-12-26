@@ -67,14 +67,23 @@ def _spawn(port: int, env: dict, log: Path) -> subprocess.Popen:
             cwd=str(REPO), env=env, stdout=fh, stderr=subprocess.STDOUT)
 
 
-def _stop(proc: subprocess.Popen) -> None:
+def _stop(proc: subprocess.Popen) -> tuple[float, bool]:
+    """SIGTERM → 等优雅退出；返回 (耗时, 是否超时被 kill)。
+
+    慢 runner 上优雅停机可能超过 20s（CI 2026-12-26 v0.9.27 首切偶红定因需要这组数）；
+    被 kill 的进程不会 checkpoint WAL，下一步 CLI restore 的「WAL 非空」门会拒——
+    所以耐心放到 60s，且把结果记进链路供断言文案带出。"""
+    t0 = time.monotonic()
+    killed = False
     if proc.poll() is None:
         proc.terminate()
         try:
-            proc.wait(timeout=20)
+            proc.wait(timeout=60)
         except subprocess.TimeoutExpired:
+            killed = True
             proc.kill()
             proc.wait(timeout=10)
+    return round(time.monotonic() - t0, 2), killed
 
 
 def _tail(log: Path, n: int = 1500) -> str:
@@ -244,8 +253,10 @@ async def _run_chain(tmp: Path) -> dict:
         # ⑥ 停服务 → CLI 恢复：缺 manifest 的半成品 rc=1 不动数据根；真备份 rc=0
         await c.aclose()
         c = None
-        _stop(proc)
+        out["stop_s"], out["stop_killed"] = _stop(proc)
         proc = None
+        wal = Path(str(home / "var" / out["db_name"]) + "-wal")
+        out["wal_after_stop"] = wal.stat().st_size if wal.exists() else 0
         half = bk / "20990101-000000"
         (half / "var").mkdir(parents=True)
         out["restore_half"] = _restore_cli(env, half.name)
@@ -336,7 +347,13 @@ def test_restore_rejects_incomplete_backup(chain):
 
 def test_restore_rolls_back_db_and_keeps_workspace_intact(chain):
     r = chain["restore"]
-    assert r.returncode == 0 and "恢复完成" in r.stdout, r.stdout + r.stderr
+    # 失败文案首段必须是分支判据（CI annotation 只留前 240 字符）：rc / 是否被 kill /
+    # 停服耗时 / 停后 WAL 大小 + CLI 输出末行——一次红就能定因，不用再猜
+    lines = [x for x in (r.stderr + r.stdout).splitlines() if x.strip()]
+    assert r.returncode == 0 and "恢复完成" in r.stdout, (
+        f"rc={r.returncode} killed={int(chain['stop_killed'])} "
+        f"stop={chain['stop_s']}s wal={chain['wal_after_stop']} | "
+        + (lines[-1][-90:] if lines else ""))
     assert chain["sid_a"] in chain["ids_after"], chain["ids_after"]
     assert chain["sid_b"] not in chain["ids_after"], \
         "恢复到备份时点：备份后新建的会话须随 DB 回滚消失"
